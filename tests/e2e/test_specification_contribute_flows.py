@@ -93,7 +93,8 @@ def open_all_sections(page):
 
 def proposal_entry(page, label):
     open_all_sections(page)
-    return page.locator("#spec-sections").get_by_label(label, exact=True)
+    # the theme's field heading carries its "i" tip, so the name may end in " ⓘ"
+    return page.locator("#spec-sections").get_by_label(re.compile("^" + re.escape(label) + "( ⓘ)?$"))
 
 
 def add_missing(page, label, value):
@@ -199,7 +200,9 @@ def test_step_two_is_folded_like_the_project_page_with_plain_titles(bare_page, s
     toggles.first.click()
     expect(toggles.first).to_have_attribute("aria-expanded", "true")
     expect(bare_page.locator("#spec-sections .collapse.show")).to_have_count(1)
-    expect(bare_page.locator("#spec-step2 button[aria-label^='About Specimen type']")).to_have_count(1)
+    # the theme's "i" next to the heading: the schema's description, reachable by keyboard
+    tip = bare_page.locator("#spec-step2 label.studio-field-label", has_text="Specimen type").locator(".info-tip[tabindex='0']")
+    expect(tip).to_have_count(1)
 
 
 def test_only_sections_with_something_to_propose_are_shown(bare_page, studio_url):
@@ -223,7 +226,7 @@ def test_example_and_proposal_stay_level_row_by_row(bare_page, studio_url):
     choose_kind(bare_page, studio_url, "biosample")
     open_all_sections(bare_page)
     for label in ("Specimen type", "Laboratory", "Assay kit"):
-        proposal = bare_page.locator("#spec-step2 label", has_text=label).bounding_box()
+        proposal = bare_page.locator("#spec-step2 label[for]", has_text=label).bounding_box()
         example = bare_page.locator("#spec-step2 .spec-example-label", has_text=label).bounding_box()
         assert abs(proposal["y"] - example["y"]) < 3, label
 

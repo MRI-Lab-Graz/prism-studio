@@ -65,3 +65,9 @@ def test_tally_complete_is_green():
 def test_tally_skips_zero_total():
     assert _js("tally", {"required": [0, 0], "core": [0, 0]}) == ""
     assert _norm(_macro("tally", required=(0, 0), core=(0, 0))) == ""
+
+
+def test_field_label_names_its_field():
+    html = _js("fieldLabelHtml", {"text": "Unit", "forId": "spec-m-units"})
+    assert 'for="spec-m-units"' in html
+    _same("fieldLabelHtml", "field_label", {"text": "Unit", "forId": "spec-m-units"}, text="Unit", for_id="spec-m-units")

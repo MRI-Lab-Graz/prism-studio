@@ -5,11 +5,13 @@
 
 {% block content %}
 <div class="studio-page-shell">
+    {% block page_header %}
     {{ page_header(
         'fas fa-book',
         'PRISM Specifications',
         'Filename rules, sidecar fields and validation codes for every modality'
     ) }}
+    {% endblock %}
 
     <div class="row g-4">
         <nav class="col-md-3" aria-label="Specification pages">

@@ -305,17 +305,6 @@
         return node;
     }
 
-    // The "i" next to a label: the schema's own description as a tooltip (a button, so the keyboard reaches it).
-    function infoIcon(text, subject) {
-        const node = el("button", "btn btn-link btn-sm p-0 ms-1 text-muted align-baseline");
-        node.type = "button";
-        node.title = text;
-        node.setAttribute("aria-label", "About " + subject + ": " + text);
-        node.appendChild(el("i", "fas fa-circle-info"));
-        if (window.bootstrap) new window.bootstrap.Tooltip(node);
-        return node;
-    }
-
     // One collapsible section, drawn like the sections of the project page; closed at first.
     const SECTION_ICONS = {
         Study: "fa-book", Technical: "fa-gear", I18n: "fa-language", Scoring: "fa-calculator", Normative: "fa-chart-line",
@@ -358,11 +347,17 @@
         return groups;
     }
 
+    function exampleLabel(text) {
+        const label = StudioTheme.fieldLabel({ text: text });
+        label.classList.add("spec-example-label");
+        return label;
+    }
+
     function fillExamples(entries) {
         entries.forEach(function (entry) {
             if (!exampleCells.has(entry.field)) return;  // a section with nothing to propose is not shown
             exampleCells.get(entry.field).replaceChildren(
-                el("div", "small mb-0 text-muted spec-example-label", entry.label),
+                exampleLabel(entry.label),
                 el("div", entry.example === null ? "text-muted fst-italic" : "", entry.example === null ? "no example yet" : entry.example),
             );
         });
@@ -394,20 +389,20 @@
     function proposalEntry(entry, index, listed) {
         const row = el("div", "mb-2");
         const id = "spec-entry-" + index;
-        const label = el("label", "form-label small mb-0", entry.label);
-        label.htmlFor = id;
-        const heading = el("div", "d-flex align-items-start");
-        heading.appendChild(label);
-        if (entry.description) heading.appendChild(infoIcon(entry.description, entry.label));
-        row.appendChild(heading);
-        const missing = el("input", "form-control form-control-sm mt-1");
+        // the theme's field heading; its "i" is the schema's own description as a tooltip
+        const label = StudioTheme.fieldLabel({ text: entry.label, tip: entry.description, forId: id });
+        label.querySelectorAll("[data-bs-toggle='tooltip']").forEach(function (tip) {
+            if (window.bootstrap) new window.bootstrap.Tooltip(tip);
+        });
+        row.appendChild(label);
+        const missing = el("input", "form-control mt-1");
         missing.type = "text";
         missing.autocomplete = "off";
         missing.hidden = true;
         missing.setAttribute("aria-label", "New value for " + entry.label);
         missing.addEventListener("input", showActions);
         if (entry.values) {
-            const select = el("select", "form-select form-select-sm");
+            const select = el("select", "form-select");
             select.id = id;
             choose(select);
             entry.values.forEach(function (value) { select.appendChild(option(value, value)); });
@@ -427,7 +422,7 @@
                 },
             };
         }
-        const text = el("input", "form-control form-control-sm");
+        const text = el("input", "form-control");
         text.type = "text";
         text.id = id;
         text.autocomplete = "off";

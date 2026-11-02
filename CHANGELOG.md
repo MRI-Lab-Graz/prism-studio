@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **The Propose changes page looks like the project page.** It has its own heading ("Propose changes"), its fields use the
+  theme's field headings (uppercase label, OPTIONAL badge, ⓘ tip that the keyboard reaches, on every page now) in the
+  project page's field size, and the side menu's group headings are small again. The theme now colours `alert-primary`,
+  `alert-secondary`, `alert-light` and the active list item in Studio green and grey, so no page shows Bootstrap's blue.
 - **A new project needs its required metadata.** Choosing "Create new project" opens Study Metadata, and Create Project stays grey
   until dataset name, author (with email), three keywords and timepoints are filled in. "Create anyway" and Preliminary Save are
   gone from the create form, and a loaded project is saved the same way: Save stays grey until the required fields are in, and the hint says which are missing (there is no "preliminary state" any more). The project page opens on one score row (Required / Core / FAIR) with every section heading in view and its fields folded; the Required tally counts Authors only with a corresponding author and email, as Save does. The Template Editor shows nothing
