@@ -1,6 +1,6 @@
 # Conditional questions in LimeSurvey import and export
 
-Date: 2026-11-09. Status: draft, waiting for approval.
+Date: 2026-11-09. Status: approved, implemented on branch feat/conditional-questions.
 
 ## Why
 
