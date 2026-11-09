@@ -54,11 +54,59 @@ def test_export_unknown_item_is_none():
 
 
 def test_round_trip():
-    expr = "THQ01 == 1 and THQ05_SQ001 == 2"
-    ls = to_limesurvey(
-        expr, {"THQ01": "Q1", "THQ05_SQ001": "Q5_SQ001"}, {"THQ01": {"1": "A1"}}
+    codes = {"THQ01": "Q1", "THQ05_SQ001": "Q5_SQ001"}
+    back_vars = {"Q1": "THQ01", "Q5_SQ001": "THQ05_SQ001"}
+    for word, sym in (("and", "&&"), ("or", "||")):
+        expr = f"THQ01 == 1 {word} THQ05_SQ001 == 2"
+        ls = to_limesurvey(expr, codes, {"THQ01": {"1": "A1"}})
+        assert ls == f'((Q1.NAOK == "A1")) {sym} ((Q5_SQ001.NAOK == "2"))'
+        back = from_limesurvey(ls, back_vars, {"THQ01": {"A1": "1"}})
+        assert back == f"(THQ01 == 1) {word} (THQ05_SQ001 == 2)"
+
+
+def test_operator_words_inside_value_untouched():
+    for w in ("A and B", "A or B", "A && B", "A || B", "((x))"):
+        ls = to_limesurvey(f'Q == "{w}"', {"Q": "Q"}, {})
+        assert ls == f'((Q.NAOK == "{w}"))'
+        assert from_limesurvey(f"Q == '{w}'", {"Q": "Q"}, {}) == f'Q == "{w}"'
+
+
+def test_value_with_double_quote_is_none():
+    assert from_limesurvey("Q == 'say \"hi\"'", {"Q": "Q"}, {}) is None
+    assert to_limesurvey("Q == 'say \"hi\"'", {"Q": "Q"}, {}) is None
+    assert to_limesurvey("Q == 1", {"Q": "Q"}, {"Q": {"1": 'a"b'}}) is None
+
+
+def test_paren_inside_value_does_not_break_unwrap():
+    assert from_limesurvey('(Q == ")")', {"Q": "Q"}, {}) == 'Q == ")"'
+
+
+def test_numeric_looking_key_stays_exact():
+    assert from_limesurvey('Q == "A1"', {"Q": "Q"}, {"Q": {"A1": "01"}}) == "Q == 01"
+    assert (
+        to_limesurvey("Q == 01", {"Q": "Q"}, {"Q": {"01": "A1"}})
+        == '((Q.NAOK == "A1"))'
     )
-    back = from_limesurvey(
-        ls, {"Q1": "THQ01", "Q5_SQ001": "THQ05_SQ001"}, {"THQ01": {"A1": "1"}}
-    )
-    assert back.replace("(", "").replace(")", "") == expr  # same meaning
+
+
+def test_only_equality_operators():
+    for op in ("<", ">", "<=", ">="):
+        assert from_limesurvey(f"Q.NAOK {op} 1", {"Q": "Q"}, {}) is None
+        assert to_limesurvey(f"Q {op} 1", {"Q": "Q"}, {}) is None
+
+
+def test_malformed_glue_is_none():
+    v = {"Q": "Q"}
+    for bad in (
+        "Q == 1 Q == 2",
+        "Q == 1 &&",
+        "&& Q == 1",
+        "Q == 1 && && Q == 2",
+        "&&&",
+        "(Q == 1",
+        "Q == 1)",
+        "()",
+        "",
+    ):
+        assert from_limesurvey(bad, v, {}) is None, bad
+        assert to_limesurvey(bad, v, {}) is None, bad

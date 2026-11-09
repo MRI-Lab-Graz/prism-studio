@@ -3,59 +3,111 @@
 PRISM:       THQ01 == 1 and THQ02 != "x"
 LimeSurvey:  ((THQ01.NAOK == "A1")) && ((THQ02.NAOK != "x"))
 
-Only comparisons joined by and/or/&&/|| and parentheses are translated;
-anything else (function calls, arithmetic, ...) returns None.
+Only ==/!= comparisons joined by and/or/&&/|| and balanced parentheses are
+translated. None means "not translatable" (anything else, an unknown
+variable, or a value holding a double quote).
 """
 
 from __future__ import annotations
 
 import re
 
-# variable, optional .NAOK, operator, quoted or bare value
-_COMPARISON = re.compile(
-    r"""(?<![\w.])(\w+)(?:\.NAOK)?\s*(==|!=|<=|>=|<|>)\s*
-        (?:"([^"]*)"|'([^']*)'|(-?\d+(?:\.\d+)?))(?!\w)""",
+# One token: a comparison, a parenthesis, an operator, or whitespace.
+_TOKEN = re.compile(
+    r"""(?P<cmp>(?P<var>\w+)(?:\.NAOK)?\s*(?P<op>==|!=)\s*
+          (?:"(?P<dq>[^"]*)"|'(?P<sq>[^']*)'|(?P<num>-?\d+(?:\.\d+)?)(?!\w)))
+      | (?P<par>[()])
+      | (?P<bool>&&|\|\||\band\b|\bor\b)
+      | (?P<ws>\s+)""",
     re.VERBOSE,
 )
-_LEFTOVER = re.compile(r"[\s()&|]*")
-_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
-_WORD_OPS = re.compile(r"\b(?:and|or)\b")
+_WORDS = {"&&": "and", "and": "and", "||": "or", "or": "or"}
 
 
-def _unwrap(expr: str) -> str:
-    """Strip whitespace and parentheses that enclose the whole expression."""
-    expr = expr.strip()
-    while expr.startswith("(") and expr.endswith(")"):
+def _tokens(expr: str) -> list[tuple[str, str, str, str]] | None:
+    """Split into (kind, var, op, value) tokens; None if malformed.
+
+    Operators and parentheses are checked as a sequence, so values are never
+    looked at by anything but the comparison pattern itself.
+    """
+    toks, pos, depth, want_operand = [], 0, 0, True
+    while pos < len(expr):
+        m = _TOKEN.match(expr, pos)
+        if not m:
+            return None
+        pos = m.end()
+        if m.group("ws"):
+            continue
+        if m.group("cmp"):
+            if not want_operand:
+                return None
+            value = next(m.group(g) for g in ("dq", "sq", "num") if m.group(g) is not None)
+            toks.append(("cmp", m.group("var"), m.group("op"), value))
+            want_operand = False
+        elif m.group("par") == "(":
+            if not want_operand:
+                return None
+            depth += 1
+            toks.append(("(", "", "", ""))
+        elif m.group("par") == ")":
+            depth -= 1
+            if want_operand or depth < 0:
+                return None
+            toks.append((")", "", "", ""))
+        else:
+            if want_operand:
+                return None
+            toks.append(("bool", "", "", _WORDS[m.group("bool")]))
+            want_operand = True
+    if want_operand or depth:
+        return None
+    return toks
+
+
+def _unwrap(toks: list) -> list:
+    """Drop parentheses that enclose the whole expression."""
+    while toks[0][0] == "(" and toks[-1][0] == ")":
         depth = 0
-        for i, ch in enumerate(expr):
-            depth += (ch == "(") - (ch == ")")
-            if depth == 0 and i < len(expr) - 1:
-                return expr
-        expr = expr[1:-1].strip()
-    return expr
+        for i, t in enumerate(toks):
+            depth += (t[0] == "(") - (t[0] == ")")
+            if depth == 0 and i < len(toks) - 1:
+                return toks
+        toks = toks[1:-1]
+    return toks
 
 
-def _translate(expr: str, render) -> str | None:
-    """Replace every comparison via render(var, op, value); None if impossible."""
-    failed = False
+def _collapse(toks: list) -> list:
+    """((cmp)) -> (cmp)."""
+    out = list(toks)
+    i = 0
+    while i <= len(out) - 5:
+        kinds = [t[0] for t in out[i : i + 5]]
+        if kinds == ["(", "(", "cmp", ")", ")"]:
+            del out[i], out[i + 3]  # outer "(" and the matching ")"
+        else:
+            i += 1
+    return out
 
-    def sub(m: re.Match) -> str:
-        nonlocal failed
-        value = next(g for g in m.groups()[2:] if g is not None)
-        out = render(m.group(1), m.group(2), value)
-        if out is None:
-            failed = True
-            return ""
-        return out
 
-    result = _COMPARISON.sub(sub, expr)
-    if failed:
+def _translate(expr: str, render_cmp, bool_text: dict[str, str], collapse: bool):
+    toks = _tokens(expr)
+    if not toks:
         return None
-    # what is left once comparisons are gone must be glue only
-    leftover = _WORD_OPS.sub("", _COMPARISON.sub("", expr))
-    if not _LEFTOVER.fullmatch(leftover):
-        return None
-    return result
+    if collapse:
+        toks = _collapse(toks)
+    toks = _unwrap(toks)
+    parts = []
+    for kind, var, op, value in toks:
+        if kind == "cmp":
+            text = render_cmp(var, op, value)
+            if text is None:
+                return None
+            parts.append(text)
+        elif kind == "bool":
+            parts.append(f" {bool_text[value]} ")
+        else:
+            parts.append(kind)
+    return "".join(parts)
 
 
 def from_limesurvey(
@@ -68,15 +120,12 @@ def from_limesurvey(
         if item is None:
             return None
         value = answer_codes.get(item, {}).get(value, value)
-        shown = value if _NUMBER.fullmatch(value) else f'"{value}"'
+        if '"' in value:
+            return None
+        shown = value if re.fullmatch(r"-?\d+(?:\.\d+)?", value) else f'"{value}"'
         return f"{item} {op} {shown}"
 
-    out = _translate(_unwrap(expr), render)
-    if out is None:
-        return None
-    out = re.sub(r"\s*&&\s*", " and ", out)
-    out = re.sub(r"\s*\|\|\s*", " or ", out)
-    return _unwrap(re.sub(r"\(\(([^()]*)\)\)", r"(\1)", out))
+    return _translate(expr, render, {"and": "and", "or": "or"}, collapse=True)
 
 
 def to_limesurvey(
@@ -89,10 +138,8 @@ def to_limesurvey(
         if code is None:
             return None
         value = value_codes.get(item, {}).get(value, value)
+        if '"' in value:
+            return None
         return f'(({code}.NAOK {op} "{value}"))'
 
-    out = _translate(_unwrap(expr), render)
-    if out is None:
-        return None
-    out = re.sub(r"\band\b", "&&", out)
-    return re.sub(r"\bor\b", "||", out)
+    return _translate(expr, render, {"and": "&&", "or": "||"}, collapse=False)
