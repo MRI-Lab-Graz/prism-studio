@@ -6,6 +6,7 @@ import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from flask import jsonify, send_file
 
@@ -124,6 +125,7 @@ def handle_survey_customizer_export(data, project_path):
         safe_title = "survey"
     date_str = datetime.now().strftime("%Y-%m-%d")
 
+    export_warnings = []
     if export_format == "limesurvey":
         try:
             fd, temp_path = tempfile.mkstemp(suffix=".lss")
@@ -140,6 +142,7 @@ def handle_survey_customizer_export(data, project_path):
                     matrix_global=matrix_global,
                     survey_title=survey_title,
                     ls_settings=ls_settings,
+                    warnings=export_warnings,
                 )
                 lss_bytes = Path(temp_path).read_bytes()
             finally:
@@ -194,7 +197,9 @@ def handle_survey_customizer_export(data, project_path):
 
     if templates_saved:
         response.headers["X-Templates-Saved"] = str(templates_saved)
-        response.headers["Access-Control-Expose-Headers"] = "X-Templates-Saved"
+    if export_warnings:
+        response.headers["X-Export-Warnings"] = quote("\n".join(export_warnings))
+    response.headers["Access-Control-Expose-Headers"] = "X-Templates-Saved, X-Export-Warnings"
     return response
 
 

@@ -500,7 +500,13 @@ def _answer_code_map(levels):
     return codes
 
 
-def _build_relevance_equation(q_data, ls_codes, value_codes, unresolved, item="?"):
+def _condition(q_data):
+    """The item's "show only if" expression, or None when it is always shown."""
+    expr = q_data.get("Relevance") or (q_data.get("ConditionalDisplay") or {}).get("showWhen")
+    return None if not expr or str(expr).strip() == "1" else str(expr)
+
+
+def _build_relevance_equation(q_data, ls_codes, value_codes, unresolved, item):
     """LimeSurvey relevance for an item: its ``Relevance``, else ``ConditionalDisplay.showWhen``, else "1".
 
     ``ls_codes`` / ``value_codes`` hold the question codes and answer codes already written; a
@@ -509,10 +515,10 @@ def _build_relevance_equation(q_data, ls_codes, value_codes, unresolved, item="?
     """
     from src.survey_relevance import to_limesurvey
 
-    expr = q_data.get("Relevance") or (q_data.get("ConditionalDisplay") or {}).get("showWhen")
-    if not expr or str(expr).strip() == "1":
+    expr = _condition(q_data)
+    if expr is None:
         return "1"
-    translated = to_limesurvey(str(expr), ls_codes, value_codes)
+    translated = to_limesurvey(expr, ls_codes, value_codes)
     if translated is None:
         unresolved.append(f"{item}: {expr}")
         return "1"
@@ -707,6 +713,7 @@ def generate_lss(
     base_language=None,
     matrix_mode=True,
     matrix_global=True,
+    warnings=None,
 ):
     """Generate a LimeSurvey Structure (.lss) file from PRISM template files (Quick Export).
 
@@ -725,6 +732,7 @@ def generate_lss(
         output_path (str, optional): Path to write the .lss file. If None, returns the XML string.
         language, languages, base_language: as in generate_lss_from_customization.
         matrix_mode, matrix_global (bool): matrix grouping defaults (Customizer defaults: on).
+        warnings (list, optional): as in generate_lss_from_customization.
 
     Returns:
         str: The XML content if output_path is None, else the output path.
@@ -761,6 +769,7 @@ def generate_lss(
         matrix_mode=matrix_mode,
         matrix_global=matrix_global,
         survey_title="Combined Survey" if len(json_files) > 1 else None,
+        warnings=warnings,
     )
 
 
@@ -788,6 +797,7 @@ def generate_lss_from_customization(
     matrix_global=True,
     survey_title=None,
     ls_settings=None,
+    warnings=None,
 ):
     """
     Generate a LimeSurvey Structure (.lss) file from a CustomizationState.
@@ -805,6 +815,8 @@ def generate_lss_from_customization(
         matrix_global (bool): Group all identical options, not just consecutive.
         survey_title (str, optional): Custom title for the survey.
         ls_settings (dict, optional): LimeSurvey survey-level settings from the UI.
+        warnings (list, optional): gets one line per problem the export worked around (a
+            condition it could not write), for the CLI and Studio to show.
 
     Returns:
         str: The XML content if output_path is None, else None.
@@ -1033,6 +1045,7 @@ def generate_lss_from_customization(
                 or input_type == "text"
                 or input_type == "calculated"
                 or has_other  # Questions with "Other" option shouldn't be grouped
+                or _condition(orig) is not None  # a matrix shows or hides all its rows together
             )
 
         if group.get("matrix", matrix_mode):
@@ -1518,7 +1531,10 @@ def generate_lss_from_customization(
         _fill_metadata_cells(meta_cells, metadata_kwargs, code_map)
 
     for entry in unresolved:
-        logger.warning("Condition not exported, question is always shown: %s", entry)
+        message = f"Condition not exported, question is always shown: {entry}"
+        logger.warning(message)
+        if warnings is not None:
+            warnings.append(message)
 
     # --- Survey Settings ---
     survey_settings = {

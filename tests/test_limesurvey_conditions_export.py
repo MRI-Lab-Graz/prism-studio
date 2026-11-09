@@ -79,6 +79,46 @@ def test_condition_referencing_a_later_item_is_reported(tmp_path, caplog):
     assert any("THQ02: THQ01 == 1" in r.getMessage() for r in caplog.records)
 
 
+def test_conditional_item_is_never_grouped_into_a_matrix(tmp_path, caplog):
+    """A follow-up sharing its trigger's scale stays its own question with its condition."""
+    for first_conditional in (False, True):
+        with caplog.at_level(logging.WARNING):
+            root = _export(tmp_path, {
+                "THQ00": _item("Gate", {"1": "yes", "2": "no", "3": "maybe"}),  # own scale: a single question
+                "THQ01": _item("First", {"1": "yes", "2": "no"}, **({"Relevance": "THQ00 == 1"} if first_conditional else {})),
+                "THQ02": _item("Second", {"1": "yes", "2": "no"}, Relevance="THQ00 == 2"),
+            }, matrix=True)
+        titles = [q.findtext("title") for q in root.findall("questions/rows/row")]
+        assert "THQ02" in titles and _relevance(root, "THQ02") == '((THQ00.NAOK == "2"))'
+        if first_conditional:
+            assert _relevance(root, "THQ01") == '((THQ00.NAOK == "1"))'
+        assert not [r for r in caplog.records if "Condition not exported" in r.getMessage()]
+
+
+def test_matrix_round_trip_keeps_relevance(tmp_path):
+    from src.converters.limesurvey import _build_questionnaires
+
+    path = tmp_path / "survey-cond.json"
+    path.write_text(dump_complete({"Study": {"TaskName": "cond"},
+        "THQ01": _item("First", {"1": "yes", "2": "no"}),
+        "THQ02": _item("Second", {"1": "yes", "2": "no"}, Relevance="THQ01 == 1"),
+    }), encoding="utf-8")
+    xml = generate_lss([str(path)], language="en", matrix_mode=True)
+    [(_info, back)] = _build_questionnaires(xml.encode(), "survey")[1]
+    assert back["THQ02"]["Relevance"] == "THQ01 == 1"
+
+
+def test_unexported_condition_is_returned_in_warnings(tmp_path):
+    path = tmp_path / "survey-cond.json"
+    path.write_text(dump_complete({"Study": {"TaskName": "cond"},
+        "THQ02": _item("Which?", Relevance="THQ01 == 1"),
+        "THQ01": _item("Glasses?", {"1": "yes", "2": "no"}),
+    }), encoding="utf-8")
+    warnings = []
+    generate_lss([str(path)], language="en", matrix_mode=False, warnings=warnings)
+    assert warnings == ["Condition not exported, question is always shown: THQ02: THQ01 == 1"]
+
+
 def test_condition_on_matrix_row(tmp_path):
     root = _export(tmp_path, {
         "THQ01": _item("First", {"1": "yes", "2": "no"}),
@@ -103,6 +143,7 @@ def test_round_trip_import_export_import_keeps_relevance_and_item_count(tmp_path
         xml = generate_lss([str(path)], language="en", matrix_mode=False)
     else:
         xml = generate_lss_from_customization(build_customizer_groups([{"path": str(path)}], "en"), matrix_mode=False)
+    assert '((THQ01.NAOK == "A1"))' in xml
     [(_info, second)] = _build_questionnaires(xml.encode(), "survey")[1]
 
     assert set(items(second)) == set(items(first))

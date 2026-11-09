@@ -987,6 +987,7 @@ def cmd_survey_export_lss(args) -> None:
             sys.exit(1)
         files = [{"path": files[0], "include": include, "matrix": matrix_mode, "matrix_global": matrix_global}]
 
+    warnings: list[str] = []
     try:
         generate_lss(
             files,
@@ -996,11 +997,14 @@ def cmd_survey_export_lss(args) -> None:
             base_language=base_language,
             matrix_mode=matrix_mode,
             matrix_global=matrix_global,
+            warnings=warnings,
         )
     except Exception as exc:
         print(f"Error: {exc}")
         sys.exit(1)
 
+    for line in warnings:
+        print(f"Warning: {line}")
     print(f"✅ LimeSurvey export written: {output_path}")
 
 
@@ -1072,6 +1076,7 @@ def cmd_survey_export_lss_customized(args) -> None:
     base_language = str(getattr(args, "base_language", None) or language)
     output_path = Path(args.output).resolve()
 
+    warnings: list[str] = []
     try:
         generate_lss_from_customization(
             groups,
@@ -1083,11 +1088,14 @@ def cmd_survey_export_lss_customized(args) -> None:
             matrix_global=not getattr(args, "no_matrix_global", False),
             survey_title=survey_title,
             ls_settings=ls_settings,
+            warnings=warnings,
         )
     except Exception as exc:
         print(f"Error: {exc}")
         sys.exit(1)
 
+    for line in warnings:
+        print(f"Warning: {line}")
     print(f"✅ LimeSurvey export written: {output_path}")
 
 

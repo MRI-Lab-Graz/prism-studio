@@ -3,6 +3,7 @@ import os
 import tempfile
 import zipfile
 from pathlib import Path
+from urllib.parse import quote
 
 from flask import jsonify, request, send_file
 from src.methods_boilerplate import write_methods_boilerplate
@@ -83,6 +84,7 @@ def handle_generate_lss_endpoint():
         survey_title = data.get("survey_title", "")
         matrix_mode = bool(data.get("matrix", True))
         matrix_global = bool(data.get("matrix_global", True))
+        export_warnings = []
         try:
             generate_lss(
                 valid_files,
@@ -92,6 +94,7 @@ def handle_generate_lss_endpoint():
                 base_language=base_language,
                 matrix_mode=matrix_mode,
                 matrix_global=matrix_global,
+                warnings=export_warnings,
             )
             lss_bytes = Path(temp_path).read_bytes()
         finally:
@@ -111,12 +114,15 @@ def handle_generate_lss_endpoint():
         else:
             download_filename = f"survey_export_{date_str}.lss"
 
-        return send_file(
+        response = send_file(
             io.BytesIO(lss_bytes),
             as_attachment=True,
             download_name=download_filename,
             mimetype="application/xml",
         )
+        if export_warnings:
+            response.headers["X-Export-Warnings"] = quote("\n".join(export_warnings))
+        return response
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
