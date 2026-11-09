@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import xml.etree.ElementTree as ET
 
 from datetime import datetime
@@ -60,6 +61,9 @@ LS_ANSWER_CODE_MAX_LENGTH = 5
 # - Must be unique within the parent question
 # See: https://www.limesurvey.org/manual/Adding_answers_or_subquestions
 LS_SUBQUESTION_CODE_MAX_LENGTH = 5
+# A regrouped "multiple short texts" question keeps its own sub-question codes up to the safe question-code
+# limit (LimeSurvey allows 20; surveys use codes like THQJ01), so a round trip keeps the item names.
+LS_SHORT_TEXT_SUBCODE_MAX_LENGTH = 15
 
 # Types whose answer options LimeSurvey defines itself: an <answers> row would not be used.
 LS_FIXED_ANSWER_TYPES = {"Y", "G", "5"}
@@ -1167,10 +1171,50 @@ def generate_lss_from_customization(
             # No grouping - each question is its own group
             grouped_questions = [[q] for q in sorted_questions]
 
+        def _short_text_cell(q):
+            """(PARENT, SUB) for an item imported from a "multiple short texts" question, else None."""
+            item = _get_question_from_source(q) or q.get("originalData", {})
+            if item.get("Levels") or item.get("DataType") not in (None, "string"):
+                return None
+            if q.get("toolOverrides", {}).get("questionType"):
+                return None  # the user chose a question type for this item
+            column = str((item.get("LimeSurvey") or {}).get("columnName", ""))
+            m = re.fullmatch(r"([A-Za-z0-9]+)\[([A-Za-z0-9]+)\]", column)
+            # ponytail: a 2-D array cell is r_c (an underscore) and a checkbox row's comment ends in
+            # "comment"; neither is a sub-question of its own
+            if not m or m[2].endswith("comment"):
+                return None
+            return m[1], m[2]
+
+        def _short_texts_key(q):
+            cell = _short_text_cell(q)
+            return cell and (cell[0], q.get("sourceFile"), q.get("runNumber"))
+
+        def _shown_when(q):
+            return _condition(_get_question_from_source(q) or q.get("originalData", {}))
+
+        # Consecutive single text items of one such question are that question again (type Q),
+        # when they share one condition (it goes on the question); otherwise they stay single.
+        merged = []  # [questions, key]
+        for q_group in grouped_questions:
+            key = _short_texts_key(q_group[0]) if len(q_group) == 1 else None
+            if key and merged and merged[-1][1] == key:
+                merged[-1][0].append(q_group[0])
+            else:
+                merged.append([list(q_group), key])
+        grouped_questions = []
+        for qs, key in merged:
+            if key and len(qs) > 1 and len({_shown_when(q) for q in qs}) == 1:
+                grouped_questions.append((qs, key[0]))
+            elif key:
+                grouped_questions.extend(([q], None) for q in qs)
+            else:
+                grouped_questions.append((qs, None))
+
         # Process question groups
         q_sort_order = 0
         logger.debug("Processing %d question groups", len(grouped_questions))
-        for q_group in grouped_questions:
+        for q_group, short_texts_parent in grouped_questions:
             first_q = q_group[0]
 
             # Get levels - try multiple sources for reliability
@@ -1212,11 +1256,11 @@ def generate_lss_from_customization(
             answer_codes = _answer_code_map(levels or {})
 
             if is_matrix:
-                q_type = "F"
+                q_type = "Q" if short_texts_parent else "F"
 
                 first_code = first_q.get("questionCode", "Q")
                 run_number = first_q.get("runNumber")
-                matrix_title = _apply_run_suffix(f"M{first_code}", run_number)
+                matrix_title = _apply_run_suffix(short_texts_parent or f"M{first_code}", run_number)
 
                 # Matrix parent question text: toolOverrides > Study.Instructions > fallback
                 _fallback_texts = {
@@ -1267,7 +1311,7 @@ def generate_lss_from_customization(
                 add_row(questions_rows, q_data_row)
 
                 for lang in languages:
-                    m_text = _get_matrix_text(lang)
+                    m_text = "" if short_texts_parent else _get_matrix_text(lang)  # the template keeps no stem
                     add_row(
                         question_l10ns_rows,
                         {
@@ -1290,10 +1334,15 @@ def generate_lss_from_customization(
 
                     q_code = q.get("questionCode", f"SQ{sub_sort}")
                     run_num = q.get("runNumber")
-                    # Sanitize subquestion code to fit 5-char limit
-                    sub_q_code = _sanitize_subquestion_code(
-                        q_code, used_subq_codes, run_num, sub_sort
-                    )
+                    own_code = _short_text_cell(q)[1] if short_texts_parent else None
+                    if own_code and own_code not in used_subq_codes and re.fullmatch(
+                        rf"[A-Za-z][A-Za-z0-9]{{0,{LS_SHORT_TEXT_SUBCODE_MAX_LENGTH - 1}}}", own_code
+                    ):
+                        sub_q_code = own_code
+                    else:  # matrix rows, and codes too long or taken: fit the 5-char limit
+                        sub_q_code = _sanitize_subquestion_code(
+                            own_code or q_code, used_subq_codes, run_num, sub_sort
+                        )
                     used_subq_codes.add(sub_q_code)
                     code_map[q_code] = f"{matrix_title}[{sub_q_code}]"
                     ls_codes[q_code] = f"{matrix_title}_{sub_q_code}"

@@ -515,7 +515,8 @@ LimeSurvey has strict limits on code lengths. PRISM Studio automatically sanitiz
 
 - **Question codes**: Max 15 characters (safe limit; LS allows 20)
 - **Answer codes**: Max 5 characters
-- **Subquestion codes**: Max 5 characters
+- **Subquestion codes**: Max 5 characters (matrix, array and checkbox rows); a regrouped multiple short text
+  question keeps its own sub-question codes up to 15 characters
 
 Codes are made alphanumeric (no special characters), with collision resolution via incremental suffixes.
 
@@ -533,6 +534,10 @@ item IDs and answer codes, never LimeSurvey question IDs.
 - A multiple short text question (type Q) becomes one item per sub-question; all of them share the question's condition.
   The items are named by the sub-question code (`THQJ01`); the parent question's code is put in front only when that
   name is already taken (`THQ02J_THQJ01`).
+- On export, these items become one multiple short text question again (`THQ01J`, the condition on the question),
+  when at least two of them follow each other and all have the same condition; its sub-question codes stay as they
+  were (`THQJ01`, up to 15 characters, otherwise shortened to 5), so a round trip keeps the item names. Otherwise they
+  stay separate text questions: an item with a condition of its own, a lone item, or cells of a two-dimensional array.
 - **Export** writes `Relevance` back with the codes actually used in the survey. A conditional item is never grouped
   into a matrix, so its condition always has a question of its own to sit on. A condition on a question that was
   grouped into a matrix uses LimeSurvey's matrix-row variable (for example `MTHQ01_THQ01.NAOK`); this form has not
