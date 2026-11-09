@@ -525,18 +525,23 @@ A LimeSurvey "show only if" condition is stored on the PRISM item as `Relevance`
 item IDs and answer codes, never LimeSurvey question IDs.
 
 ```json
-"THQ01J01": {"Relevance": "THQ01 == 1 and THQ02 != \"no\""}
+"THQJ01": {"Relevance": "THQ01 == 1 and THQ02 != \"no\""}
 ```
 
 - Only `==` and `!=` comparisons joined by `and` / `or` (LimeSurvey: `&&` / `||`) with parentheses are translated;
   text values are quoted.
 - A multiple short text question (type Q) becomes one item per sub-question; all of them share the question's condition.
+  The items are named by the sub-question code (`THQJ01`); the parent question's code is put in front only when that
+  name is already taken (`THQ02J_THQJ01`).
 - **Export** writes `Relevance` back with the codes actually used in the survey. A conditional item is never grouped
-  into a matrix, so its condition always has a question of its own to sit on.
+  into a matrix, so its condition always has a question of its own to sit on. A condition on a question that was
+  grouped into a matrix uses LimeSurvey's matrix-row variable (for example `MTHQ01_THQ01.NAOK`); this form has not
+  been tested in a live LimeSurvey.
 - **Not translated**: anything else (functions, comparisons other than `==`/`!=`, a source question in another group
   when importing split by group, an unknown item). On import the condition is dropped and noted
   (`<group> / <question>: condition <expression> was not imported`); on export the item is always shown and the CLI
-  prints `Warning: Condition not exported, ...` (Studio shows the same lines).
+  prints `Warning: Condition not exported, ...` lines; Studio shows the same lines in the page (quick export alert,
+  customizer banner).
 - A template imported before this existed may hold a raw reference such as `693582X59737X795583.NAOK`. It cannot be
   repaired in place: import the `.lsa`/`.lss` again.
 
