@@ -15,6 +15,7 @@ from src.cross_platform import describe_case_insensitive_id_collisions
 from src.limesurvey_attributes import LS_ARRAY_TYPES, LS_DESIGN_ATTRIBUTES, LS_ROW_TYPES
 from src.modality_versions import current_survey_schema_version
 from src.survey_export_settings import strip_export_settings
+from src.survey_relevance import from_limesurvey
 from src.text_sanitizer import html_to_text
 from src.converters.survey_templates import _METADATA_CODE_RE as _PRISMMETA_RE
 from src.converters.template_import import TEMPLATE_SECTIONS, match_questionnaire_to_library
@@ -422,6 +423,7 @@ def _parse_lss_structure(root, get_text):
     """
     # Map qid -> {title, question, type, ...}
     questions_map = {}
+    survey_id = get_text(root, "surveys/rows/row/sid")
     # Map gid -> {name, order, description}
     groups_map = {}
     # Temporary map for subquestions: parent_qid -> list of subquestion dicts
@@ -611,6 +613,7 @@ def _parse_lss_structure(root, get_text):
                     "help": clean_help if clean_help else None,
                     "validation_regex": preg if preg else None,
                     "relevance": relevance if relevance and relevance != "1" else None,
+                    "sid": survey_id,
                 }
 
                 # Update group name with a representative title if not set
@@ -700,6 +703,8 @@ def _row_items(q_data, ls_props, languages, language):
                 comment = item(_join_texts(_texts(sq, language), {}, "{0} (comment)"), mandatory=False, **as_type("T"))
                 out.append((f"{sq['code']}comment", f"{sq['code']}_comment", comment))
         return out
+    if q_type == "Q":  # multiple short texts: one text item per sub-question
+        return [(sq["code"], sq["code"], item(_texts(sq, language), **as_type("S"))) for sq in subs]
     if q_type in (";", ":"):
         columns = [sq for sq in subs if sq["scale_id"] == 1]
         cell = as_type("S" if q_type == ";" else "N")
@@ -721,8 +726,32 @@ def _row_items(q_data, ls_props, languages, language):
     return [(sq["code"], sq["code"], item(_texts(sq, language) if sq.get("text") else stem, levels)) for sq in subs]
 
 
+def _translate_relevance(prism_questions, owners, variables, dropped):
+    """Turn each item's LimeSurvey equation into the PRISM condition (in place). One that cannot
+    be translated is removed and noted in ``dropped`` once per question; owners: item ID -> question title."""
+    answer_codes = {
+        key: {stored: number for number, stored in ls["answerCodes"].items()}
+        for key, entry in prism_questions.items()
+        if (ls := entry.get("LimeSurvey", {})).get("answerCodes")
+    }
+    noted = set()
+    for key, entry in prism_questions.items():
+        ls = entry["LimeSurvey"]
+        expr = ls.get("relevance")
+        if not expr or expr == "1":
+            continue
+        translated = from_limesurvey(expr, variables, answer_codes)
+        if translated is None:
+            del ls["relevance"]
+            if (owners[key], expr) not in noted:
+                noted.add((owners[key], expr))
+                dropped.append(f"{owners[key]}: condition {expr} was not imported")
+        else:
+            ls["relevance"] = translated
+
+
 def _build_prism_template_from_parsed(
-    questions_map, groups_map, languages, default_language="en", source_type="lsq"
+    questions_map, groups_map, languages, default_language="en", source_type="lsq", dropped_relevance=None
 ):
     """Convert parsed LimeSurvey data into a PRISM template with per-item LimeSurvey dicts.
 
@@ -735,11 +764,14 @@ def _build_prism_template_from_parsed(
         languages: List of language codes found in the source
         default_language: Primary language code
         source_type: "lsq" or "lsg" (affects metadata)
+        dropped_relevance: list that gets one note per condition that could not be imported
 
     Returns:
         Dict: Complete PRISM template with metadata sections and per-item entries
     """
     prism_questions = {}
+    owners = {}  # item ID -> title of its question
+    variables = {}  # every LimeSurvey name of a variable -> item ID
 
     # Sort questions by group order, then question order
     sorted_questions = sorted(
@@ -821,7 +853,11 @@ def _build_prism_template_from_parsed(
             # Several response columns: one item per column, named after LimeSurvey's column
             for suffix, id_hint, entry in columns:
                 entry["LimeSurvey"]["columnName"] = f"{title}[{suffix}]"
-                prism_questions[_array_item_id(title, id_hint, prism_questions)] = entry
+                item_id = _array_item_id(title, id_hint, prism_questions)
+                prism_questions[item_id] = entry
+                owners[item_id] = title
+                variables[f"{title}_{suffix}"] = item_id
+                variables[f"{q_data.get('sid', '')}X{q_data['gid']}X{qid}{suffix}"] = item_id
         else:
             # Non-matrix question: single entry
             entry = {
@@ -833,6 +869,13 @@ def _build_prism_template_from_parsed(
                 entry["Levels"] = _multilingual(levels, default_language)
 
             prism_questions[title] = entry
+            owners[title] = title
+            variables[title] = title
+            variables[f"{q_data.get('sid', '')}X{q_data['gid']}X{qid}"] = title
+
+    _translate_relevance(
+        prism_questions, owners, variables, dropped_relevance if dropped_relevance is not None else []
+    )
 
     # Infer DataType from question type for each item
     numeric_types = {"N", "K", "A", "B", "5"}
@@ -1038,11 +1081,11 @@ def _apply_prismmeta(template, html):
     return restored
 
 
-def _questionnaire_template(parsed, part):
+def _questionnaire_template(parsed, part, dropped_relevance=None):
     questions = {qid: parsed["questions"][qid] for qid in part["qids"]}
     lang = parsed["default_language"]
     template = _build_prism_template_from_parsed(
-        questions, parsed["groups"], parsed["languages"], lang, source_type="lss"
+        questions, parsed["groups"], parsed["languages"], lang, source_type="lss", dropped_relevance=dropped_relevance
     )
     study = template["Study"]
     study["OriginalName"] = part["name"]
@@ -1105,7 +1148,8 @@ def _build_questionnaires(xml_content, split, keep_prismmeta=False):
     for part in _split_questionnaires(parsed, split, keep_prismmeta):
         if keep_prismmeta:
             part["prismmeta"] = ""
-        template, restored = _questionnaire_template(parsed, part)
+        dropped = []
+        template, restored = _questionnaire_template(parsed, part, dropped)
         major = _major_release(parsed["db_version"])
         if major:
             template["Technical"].setdefault("SoftwareVersion", major)
@@ -1130,7 +1174,7 @@ def _build_questionnaires(xml_content, split, keep_prismmeta=False):
                 ),
                 "arrays": [q["title"] for q in questions if q["type"] in LS_ARRAY_TYPES and q["subquestions"]],
                 "restored": restored,
-                "notes": _import_notes(part["name"], questions, parsed["languages"]),
+                "notes": _import_notes(part["name"], questions, parsed["languages"]) + [f"{part['name']} / {n}" for n in dropped],
             },
             template,
         ))

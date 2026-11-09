@@ -7,7 +7,7 @@ the Survey Customizer's override name for it."""
 
 LS_ARRAY_TYPES = {"F", "A", "B", "C", "E", "H", "1", ";", ":"}
 # Every type that is several response columns (matrices, checkbox lists, ranking).
-LS_ROW_TYPES = LS_ARRAY_TYPES | {"M", "P", "R"}
+LS_ROW_TYPES = LS_ARRAY_TYPES | {"M", "P", "R", "Q"}
 
 LS_DESIGN_ATTRIBUTES = {
     "cssclass": "cssClass",
