@@ -707,7 +707,7 @@ def cmd_survey_prepare_pavlovia(args):
 def cmd_survey_import_lsq(args):
     """Import a LimeSurvey question (.lsq) or group (.lsg) export as a PRISM
     template, matching the Studio Template Editor's 'Import .lsq/.lsg'."""
-    from src.converters.limesurvey import parse_lsg_xml, parse_lsq_xml
+    from src.converters.limesurvey import _print_notes, parse_lsg_xml, parse_lsq_xml
     from src.prism_template_validation import strip_template_editor_internal_keys
 
     as_json = bool(getattr(args, "json", False))
@@ -723,9 +723,10 @@ def cmd_survey_import_lsq(args):
 
     if parse is None:
         fail("Unsupported file type. Use .lsq or .lsg")
+    notes: list[str] = []
     try:
         xml_content = input_path.read_bytes()
-        template = parse(xml_content) if xml_content else None
+        template = parse(xml_content, notes) if xml_content else None
     except Exception as e:
         fail(f"Import failed: {e}")
     if template is None:
@@ -737,8 +738,9 @@ def cmd_survey_import_lsq(args):
     output_path.write_text(json.dumps(template, indent=2, ensure_ascii=False), encoding="utf-8")
 
     if as_json:
-        print(json.dumps({"success": True, "path": str(output_path)}, indent=2))
+        print(json.dumps({"success": True, "path": str(output_path), "notes": notes}, indent=2))
     else:
+        _print_notes(notes)
         print(f"✅ Wrote template {output_path}")
 
 

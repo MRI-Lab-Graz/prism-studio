@@ -127,3 +127,27 @@ def test_rejects_missing_file():
         response = client.post("/api/template-editor/import-lsq-lsg", data={})
 
     assert response.status_code == 400
+
+
+def test_dropped_condition_is_noted_the_same_in_the_cli_and_in_studio(tmp_path, capsys):
+    """A .lsq condition names another question, so it cannot be imported: both paths say so."""
+    from types import SimpleNamespace
+
+    app = _build_app()
+    from src.cli.commands.survey import cmd_survey_import_lsq
+
+    lsq = _MINIMAL_LSQ.replace(b"<preg></preg>", b'<preg></preg><relevance>999X1X5.NAOK == "A1"</relevance>')
+    expected = 'MOOD: condition 999X1X5.NAOK == "A1" was not imported'
+    with app.test_client() as client:
+        response = client.post(
+            "/api/template-editor/import-lsq-lsg",
+            data={"file": (io.BytesIO(lsq), "question.lsq")},
+            content_type="multipart/form-data",
+        )
+    assert response.get_json()["notes"] == [expected]
+
+    source = tmp_path / "question.lsq"
+    source.write_bytes(lsq)
+    capsys.readouterr()
+    cmd_survey_import_lsq(SimpleNamespace(input=str(source), output=str(tmp_path / "o.json"), json=False))
+    assert f"[PRISM] WARNING {expected}" in capsys.readouterr().out.splitlines()

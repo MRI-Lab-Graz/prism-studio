@@ -771,6 +771,7 @@ export async function importTemplateSource(context, file) {
   hideExcelGroupPicker(context);
 
   let importSummaryMessage = '';
+  let importNotes = [];
 
   try {
     await context.refreshSchema();
@@ -824,6 +825,7 @@ export async function importTemplateSource(context, file) {
       });
       data = await readImportJson(res, 'Import failed');
       importSummaryMessage = applyImportedTemplate(context, data, file);
+      importNotes = data.notes || [];
     }
   } catch (error) {
     context.restoreEditorState(previousEditorState);
@@ -831,7 +833,7 @@ export async function importTemplateSource(context, file) {
     return;
   }
 
-  await finishImport(context, importSummaryMessage);
+  await finishImport(context, importSummaryMessage, importNotes);
 }
 
 export async function deleteCurrentTemplate(context) {

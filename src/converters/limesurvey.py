@@ -934,10 +934,11 @@ def _build_prism_template_from_parsed(
     return _unkeyed(strip_export_settings(template)[0])  # export settings are derived at export time, not kept
 
 
-def _parse_lsq_lsg_xml(xml_content, source_type):
+def _parse_lsq_lsg_xml(xml_content, source_type, notes=None):
     """Parse a .lsq (one question: <questions>, <subquestions>, <answers>,
     <question_attributes>) or .lsg (the same plus <groups>) export into a PRISM
-    template dict with per-item LimeSurvey properties, or None on invalid XML."""
+    template dict with per-item LimeSurvey properties, or None on invalid XML.
+    ``notes`` gets one line per condition that could not be imported."""
     try:
         root = ET.fromstring(xml_content)
     except ET.ParseError as e:
@@ -949,16 +950,17 @@ def _parse_lsq_lsg_xml(xml_content, source_type):
     languages, default_language = _detect_languages(root, _get_text)
     _add_fixed_answer_levels(questions_map, languages)
     return _build_prism_template_from_parsed(
-        questions_map, groups_map, languages, default_language, source_type=source_type
+        questions_map, groups_map, languages, default_language, source_type=source_type,
+        dropped_relevance=notes,
     )
 
 
-def parse_lsq_xml(xml_content):
-    return _parse_lsq_lsg_xml(xml_content, "lsq")
+def parse_lsq_xml(xml_content, notes=None):
+    return _parse_lsq_lsg_xml(xml_content, "lsq", notes)
 
 
-def parse_lsg_xml(xml_content):
-    return _parse_lsq_lsg_xml(xml_content, "lsg")
+def parse_lsg_xml(xml_content, notes=None):
+    return _parse_lsq_lsg_xml(xml_content, "lsg", notes)
 
 
 SPLIT_MODES = ("group", "question", "survey")
