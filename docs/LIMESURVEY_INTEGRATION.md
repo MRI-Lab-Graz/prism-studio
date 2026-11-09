@@ -519,6 +519,27 @@ LimeSurvey has strict limits on code lengths. PRISM Studio automatically sanitiz
 
 Codes are made alphanumeric (no special characters), with collision resolution via incremental suffixes.
 
+### Conditions and Follow-up Questions
+
+A LimeSurvey "show only if" condition is stored on the PRISM item as `Relevance`, in PRISM's own terms:
+item IDs and answer codes, never LimeSurvey question IDs.
+
+```json
+"THQ01J01": {"Relevance": "THQ01 == 1 and THQ02 != \"no\""}
+```
+
+- Only `==` and `!=` comparisons joined by `and` / `or` (LimeSurvey: `&&` / `||`) with parentheses are translated;
+  text values are quoted.
+- A multiple short text question (type Q) becomes one item per sub-question; all of them share the question's condition.
+- **Export** writes `Relevance` back with the codes actually used in the survey. A conditional item is never grouped
+  into a matrix, so its condition always has a question of its own to sit on.
+- **Not translated**: anything else (functions, comparisons other than `==`/`!=`, a source question in another group
+  when importing split by group, an unknown item). On import the condition is dropped and noted
+  (`<group> / <question>: condition <expression> was not imported`); on export the item is always shown and the CLI
+  prints `Warning: Condition not exported, ...` (Studio shows the same lines).
+- A template imported before this existed may hold a raw reference such as `693582X59737X795583.NAOK`. It cannot be
+  repaired in place: import the `.lsa`/`.lss` again.
+
 ## Best Practices
 
 ### Variable Naming
