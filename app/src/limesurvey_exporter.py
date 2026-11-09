@@ -71,7 +71,7 @@ def _sanitize_answer_code(
         max_length: Maximum allowed length (default: 5)
 
     Returns:
-        Sanitized unique code (e.g., "corgl", "na", "A1", "A2")
+        Sanitized unique code (e.g., "cores", "na", "A1", "A2")
     """
     import re
 
@@ -491,62 +491,32 @@ def ls_question_type(q_data: dict) -> str:
     return _determine_ls_question_type(q_data, bool(q_data.get("Levels")))[0]
 
 
-def _build_relevance_equation(q_data, code_mapping=None):
+def _answer_code_map(levels):
+    """Levels key -> the answer code written into the survey (shortened, unique, in Levels order)."""
+    codes, used = {}, set()
+    for key in levels:
+        codes[key] = _sanitize_answer_code(key, used)
+        used.add(codes[key])
+    return codes
+
+
+def _build_relevance_equation(q_data, ls_codes, value_codes, unresolved, item="?"):
+    """LimeSurvey relevance for an item: its ``Relevance``, else ``ConditionalDisplay.showWhen``, else "1".
+
+    ``ls_codes`` / ``value_codes`` hold the question codes and answer codes already written; a
+    condition that names anything else (a later item, a raw LimeSurvey question ID) or is not
+    translatable is added to ``unresolved`` as "<item>: <expr>" (``item``: its PRISM code) and the item is always shown.
     """
-    Build LimeSurvey relevance equation from ConditionalDisplay metadata.
+    from src.survey_relevance import to_limesurvey
 
-    Args:
-        q_data: Question data dictionary
-        code_mapping: Optional dict mapping original codes to sanitized codes
-
-    Returns:
-        Relevance equation string (e.g., "((sex.NAOK == 'F'))")
-    """
-    # Check for explicit Relevance first
-    if "Relevance" in q_data:
-        return q_data["Relevance"]
-
-    # Check for ConditionalDisplay
-    conditional = q_data.get("ConditionalDisplay", {})
-    if not conditional:
-        return "1"  # Always shown
-
-    show_when = conditional.get("showWhen", "")
-    if not show_when:
+    expr = q_data.get("Relevance") or (q_data.get("ConditionalDisplay") or {}).get("showWhen")
+    if not expr or str(expr).strip() == "1":
         return "1"
-
-    # Convert PRISM expression to LimeSurvey expression
-    # Examples:
-    #   "sex == 'F'" -> "((sex.NAOK == 'F'))"
-    #   "medication_current == 'yes'" -> "((medicationcurrent.NAOK == 'yes'))"
-
-    import re
-
-    # Parse simple equality expressions
-    # Pattern: variable == 'value' or variable != 'value'
-    pattern = r"(\w+)\s*(==|!=)\s*['\"]([^'\"]+)['\"]"
-
-    def replace_expr(match):
-        var_name = match.group(1)
-        operator = match.group(2)
-        value = match.group(3)
-
-        # Sanitize variable name to match LimeSurvey code
-        sanitized_var = _sanitize_question_code(var_name)
-
-        # Build LimeSurvey expression
-        if operator == "==":
-            return f"(({sanitized_var}.NAOK == '{value}'))"
-        else:
-            return f"(({sanitized_var}.NAOK != '{value}'))"
-
-    result = re.sub(pattern, replace_expr, show_when)
-
-    # Handle logical operators
-    result = result.replace(" and ", " && ")
-    result = result.replace(" or ", " || ")
-
-    return result if result else "1"
+    translated = to_limesurvey(str(expr), ls_codes, value_codes)
+    if translated is None:
+        unresolved.append(f"{item}: {expr}")
+        return "1"
+    return translated
 
 
 def _extract_single_file_metadata(file_path, language="en"):
@@ -907,6 +877,11 @@ def generate_lss_from_customization(
     l10n_id_counter = 1
     aid_counter = 1
 
+    # Conditions may only name items already written (LimeSurvey forbids forward references).
+    ls_codes = {}  # PRISM item code -> LimeSurvey expression variable
+    value_codes = {}  # PRISM item code -> {Levels key: answer code written}
+    unresolved = []  # "<item>: <expr>" for conditions that could not be exported
+
     # Sort groups by order
     sorted_groups = sorted(groups, key=lambda g: g.get("order", 0))
 
@@ -1207,7 +1182,10 @@ def generate_lss_from_customization(
             original_data = (
                 source_q_data if source_q_data else first_q.get("originalData", {})
             )
-            relevance = _build_relevance_equation(original_data)
+            relevance = _build_relevance_equation(
+                original_data, ls_codes, value_codes, unresolved, q_code
+            )
+            answer_codes = _answer_code_map(levels or {})
 
             if is_matrix:
                 q_type = "F"
@@ -1294,6 +1272,8 @@ def generate_lss_from_customization(
                     )
                     used_subq_codes.add(sub_q_code)
                     code_map[q_code] = f"{matrix_title}[{sub_q_code}]"
+                    ls_codes[q_code] = f"{matrix_title}_{sub_q_code}"
+                    value_codes[q_code] = answer_codes
 
                     sub_source_data = _get_question_from_source(q)
                     sub_orig = (
@@ -1342,11 +1322,9 @@ def generate_lss_from_customization(
                     first_q_code = first_q.get("questionCode", "")
                     matrix_i18n = _get_i18n_from_source(first_q)
                     sort_ans = 0
-                    used_answer_codes = set()
                     for code, answer_text in levels.items():
                         sort_ans += 1
-                        sanitized_code = _sanitize_answer_code(code, used_answer_codes)
-                        used_answer_codes.add(sanitized_code)
+                        sanitized_code = answer_codes[code]
 
                         ans_row = {
                             "aid": str(aid_counter),
@@ -1385,6 +1363,8 @@ def generate_lss_from_customization(
                 run_num = q.get("runNumber")
                 final_code = _apply_run_suffix(q_code, run_num)
                 code_map[q_code] = final_code
+                ls_codes[q_code] = final_code
+                value_codes[q_code] = answer_codes
 
                 orig = source_q_data if source_q_data else q.get("originalData", {})
                 i18n_data = _get_i18n_from_source(q)
@@ -1496,13 +1476,11 @@ def generate_lss_from_customization(
                     pass  # LimeSurvey defines these options itself
                 elif levels:
                     sort_ans = 0
-                    used_answer_codes = set()
                     for code, answer_text in levels.items():
                         if code.lower() == "other" and has_other:
                             continue
                         sort_ans += 1
-                        sanitized_code = _sanitize_answer_code(code, used_answer_codes)
-                        used_answer_codes.add(sanitized_code)
+                        sanitized_code = answer_codes[code]
 
                         ans_row = {
                             "aid": str(aid_counter),
@@ -1538,6 +1516,9 @@ def generate_lss_from_customization(
                     logger.warning("No levels for %s", final_code)
 
         _fill_metadata_cells(meta_cells, metadata_kwargs, code_map)
+
+    for entry in unresolved:
+        logger.warning("Condition not exported, question is always shown: %s", entry)
 
     # --- Survey Settings ---
     survey_settings = {
