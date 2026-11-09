@@ -110,13 +110,11 @@ def _translate(expr: str, render_cmp, bool_text: dict[str, str], collapse: bool)
     return "".join(parts)
 
 
-def from_limesurvey(
-    expr: str, variables: dict[str, str], answer_codes: dict[str, dict[str, str]]
-) -> str | None:
-    """LimeSurvey equation -> PRISM Relevance, or None if not translatable."""
+def _to_prism(expr: str, item_of, answer_codes: dict[str, dict[str, str]]) -> str | None:
+    """PRISM Relevance: each variable named by ``item_of(var)``, values renamed by ``answer_codes``."""
 
     def render(var, op, value):
-        item = variables.get(var)
+        item = item_of(var)
         if item is None:
             return None
         value = answer_codes.get(item, {}).get(value, value)
@@ -128,17 +126,35 @@ def from_limesurvey(
     return _translate(expr, render, {"and": "and", "or": "or"}, collapse=True)
 
 
+def from_limesurvey(
+    expr: str, variables: dict[str, str], answer_codes: dict[str, dict[str, str]]
+) -> str | None:
+    """LimeSurvey equation -> PRISM Relevance, or None if not translatable."""
+    return _to_prism(expr, variables.get, answer_codes)
+
+
+def rename_values(expr: str, renamed: dict[str, dict[str, str]]) -> str | None:
+    """PRISM Relevance with the compared values of the items in ``renamed`` (item -> {old: new})
+    replaced, e.g. after their answer codes got numbers; None if not translatable."""
+    return _to_prism(expr, lambda var: var, renamed)
+
+
 def to_limesurvey(
     expr: str, ls_codes: dict[str, str], value_codes: dict[str, dict[str, str]]
 ) -> str | None:
-    """PRISM Relevance -> LimeSurvey equation, or None if not translatable."""
+    """PRISM Relevance -> LimeSurvey equation, or None if not translatable.
+
+    ``value_codes``: item -> {Levels key: answer code written}. For an item with answers, a
+    value that is no Levels key (except "", "not answered") is not translatable.
+    """
 
     def render(item, op, value):
         code = ls_codes.get(item)
-        if code is None:
-            return None
-        value = value_codes.get(item, {}).get(value, value)
-        if '"' in value:
+        codes = value_codes.get(item) or {}
+        if code is None or (codes and value != "" and value not in codes):
+            return None  # unknown item, or a value its answers can never hold
+        value = codes.get(value, value)
+        if '"' in value or "\\" in value:
             return None
         return f'(({code}.NAOK {op} "{value}"))'
 

@@ -110,3 +110,23 @@ def test_malformed_glue_is_none():
     ):
         assert from_limesurvey(bad, v, {}) is None, bad
         assert to_limesurvey(bad, v, {}) is None, bad
+
+
+def test_value_that_is_no_levels_key_is_not_translatable():
+    """A compared value the referenced item cannot hold would never match: report it, do not write it."""
+    assert to_limesurvey('THQ01 == "A1"', {"THQ01": "THQ01"}, {"THQ01": {"1": "1", "2": "2"}}) is None
+
+
+def test_answered_idiom_still_passes_through():
+    assert to_limesurvey('THQ01 != ""', {"THQ01": "THQ01"}, {"THQ01": {"1": "1"}}) == '((THQ01.NAOK != ""))'
+
+
+def test_value_with_a_backslash_is_not_translatable():
+    assert to_limesurvey("Q == 'a\\'", {"Q": "Q"}, {}) is None
+
+
+def test_rename_values_rewrites_only_the_named_items_values():
+    from src.survey_relevance import rename_values
+
+    out = rename_values('THQ01 == "A1" or THQ09 == "A1"', {"THQ01": {"A1": "1", "A2": "2"}})
+    assert out == 'THQ01 == 1 or THQ09 == "A1"'

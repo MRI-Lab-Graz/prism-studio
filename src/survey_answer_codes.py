@@ -59,7 +59,20 @@ def apply_answer_numbers(template: dict, mapping: dict[str, str]) -> list[str]:
         limesurvey = item.setdefault("LimeSurvey", {})
         stored = limesurvey.get("answerCodes") or {}
         limesurvey["answerCodes"] = {number: stored.get(code, code) for code, number in mapping.items()}
+    _renumber_conditions(template, {key: mapping for key in targets})
     return targets
+
+
+def _renumber_conditions(template: dict, renamed: dict[str, dict[str, str]]) -> None:
+    """Conditions comparing a renumbered item compare its new numbers (``THQ01 == "A1"`` -> ``THQ01 == 1``);
+    one that cannot be read stays as it is (the export reports it)."""
+    from src.survey_relevance import rename_values
+
+    names = re.compile(r"\b(?:" + "|".join(map(re.escape, renamed)) + r")\b")
+    for item in template.values():
+        relevance = item.get("Relevance") if isinstance(item, dict) else None
+        if isinstance(relevance, str) and names.search(relevance):
+            item["Relevance"] = rename_values(relevance, renamed) or relevance
 
 
 def stored_code_as_number(value, item: dict | None):
