@@ -725,3 +725,43 @@ def test_limesurvey_export_warnings_are_the_same_in_the_cli_and_in_studio(tmp_pa
     cli_lines = [line.removeprefix("Warning: ") for line in capsys.readouterr().out.splitlines() if line.startswith("Warning: ")]
     assert cli_lines == [expected]
     assert unquote(response.headers["X-Export-Warnings"]).splitlines() == [expected]
+
+
+@pytest.mark.parametrize("translatable", [True, False])
+def test_limesurvey_import_with_conditions_is_the_same_in_the_cli_and_in_studio(tmp_path, capsys, translatable):
+    """A condition that translates, and one that cannot: same template file, same notes."""
+    from flask import Flask
+
+    from src.cli.commands.survey import cmd_survey_import_limesurvey
+    from src.web.blueprints.tools_template_editor_blueprint import api_template_editor_import_limesurvey
+    from tests.test_limesurvey_conditions_import import COND, _lss
+
+    lss = tmp_path / "survey.lss"
+    lss.write_bytes(_lss(COND if translatable else "count(999X1X10.NAOK) > 1"))
+    out = tmp_path / "cli"
+    out.mkdir()
+    cmd_survey_import_limesurvey(SimpleNamespace(
+        input=str(lss), project=None, use_library=False, select=["all"], output=str(out),
+        split="group", list=False,
+    ))
+
+    def warnings():
+        return [line for line in capsys.readouterr().out.splitlines() if line.startswith("[PRISM] WARNING ")]
+
+    cli_warnings = warnings()
+
+    def studio(**form):
+        with Flask(__name__).test_request_context(
+            "/", method="POST", data={"file": (lss.open("rb"), "survey.lss"), "split": "group", **form},
+            content_type="multipart/form-data",
+        ):
+            return api_template_editor_import_limesurvey()[0].get_json()
+
+    payloads = [studio(key=q["key"])
+                for q in studio()["questionnaires"]]
+    written = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out.glob("*.json"))]
+    assert written == [p["template"] for p in payloads]
+    assert warnings() == cli_warnings
+    notes = [n for p in payloads for n in p["notes"]]
+    assert any("was not imported" in n for n in notes) == (not translatable)
+    assert any("Relevance" in item for item in written[0].values() if isinstance(item, dict)) == translatable

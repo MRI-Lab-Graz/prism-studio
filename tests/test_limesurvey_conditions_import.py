@@ -1,5 +1,7 @@
 """LimeSurvey conditions import as PRISM Relevance; multiple short texts are one item per sub-question."""
 
+import pytest
+
 
 def _row(**fields):
     return "<row>" + "".join(f"<{k}><![CDATA[{v}]]></{k}>" for k, v in fields.items()) + "</row>"
@@ -70,6 +72,70 @@ def test_unknown_or_complex_condition_is_not_written_and_is_noted():
     info, template = _import(_lss(expr))
     assert all("Relevance" not in template[k] for k in ("THQJ01", "THQJ02"))
     assert any("THQ01J" in n and expr in n and "was not imported" in n for n in info["notes"])
+
+
+def _survey(questions, subs=(), groups=(1,)):
+    """questions/subs: (qid, parent_qid, gid, type, title, relevance) tuples."""
+    qrows = "".join(
+        _row(qid=q, parent_qid=0, gid=g, type=t, title=ti, question_order=q, relevance=r)
+        for q, _p, g, t, ti, r in questions
+    )
+    srows = "".join(
+        _row(qid=q, parent_qid=p, gid=g, type=t, title=ti, question_order=q, scale_id=0, relevance=r)
+        for q, p, g, t, ti, r in subs
+    )
+    l10n = "".join(_row(qid=q[0], question=f"text {q[4]}", language="en") for q in (*questions, *subs))
+    grows = "".join(_row(gid=g, group_order=g) for g in groups)
+    gl10n = "".join(_row(gid=g, group_name=f"G{g}", language="en") for g in groups)
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<document><LimeSurveyDocType>Survey</LimeSurveyDocType><DBVersion>636</DBVersion>
+ <languages><language>en</language></languages>
+ <surveys><rows>{_row(sid=999, language="en")}</rows></surveys>
+ <groups><rows>{grows}</rows></groups>
+ <group_l10ns><rows>{gl10n}</rows></group_l10ns>
+ <questions><rows>{qrows}</rows></questions>
+ <subquestions><rows>{srows}</rows></subquestions>
+ <question_l10ns><rows>{l10n}</rows></question_l10ns>
+</document>""".encode()
+
+
+@pytest.mark.parametrize("condition", [
+    '((THQ05_SQ001.NAOK == "Y"))',
+    '((999X1X5SQ001.NAOK == "Y"))',
+])
+def test_condition_on_a_checkbox_row_maps_to_that_rows_item(condition):
+    xml = _survey(
+        [(5, 0, 1, "M", "THQ05", "1"), (6, 0, 1, "T", "THQ06", condition)],
+        [(51, 5, 1, "T", "SQ001", "1"), (52, 5, 1, "T", "SQ002", "1")],
+    )
+    _info, template = _import(xml)
+    assert "SQ001" in template  # the row code is the item ID
+    assert template["THQ06"]["Relevance"] == 'SQ001 == "Y"'
+
+
+def test_condition_names_its_source_by_title():
+    xml = _survey([(1, 0, 1, "T", "THQ01", "1"), (2, 0, 1, "T", "THQ02", 'THQ01.NAOK == "x"')])
+    _info, template = _import(xml)
+    assert template["THQ02"]["Relevance"] == 'THQ01 == "x"'
+
+
+def test_condition_on_a_question_of_another_group_is_dropped_and_noted():
+    from src.converters.limesurvey import _build_questionnaires
+
+    xml = _survey(
+        [(1, 0, 1, "T", "THQ01", "1"), (2, 0, 2, "T", "THQ02", 'THQ01.NAOK == "x"')], groups=(1, 2)
+    )
+    _parsed, results = _build_questionnaires(xml, "group")
+    template = next(t for _info, t in results if "THQ02" in t)
+    assert "Relevance" not in template["THQ02"]
+    assert any("THQ02" in n and "was not imported" in n for info, _t in results for n in info["notes"])
+
+
+def test_lsa_column_of_a_multiple_short_text_maps_to_its_item():
+    from src.converters.limesurvey import lsa_column_names
+
+    fields = ["999X1X10", "999X1X20THQJ01", "999X1X20THQJ02"]
+    assert lsa_column_names(fields, _lss()) == ["THQ01", "THQJ01", "THQJ02"]
 
 
 def test_no_condition_means_no_relevance_key():

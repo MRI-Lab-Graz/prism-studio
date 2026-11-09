@@ -14,6 +14,14 @@ from src.survey_template_metadata import get_study_short_name
 logger = logging.getLogger(__name__)
 
 
+def warnings_header(lines, limit=20):
+    """The export warnings as one text for an HTTP header: at most ``limit`` lines, then a count."""
+    shown = list(lines[:limit])
+    if len(lines) > limit:
+        shown.append(f"... and {len(lines) - limit} more")
+    return "\n".join(shown)
+
+
 def add_row(parent, data):
     """Add a <row> element with child tags based on dictionary"""
     row = ET.SubElement(parent, "row")
@@ -1532,8 +1540,9 @@ def generate_lss_from_customization(
 
     for entry in unresolved:
         message = f"Condition not exported, question is always shown: {entry}"
-        logger.warning(message)
-        if warnings is not None:
+        if warnings is None:  # a caller that collects them reports them itself
+            logger.warning(message)
+        else:
             warnings.append(message)
 
     # --- Survey Settings ---

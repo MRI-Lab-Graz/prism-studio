@@ -119,6 +119,30 @@ def test_unexported_condition_is_returned_in_warnings(tmp_path):
     assert warnings == ["Condition not exported, question is always shown: THQ02: THQ01 == 1"]
 
 
+def test_a_caller_collecting_warnings_does_not_get_them_logged_too(tmp_path, caplog):
+    """The CLI prints the collected lines; the log would print each of them a second time."""
+    path = tmp_path / "survey-cond.json"
+    path.write_text(dump_complete({"Study": {"TaskName": "cond"},
+        "THQ02": _item("Which?", Relevance="THQ01 == 1"),
+        "THQ01": _item("Glasses?", {"1": "yes", "2": "no"}),
+    }), encoding="utf-8")
+    warnings = []
+    with caplog.at_level(logging.WARNING):
+        generate_lss([str(path)], language="en", matrix_mode=False, warnings=warnings)
+    assert len(warnings) == 1
+    assert not [r for r in caplog.records if "Condition not exported" in r.getMessage()]
+
+
+def test_export_warning_header_is_capped():
+    from src.limesurvey_exporter import warnings_header
+
+    assert warnings_header(["a", "b"]) == "a\nb"
+    lines = [f"w{i}" for i in range(25)]
+    shown = warnings_header(lines).splitlines()
+    assert shown[:20] == lines[:20]
+    assert shown[20:] == ["... and 5 more"]
+
+
 def test_condition_on_matrix_row(tmp_path):
     root = _export(tmp_path, {
         "THQ01": _item("First", {"1": "yes", "2": "no"}),

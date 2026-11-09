@@ -38,7 +38,7 @@ def _extract_file_paths(files_payload: object) -> list[str]:
 def handle_generate_lss_endpoint():
     """Generate LSS from selected JSON files."""
     try:
-        from src.limesurvey_exporter import generate_lss
+        from src.limesurvey_exporter import generate_lss, warnings_header
     except ImportError:
         generate_lss = None
 
@@ -121,7 +121,7 @@ def handle_generate_lss_endpoint():
             mimetype="application/xml",
         )
         if export_warnings:
-            response.headers["X-Export-Warnings"] = quote("\n".join(export_warnings))
+            response.headers["X-Export-Warnings"] = quote(warnings_header(export_warnings))
         return response
     except Exception as e:
         return jsonify({"error": str(e)}), 500
