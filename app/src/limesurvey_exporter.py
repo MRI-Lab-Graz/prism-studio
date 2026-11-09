@@ -14,9 +14,10 @@ from src.survey_template_metadata import get_study_short_name
 logger = logging.getLogger(__name__)
 
 
-def warnings_header(lines, limit=20):
-    """The export warnings as one text for an HTTP header: at most ``limit`` lines, then a count."""
-    shown = list(lines[:limit])
+def warnings_header(lines, limit=20, width=250):
+    """The export warnings as one text for an HTTP header: at most ``limit`` lines of at most
+    ``width`` characters, then a count."""
+    shown = [line if len(line) <= width else line[: width - 3] + "..." for line in lines[:limit]]
     if len(lines) > limit:
         shown.append(f"... and {len(lines) - limit} more")
     return "\n".join(shown)
@@ -1031,9 +1032,55 @@ def generate_lss_from_customization(
         # Prepare question grouping for matrices
         grouped_questions = []
 
+        # Cache for source file data to avoid re-reading
+        _source_file_cache = {}
+
+        def _get_question_from_source(q):
+            """Get full question data from source file (most reliable)."""
+            source_file = q.get("sourceFile")
+            q_code = q.get("questionCode")
+            if not source_file or not q_code:
+                logger.warning("Missing sourceFile or questionCode for question")
+                return None
+
+            if source_file not in _source_file_cache:
+                try:
+                    with open(source_file, "r", encoding="utf-8") as f:
+                        # an old file may still carry export settings: export it like its stripped form
+                        _source_file_cache[source_file] = strip_export_settings(json.load(f))[0]
+                    logger.debug("Loaded source file: %s", source_file)
+                except Exception as e:
+                    logger.error("Error loading source file %s: %s", source_file, e)
+                    _source_file_cache[source_file] = None
+
+            template_data = _source_file_cache.get(source_file)
+            if not template_data:
+                logger.warning("No template data for %s", source_file)
+                return None
+
+            # Check Questions section first, then top-level
+            questions_section = template_data.get("Questions", {})
+            if q_code in questions_section:
+                return questions_section[q_code]
+            if q_code in template_data:
+                return template_data[q_code]
+
+            logger.warning("Question '%s' not found in %s", q_code, source_file)
+            return None
+
+        def _get_i18n_from_source(q):
+            """Get I18n data from cached source file."""
+            source_file = q.get("sourceFile")
+            if not source_file:
+                return {}
+            template_data = _source_file_cache.get(source_file)
+            if not template_data:
+                return {}
+            return template_data.get("I18n", {})
+
         def _should_not_group(q):
             """Check if a question should NOT be grouped into a matrix."""
-            orig = q.get("originalData", {})
+            orig = _get_question_from_source(q) or q.get("originalData", {})  # as the relevance below
             input_type = orig.get("InputType", "").lower()
             has_other = item_has_other(orig)
 
@@ -1120,52 +1167,6 @@ def generate_lss_from_customization(
             # No grouping - each question is its own group
             grouped_questions = [[q] for q in sorted_questions]
 
-        # Cache for source file data to avoid re-reading
-        _source_file_cache = {}
-
-        def _get_question_from_source(q):
-            """Get full question data from source file (most reliable)."""
-            source_file = q.get("sourceFile")
-            q_code = q.get("questionCode")
-            if not source_file or not q_code:
-                logger.warning("Missing sourceFile or questionCode for question")
-                return None
-
-            if source_file not in _source_file_cache:
-                try:
-                    with open(source_file, "r", encoding="utf-8") as f:
-                        # an old file may still carry export settings: export it like its stripped form
-                        _source_file_cache[source_file] = strip_export_settings(json.load(f))[0]
-                    logger.debug("Loaded source file: %s", source_file)
-                except Exception as e:
-                    logger.error("Error loading source file %s: %s", source_file, e)
-                    _source_file_cache[source_file] = None
-
-            template_data = _source_file_cache.get(source_file)
-            if not template_data:
-                logger.warning("No template data for %s", source_file)
-                return None
-
-            # Check Questions section first, then top-level
-            questions_section = template_data.get("Questions", {})
-            if q_code in questions_section:
-                return questions_section[q_code]
-            if q_code in template_data:
-                return template_data[q_code]
-
-            logger.warning("Question '%s' not found in %s", q_code, source_file)
-            return None
-
-        def _get_i18n_from_source(q):
-            """Get I18n data from cached source file."""
-            source_file = q.get("sourceFile")
-            if not source_file:
-                return {}
-            template_data = _source_file_cache.get(source_file)
-            if not template_data:
-                return {}
-            return template_data.get("I18n", {})
-
         # Process question groups
         q_sort_order = 0
         logger.debug("Processing %d question groups", len(grouped_questions))
@@ -1203,7 +1204,9 @@ def generate_lss_from_customization(
             original_data = (
                 source_q_data if source_q_data else first_q.get("originalData", {})
             )
-            relevance = _build_relevance_equation(
+            # A Customizer relevance override replaces the item's own condition (single questions)
+            override = None if is_matrix else first_q.get("toolOverrides", {}).get("relevance")
+            relevance = override or _build_relevance_equation(
                 original_data, ls_codes, value_codes, unresolved, q_code
             )
             answer_codes = _answer_code_map(levels or {})
@@ -1385,7 +1388,6 @@ def generate_lss_from_customization(
                 final_code = _apply_run_suffix(q_code, run_num)
                 code_map[q_code] = final_code
                 ls_codes[q_code] = final_code
-                value_codes[q_code] = answer_codes
 
                 orig = source_q_data if source_q_data else q.get("originalData", {})
                 i18n_data = _get_i18n_from_source(q)
@@ -1430,12 +1432,12 @@ def generate_lss_from_customization(
                         else:
                             extra_attrs[ls_attr] = str(val)
 
-                # Relevance — toolOverride takes precedence
-                if tool_ov.get("relevance"):
-                    relevance = tool_ov["relevance"]
-
                 # Check for OtherOption
                 has_other = item_has_other(orig)
+                # LimeSurvey stores "Other" as -oth-, never as the skipped "other" level
+                value_codes[q_code] = {
+                    k: v for k, v in answer_codes.items() if not (has_other and k.lower() == "other")
+                }
 
                 q_data_row = {
                     "qid": qid,

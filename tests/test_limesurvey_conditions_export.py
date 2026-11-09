@@ -173,3 +173,52 @@ def test_round_trip_import_export_import_keeps_relevance_and_item_count(tmp_path
     assert set(items(second)) == set(items(first))
     for key in ("THQJ01", "THQJ02"):
         assert second[key]["Relevance"] == first[key]["Relevance"] == 'THQ01 == "A1"'
+
+
+def test_customizer_relevance_override_gives_no_warning(tmp_path):
+    path = tmp_path / "survey-cond.json"
+    path.write_text(dump_complete({"Study": {"TaskName": "cond"},
+        "THQ02": _item("Which?", Relevance="THQ01 == 1"),  # forward reference: not exportable itself
+        "THQ01": _item("Glasses?", {"1": "yes", "2": "no"}),
+    }), encoding="utf-8")
+    groups = build_customizer_groups([{"path": str(path)}], "en")
+    next(q for q in groups[0]["questions"] if q["questionCode"] == "THQ02")["toolOverrides"] = {"relevance": "0"}
+    warnings = []
+    root = DET.fromstring(generate_lss_from_customization(groups, matrix_mode=False, warnings=warnings))
+    assert _relevance(root, "THQ02") == "0"
+    assert warnings == []
+
+
+def test_long_warning_lines_are_shortened_in_the_header():
+    from src.limesurvey_exporter import warnings_header
+
+    [line] = warnings_header(["x" * 5000]).splitlines()
+    assert len(line) <= 250 and line.endswith("...")
+
+
+def test_condition_on_the_other_option_is_reported(tmp_path):
+    """LimeSurvey stores the "Other" answer as -oth-, never as a code: such a condition cannot be written."""
+    warnings = []
+    path = tmp_path / "survey-cond.json"
+    path.write_text(dump_complete({"Study": {"TaskName": "cond"},
+        "THQ01": _item("Pick", {"1": "one", "other": "other"}, OtherOption={"enabled": True}),
+        "THQ02": _item("Which other?", Relevance='THQ01 == "other"'),
+    }), encoding="utf-8")
+    root = DET.fromstring(generate_lss([str(path)], language="en", matrix_mode=False, warnings=warnings))
+    assert _relevance(root, "THQ02") == "1"
+    assert any('THQ02: THQ01 == "other"' in w for w in warnings)
+
+
+def test_grouping_reads_the_condition_from_the_same_source_as_the_relevance(tmp_path):
+    """The customizer keeps a copy of each item; the source file wins for both decisions."""
+    path = tmp_path / "survey-cond.json"
+    template = {"Study": {"TaskName": "cond"},
+        "THQ01": _item("First", {"1": "yes", "2": "no"}),
+        "THQ02": _item("Second", {"1": "yes", "2": "no"}),
+    }
+    path.write_text(dump_complete(template), encoding="utf-8")
+    groups = build_customizer_groups([{"path": str(path)}], "en")
+    template["THQ02"]["Relevance"] = "THQ01 == 1"  # edited after the customizer loaded it
+    path.write_text(dump_complete(template), encoding="utf-8")
+    root = DET.fromstring(generate_lss_from_customization(groups, matrix_mode=True))
+    assert _relevance(root, "THQ02") == '((THQ01.NAOK == "1"))'
