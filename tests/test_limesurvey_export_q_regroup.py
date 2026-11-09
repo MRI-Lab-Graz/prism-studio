@@ -68,6 +68,26 @@ def _questions(xml):
             for qid, q in questions.items()}
 
 
+def _rows(xml):
+    """title -> {type, relevance, mandatory, text, subs: [(code, text)]} for every question."""
+    root = DET.fromstring(xml)
+    text = {r.findtext("qid"): r.findtext("question") or "" for r in root.findall("question_l10ns/rows/row")}
+    subs = {}
+    for r in root.findall("subquestions/rows/row"):
+        subs.setdefault(r.findtext("parent_qid"), []).append((r.findtext("title"), text.get(r.findtext("qid"))))
+    return {r.findtext("title"): {"type": r.findtext("type"), "relevance": r.findtext("relevance"),
+                                  "mandatory": r.findtext("mandatory"), "text": text.get(r.findtext("qid")),
+                                  "subs": subs.get(r.findtext("qid"), [])}
+            for r in root.findall("questions/rows/row")}
+
+
+def _customizer_export(path, change):
+    groups = build_customizer_groups([{"path": str(path)}], "en")
+    for q in groups[0]["questions"]:
+        change(q)
+    return _rows(generate_lss_from_customization(groups, matrix_mode=True))
+
+
 EXPORTS = pytest.mark.parametrize("exporter,matrix", [("quick", True), ("quick", False),
                                                       ("customizer", True), ("customizer", False)])
 
@@ -79,6 +99,43 @@ def test_sub_question_items_are_one_multiple_short_texts_question(tmp_path, expo
     q_type, relevance, subs = questions["THQ01J"]
     assert q_type == "Q" and relevance == '((THQ01.NAOK == "A1"))' and len(subs) == 3
     assert not set(SUBS) & set(questions)
+    parent = _rows(_export(path, exporter, matrix))["THQ01J"]
+    assert parent["subs"] == [("THQJ01", "How often?"), ("THQJ02", "At what age?"), ("THQJ03", "Describe:")]
+    assert parent["text"] == "" and parent["mandatory"] == "N"  # the imported items are optional
+
+
+def test_an_item_with_customizer_settings_is_not_regrouped(tmp_path):
+    path, _ = _template_file(tmp_path)
+
+    def override(q):
+        if q["questionCode"] == "THQJ02":
+            q["toolOverrides"] = {"relevance": "1"}
+        elif q["questionCode"] == "THQJ01":
+            q["toolOverrides"] = None  # an explicit null is no setting
+
+    rows = _customizer_export(path, override)
+    assert "THQ01J" not in rows
+    assert rows["THQJ02"]["relevance"] == "1"
+    assert rows["THQJ01"]["relevance"] == rows["THQJ03"]["relevance"] == '((THQ01.NAOK == "A1"))'
+
+
+def test_items_that_differ_in_mandatory_are_not_regrouped(tmp_path):
+    path, _ = _template_file(tmp_path)
+
+    def optional_second(q):
+        q["mandatory"] = q["questionCode"] != "THQJ02"
+
+    rows = _customizer_export(path, optional_second)
+    assert "THQ01J" not in rows
+    assert [rows[k]["mandatory"] for k in SUBS] == ["Y", "N", "Y"]
+
+
+def test_the_regrouped_question_takes_the_items_mandatory(tmp_path):
+    path, _ = _template_file(tmp_path)
+
+    for mandatory, shown in ((False, "N"), (True, "Y")):
+        rows = _customizer_export(path, lambda q: q.update(mandatory=mandatory))
+        assert rows["THQ01J"]["type"] == "Q" and rows["THQ01J"]["mandatory"] == shown
 
 
 @EXPORTS

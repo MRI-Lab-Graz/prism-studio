@@ -1176,8 +1176,8 @@ def generate_lss_from_customization(
             item = _get_question_from_source(q) or q.get("originalData", {})
             if item.get("Levels") or item.get("DataType") not in (None, "string"):
                 return None
-            if q.get("toolOverrides", {}).get("questionType"):
-                return None  # the user chose a question type for this item
+            if q.get("toolOverrides"):
+                return None  # Customizer settings of the item's own: it stays its own question
             column = str((item.get("LimeSurvey") or {}).get("columnName", ""))
             m = re.fullmatch(r"([A-Za-z0-9]+)\[([A-Za-z0-9]+)\]", column)
             # ponytail: a 2-D array cell is r_c (an underscore) and a checkbox row's comment ends in
@@ -1194,7 +1194,8 @@ def generate_lss_from_customization(
             return _condition(_get_question_from_source(q) or q.get("originalData", {}))
 
         # Consecutive single text items of one such question are that question again (type Q),
-        # when they share one condition (it goes on the question); otherwise they stay single.
+        # when they share one condition and one mandatory flag (both go on the question);
+        # otherwise they stay single.
         merged = []  # [questions, key]
         for q_group in grouped_questions:
             key = _short_texts_key(q_group[0]) if len(q_group) == 1 else None
@@ -1204,7 +1205,8 @@ def generate_lss_from_customization(
                 merged.append([list(q_group), key])
         grouped_questions = []
         for qs, key in merged:
-            if key and len(qs) > 1 and len({_shown_when(q) for q in qs}) == 1:
+            if (key and len(qs) > 1 and len({_shown_when(q) for q in qs}) == 1
+                    and len({q.get("mandatory", True) for q in qs}) == 1):
                 grouped_questions.append((qs, key[0]))
             elif key:
                 grouped_questions.extend(([q], None) for q in qs)
@@ -1249,7 +1251,7 @@ def generate_lss_from_customization(
                 source_q_data if source_q_data else first_q.get("originalData", {})
             )
             # A Customizer relevance override replaces the item's own condition (single questions)
-            override = None if is_matrix else first_q.get("toolOverrides", {}).get("relevance")
+            override = None if is_matrix else (first_q.get("toolOverrides") or {}).get("relevance")
             relevance = override or _build_relevance_equation(
                 original_data, ls_codes, value_codes, unresolved, q_code
             )
@@ -1275,7 +1277,7 @@ def generate_lss_from_customization(
                     (template_data or {}).get("Study", {}).get("Instructions", {})
                 )
                 source_i18n = (template_data or {}).get("I18n", {})
-                custom_matrix_text = first_q.get("toolOverrides", {}).get(
+                custom_matrix_text = (first_q.get("toolOverrides") or {}).get(
                     "matrixQuestionText"
                 )
 
@@ -1443,7 +1445,7 @@ def generate_lss_from_customization(
                 is_mandatory = q.get("mandatory", True)
 
                 # Apply toolOverrides if present
-                tool_ov = q.get("toolOverrides", {})
+                tool_ov = q.get("toolOverrides") or {}
 
                 # Determine Type — use toolOverride first, then auto-detect
                 if tool_ov.get("questionType"):
