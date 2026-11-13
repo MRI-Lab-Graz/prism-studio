@@ -58,11 +58,11 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // Per-language score Label (modules/recipe-builder/score-label.js).
-    let buildLabel, labelInputsFromScore;
+    let buildLabel, labelInputsFromScore, labelProblem;
     const scoreLabelReady = import(
         new URL('./modules/recipe-builder/score-label.js', recipeBuilderScriptUrl).href
     ).then(mod => {
-        ({ buildLabel, labelInputsFromScore } = mod);
+        ({ buildLabel, labelInputsFromScore, labelProblem } = mod);
     });
 
     // Assembles the saved JSON on top of the loaded recipe so nothing the builder
@@ -1507,6 +1507,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!selectedTask) {
             showStatus('No ' + modalityTemplateLabel() + ' selected.', 'warning');
             return;
+        }
+
+        for (const scales of Object.values(state.scales)) {
+            for (const sc of scales) {
+                const problem = !sc.isLocked && labelProblem(sc.label);
+                if (problem) { showStatus(`Score ${_escHtml(sc.name || '(unnamed)')}: ${problem}`, 'danger'); return; }
+            }
         }
 
         const recipe = buildRecipeJSON();

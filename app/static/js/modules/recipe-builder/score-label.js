@@ -4,14 +4,26 @@
  */
 'use strict';
 
+function trimmed(inputs) {
+    return Object.fromEntries(
+        Object.entries(inputs || {})
+            .map(([lang, text]) => [lang, String(text || '').trim()])
+            .filter(([, value]) => value)
+    );
+}
+
 /** { lang: text } from the inputs: trimmed, empty languages dropped, null without English. */
 export function buildLabel(inputs) {
-    const label = {};
-    Object.entries(inputs || {}).forEach(([lang, text]) => {
-        const value = String(text || '').trim();
-        if (value) label[lang] = value;
-    });
+    const label = trimmed(inputs);
     return label.en ? label : null;
+}
+
+/** Message when text would be lost (other languages filled, English empty), else null. */
+export function labelProblem(inputs) {
+    const label = trimmed(inputs);
+    return !label.en && Object.keys(label).length
+        ? 'the English label is required; clear every language to remove the label, or fill in English'
+        : null;
 }
 
 /** The input values of a loaded score: its Label, or {} when it has none. */
