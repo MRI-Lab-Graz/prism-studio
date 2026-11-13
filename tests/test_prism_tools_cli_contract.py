@@ -187,6 +187,13 @@ def test_recipes_surveys_help_exposes_key_options() -> None:
     )
 
 
+def test_recipes_migrate_reversed_help_exposes_key_options() -> None:
+    _assert_help_contains(
+        ["recipes", "migrate-reversed", "--help"],
+        ["--templates", "--recipes", "--apply"],
+    )
+
+
 def test_biometrics_import_excel_help_exposes_key_options() -> None:
     _assert_help_contains(
         ["biometrics", "import-excel", "--help"],

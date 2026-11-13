@@ -421,3 +421,31 @@ def cmd_recipes_load(args) -> None:
         print(f"❌ {exc}")
         sys.exit(1)
     _print_json({"recipe": found[0], "path": str(found[1])} if found else {"recipe": None})
+
+
+_MIGRATE_REVERSED_LISTS = ("added", "already", "no_scale", "ambiguous_scale", "scale_conflict", "no_recipe", "invalid")
+
+
+def cmd_recipes_migrate_reversed(args) -> None:
+    """Copy each template's Reversed items into its recipe's Transforms.Invert (dry run unless --apply)."""
+    from src.reversed_migration import migrate_library
+
+    apply = bool(getattr(args, "apply", False))
+    results = migrate_library(Path(args.templates), Path(args.recipes), dry_run=not apply)
+    totals = dict.fromkeys(_MIGRATE_REVERSED_LISTS, 0)
+    changed = 0
+    for result in results:
+        lines = [f"  {key}: {', '.join(result[key])}" for key in _MIGRATE_REVERSED_LISTS if result.get(key)]
+        if result.get("added") and not result.get("scale_conflict") and not result.get("invalid"):
+            changed += 1
+        for key in _MIGRATE_REVERSED_LISTS:
+            totals[key] += len(result.get(key) or [])
+        if lines:
+            print(result["task"])
+            print("\n".join(lines))
+    print(("Applied" if apply else "Dry run (nothing written, use --apply)") + ":")
+    print(f"  templates with Reversed items: {len(results)}")
+    print(f"  recipes {'changed' if apply else 'that would change'}: {changed}")
+    print(f"  tasks without a recipe: {sum(1 for r in results if 'no_recipe' in r)}")
+    for key in _MIGRATE_REVERSED_LISTS:
+        print(f"  {key} items: {totals[key]}")
