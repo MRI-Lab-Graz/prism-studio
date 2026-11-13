@@ -3,7 +3,7 @@
 Covers:
 - 6a: VariantDefinitions.VariantID ⊆ Study.Versions
 - 6b: VariantScales.MinValue < MaxValue
-- 6c: VariantDefinitions.ItemCount matches actual items per version
+- 6c: (removed) ItemCount is derived, never compared
 - 6d: Unused declared version warning
 - VariantScales.VariantID ⊆ Study.Versions
 - ApplicableVersions ⊆ Study.Versions
@@ -153,14 +153,16 @@ class TestVariantScalesMinMaxConsistency:
 
 
 # ---------------------------------------------------------------------------
-# 6c: VariantDefinitions.ItemCount matches actual items per version
+# 6c: ItemCount is derived from the items, not validated
 # ---------------------------------------------------------------------------
 
 
-class TestVariantDefinitionsItemCount:
-    def test_itemcount_mismatch_warns(self, tmp_path):
+class TestItemCountIsNotChecked:
+    """ItemCount is derived from the items; an old stored value is accepted and never compared."""
+
+    def test_wrong_itemcount_validates_without_error(self, tmp_path):
         tpl = _base_template()
-        # Declare 5 items but only 1 item has ApplicableVersions=["likert"]
+        tpl["Study"]["ItemCount"] = 99
         tpl["Study"]["VariantDefinitions"] = [
             {
                 "VariantID": "likert",
@@ -171,41 +173,14 @@ class TestVariantDefinitionsItemCount:
         ]
         v = _make_validator(tmp_path)
         errors = v.validate_file(_write_template(tmp_path, "survey-test.json", tpl))
-        mismatch = [
-            e for e in errors if "ItemCount" in e.message and "likert" in e.message
-        ]
-        assert (
-            mismatch
-        ), f"Expected ItemCount mismatch warning, got: {[e.message for e in errors]}"
+        assert not [e for e in errors if "ItemCount" in e.message], [e.message for e in errors]
 
-    def test_itemcount_matches_no_warning(self, tmp_path):
+    def test_missing_itemcount_is_fine(self, tmp_path):
         tpl = _base_template()
-        # 1 item with ApplicableVersions=["likert"], declare ItemCount=1
-        tpl["Study"]["VariantDefinitions"] = [
-            {
-                "VariantID": "likert",
-                "ItemCount": 1,
-                "ScaleType": "likert",
-                "Description": {"en": "Likert"},
-            },
-        ]
+        tpl["Study"]["VariantDefinitions"] = [{"VariantID": "likert", "ScaleType": "likert"}]
         v = _make_validator(tmp_path)
         errors = v.validate_file(_write_template(tmp_path, "survey-test.json", tpl))
-        mismatch = [
-            e for e in errors if "ItemCount" in e.message and "likert" in e.message
-        ]
-        assert not mismatch, f"Unexpected ItemCount warnings: {mismatch}"
-
-    def test_itemcount_null_ignored(self, tmp_path):
-        """ItemCount: null (not specified) should not trigger the check."""
-        tpl = _base_template()
-        tpl["Study"]["VariantDefinitions"] = [
-            {"VariantID": "likert", "ItemCount": None, "ScaleType": "likert"},
-        ]
-        v = _make_validator(tmp_path)
-        errors = v.validate_file(_write_template(tmp_path, "survey-test.json", tpl))
-        mismatch = [e for e in errors if "ItemCount" in e.message]
-        assert not mismatch, f"Unexpected ItemCount warnings for null: {mismatch}"
+        assert not [e for e in errors if "ItemCount" in e.message]
 
 
 # ---------------------------------------------------------------------------

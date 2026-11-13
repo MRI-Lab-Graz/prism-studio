@@ -1,6 +1,25 @@
 import json
 
 
+_SECTIONS = {"Technical", "Study", "Metadata", "I18n", "LimeSurvey", "Scoring", "Normative"}
+
+
+def count_items(template, version=None):
+    """Number of items in a survey template (derived, never stored).
+
+    With *version*, only items applicable to it: those whose ``ApplicableVersions``
+    lists it, or that have none.
+    """
+    n = 0
+    for key, item in template.items():
+        if key in _SECTIONS or not isinstance(item, dict):
+            continue
+        applicable = item.get("ApplicableVersions")
+        if version is None or not applicable or version in applicable:
+            n += 1
+    return n
+
+
 def detect_languages_from_template(data):
     """Detect all languages available in a PRISM template.
 
@@ -158,7 +177,7 @@ def extract_template_info(full_path, filename, source="global"):
                 "License": study.get("License", ""),
                 "LicenseID": study.get("LicenseID", ""),
                 "LicenseURL": study.get("LicenseURL", ""),
-                "ItemCount": study.get("ItemCount"),
+                "ItemCount": count_items(data),
                 "AgeRange": study.get("AgeRange", ""),
                 "AdministrationTime": study.get("AdministrationTime", ""),
                 "ScoringTime": study.get("ScoringTime", ""),

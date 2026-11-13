@@ -872,7 +872,6 @@ def _build_prism_template_from_parsed(
             "OriginalName": task_name,
             "Version": "1.0",
             "Description": f"Imported from LimeSurvey .{source_type}: {task_name}",
-            "ItemCount": len(prism_questions),
         },
         "Metadata": {
             "SchemaVersion": current_survey_schema_version(),
@@ -1526,7 +1525,6 @@ def parse_lss_xml(
             "OriginalName": survey_title,
             "Version": "1.0",
             "Description": description,
-            "ItemCount": len(prism_json),
         },
         "Metadata": {
             "SchemaVersion": current_survey_schema_version(),

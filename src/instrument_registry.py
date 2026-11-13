@@ -17,10 +17,11 @@ from pathlib import Path
 from typing import Any
 import json
 
+from src.template_info import count_items
 from src.utils.io import read_json as _read_json, write_json as _write_json
 
 
-def _extract_variants(study: dict) -> list[dict[str, Any]]:
+def _extract_variants(study: dict, template: dict) -> list[dict[str, Any]]:
     variants = []
     for entry in study.get("VariantDefinitions") or []:
         if not isinstance(entry, dict) or not entry.get("VariantID"):
@@ -28,7 +29,7 @@ def _extract_variants(study: dict) -> list[dict[str, Any]]:
         variants.append(
             {
                 "VariantID": entry["VariantID"],
-                "ItemCount": entry.get("ItemCount"),
+                "ItemCount": count_items(template, entry["VariantID"]),
                 "ScaleType": entry.get("ScaleType", ""),
             }
         )
@@ -69,7 +70,7 @@ def build_registry_index(library_dir: Path) -> dict[str, Any]:
             "Citation": study.get("Citation", ""),
             "Version": study.get("Version"),
             "Versions": [str(v) for v in (study.get("Versions") or [])],
-            "Variants": _extract_variants(study),
+            "Variants": _extract_variants(study, template),
             "Vocabulary": None,
             "Category": study.get("Category", ""),
         }

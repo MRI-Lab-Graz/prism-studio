@@ -60,7 +60,7 @@ class TestVersionMerger:
         assert "long" in merged["Study"]["Versions"]
 
         # Check item count
-        assert merged["Study"]["ItemCount"] == 10
+        assert "ItemCount" not in merged["Study"]
 
         # Check overlapping items have both versions
         assert "ApplicableVersions" in merged["TEST_01"]

@@ -1,16 +1,17 @@
 """Helpers for reading canonical study-level metadata from PRISM survey templates.
 
-Canonical field names (introduced in schema v0.2):
+Canonical field name (introduced in schema v0.2):
   - ``Study.ShortName``   (was ``Study.Abbreviation``)
-  - ``Study.ItemCount``   (was ``Study.NumberOfItems``)
 
-Both legacy and canonical keys are supported for backward compatibility with
-project-local templates that have not yet been migrated.
+Both keys are supported for backward compatibility with project-local templates
+that have not yet been migrated. The item count is derived from the items.
 """
 
 from __future__ import annotations
 
 from typing import Any
+
+from src.template_info import count_items
 
 
 def get_study_short_name(study: dict[str, Any], language: str | None = None) -> str:
@@ -36,26 +37,8 @@ def get_study_short_name(study: dict[str, Any], language: str | None = None) -> 
 
 
 def get_template_item_count(template: dict[str, Any]) -> int | None:
-    """Return the declared or derived item count for a survey template.
+    """Return the number of items in a survey template (derived, never stored).
 
-    Resolution order:
-    1. ``Study.ItemCount``       (canonical)
-    2. ``Study.NumberOfItems``   (legacy)
-    3. Count of non-metadata top-level keys as a fallback.
-
-    Args:
-        template: A full PRISM survey template dict.
-
-    Returns:
-        Item count as ``int``, or ``None`` if it cannot be determined.
+    Returns ``None`` if the template has no items.
     """
-    study = template.get("Study") or {}
-    n = study.get("ItemCount") or study.get("NumberOfItems")
-    if isinstance(n, int) and n > 0:
-        return n
-    # Derive from top-level item keys
-    reserved = {"Study", "Technical", "Metadata", "I18n", "Scoring"}
-    item_keys = [
-        k for k in template if k not in reserved and isinstance(template[k], dict)
-    ]
-    return len(item_keys) if item_keys else None
+    return count_items(template) or None

@@ -1151,7 +1151,6 @@ def build_random_survey_template(seed: int) -> tuple[str, dict[str, Any], list[s
             "ShortName": task_name.upper(),
             "Authors": ["hostile_demo_generator"],
             "Year": 2026,
-            "ItemCount": item_count,
             "License": {"en": "Synthetic test fixture, not a real instrument"},
             "Source": "generated for testing",
             "Instructions": {"en": "Synthetic test survey — for pipeline testing only."},

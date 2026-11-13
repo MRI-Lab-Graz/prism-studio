@@ -133,11 +133,6 @@ def merge_survey_versions(
 
         template[item_id] = new_item
 
-    # Update Study.ItemCount to reflect total
-    total_items = len(existing_item_ids | new_item_ids)
-    if "Study" in template:
-        template["Study"]["ItemCount"] = total_items
-
     # Build VariantDefinitions: one entry per version with item count and inferred scale type
     def _infer_scale_type(item_ids: set[str], items_src: dict[str, Any]) -> str:
         """Infer scale type from all items in the given set."""
@@ -185,7 +180,6 @@ def merge_survey_versions(
         existing_variant_defs.append(
             {
                 "VariantID": existing_version_name,
-                "ItemCount": existing_count_final,
                 "ScaleType": existing_scale_type,
                 "Description": {
                     "en": f"{existing_version_name} form ({existing_count_final} items)"
@@ -196,7 +190,6 @@ def merge_survey_versions(
         existing_variant_defs.append(
             {
                 "VariantID": new_version_name,
-                "ItemCount": new_count_final,
                 "ScaleType": new_scale_type,
                 "Description": {
                     "en": f"{new_version_name} form ({new_count_final} items)"
@@ -205,6 +198,12 @@ def merge_survey_versions(
         )
 
     template["Study"]["VariantDefinitions"] = existing_variant_defs
+
+    # A count stored by an older template is stale after the merge; it is derived from the items.
+    template["Study"].pop("ItemCount", None)
+    for vd in existing_variant_defs:
+        if isinstance(vd, dict):
+            vd.pop("ItemCount", None)
 
     # Populate VariantScales for overlapping items where scale parameters differ
     def _item_scale_snapshot(item: dict[str, Any]) -> dict[str, Any]:

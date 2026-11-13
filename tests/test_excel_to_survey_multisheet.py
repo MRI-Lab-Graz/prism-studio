@@ -379,9 +379,8 @@ def test_extract_excel_templates_supports_versions_and_applicable_versions(tmp_p
     assert sidecar["WBV01"]["ApplicableVersions"] == ["10-vas"]
 
     variant_defs = {d["VariantID"]: d for d in sidecar["Study"]["VariantDefinitions"]}
-    assert variant_defs["10-likert"]["ItemCount"] == 2
-    assert variant_defs["7-likert"]["ItemCount"] == 2
-    assert variant_defs["10-vas"]["ItemCount"] == 1
+    assert not any("ItemCount" in d for d in variant_defs.values())
+    assert variant_defs["10-likert"]["Description"]["en"] == "10-likert form (2 items)"
     assert variant_defs["10-vas"]["ScaleType"] == "vas"
 
 
@@ -446,8 +445,7 @@ def test_extract_excel_templates_reads_variants_sheet_definitions(tmp_path):
     variant_defs = {d["VariantID"]: d for d in sidecar["Study"]["VariantDefinitions"]}
     assert variant_defs["short"]["Description"]["en"] == "Short form"
     assert variant_defs["long"]["Description"]["en"] == "Long form"
-    assert variant_defs["short"]["ItemCount"] == 1
-    assert variant_defs["long"]["ItemCount"] == 2
+    assert not any("ItemCount" in d for d in variant_defs.values())
 
 
 def test_extract_excel_templates_reads_item_variant_scales_from_variants_sheet(

@@ -58,7 +58,7 @@ def test_matrix_rows_become_items_sharing_the_columns_as_levels():
     assert "mx" not in template
     assert template["mx_r1"]["Levels"] == {"1": {"de": "1"}, "2": {"de": "two"}}
     assert template["mx_r2"]["Description"] == {"de": "Matrix - Row two"}
-    assert template["Study"]["ItemCount"] == 2
+    assert "ItemCount" not in template["Study"]
 
 
 def test_multipletext_items_become_text_items():
@@ -85,7 +85,7 @@ def test_other_and_none_options_are_levels_and_other_has_a_comment_item():
 
 def test_html_is_not_a_response_and_is_skipped_with_a_note():
     template, notes = _import({"type": "html", "name": "h", "html": "<b>hi</b>"}, {"type": "comment", "name": "c", "title": "C"})
-    assert "h" not in template and template["Study"]["ItemCount"] == 1
+    assert "h" not in template and "ItemCount" not in template["Study"]
     assert any("'h'" in n and "html" in n for n in notes)
 
 

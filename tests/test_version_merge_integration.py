@@ -183,8 +183,7 @@ class TestVersionMergeIntegration:
         print(f"✓ Study.Versions: {merged['Study']['Versions']}")
 
         # Check item count updated
-        assert merged["Study"]["ItemCount"] == 10
-        print(f"✓ ItemCount updated: {merged['Study']['ItemCount']}")
+        assert "ItemCount" not in merged["Study"]
 
         # Check overlapping items (BDI_01 to BDI_05) have both versions
         for i in range(1, 6):
@@ -226,8 +225,7 @@ class TestVersionMergeIntegration:
             for vd in merged["Study"]["VariantDefinitions"]
             if vd["VariantID"] == "long"
         )
-        assert short_def["ItemCount"] == 5
-        assert long_def["ItemCount"] == 10
+        assert "ItemCount" not in short_def and "ItemCount" not in long_def
         print(f"✓ VariantDefinitions: {vd_ids}")
 
         print("\n✅ Integration test PASSED - Version merge workflow works end-to-end!")
@@ -418,6 +416,6 @@ class TestVersionMergeIntegration:
         assert (
             "VariantDefinitions" in merged["Study"]
         ), "VariantDefinitions missing after CLI merge"
-        assert merged["Study"]["ItemCount"] == 4
+        assert "ItemCount" not in merged["Study"]
 
         print("\n✅ CLI prompt test PASSED - input() was called and merge succeeded")

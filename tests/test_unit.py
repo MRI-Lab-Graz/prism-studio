@@ -1048,13 +1048,9 @@ class TestSurveyTemplateMetadataHelpers:
         assert self.get_short_name({}) == ""
         assert self.get_short_name({"OriginalName": "Something"}) == ""
 
-    def test_get_template_item_count_prefers_canonical_item_count(self):
-        template = {"Study": {"ItemCount": 10}, "Q01": {"Description": "A"}}
-        assert self.get_item_count(template) == 10
-
-    def test_get_template_item_count_falls_back_to_legacy_number_of_items(self):
-        template = {"Study": {"NumberOfItems": 4}, "Q01": {"Description": "A"}}
-        assert self.get_item_count(template) == 4
+    def test_get_template_item_count_ignores_stored_counts(self):
+        template = {"Study": {"ItemCount": 10, "NumberOfItems": 4}, "Q01": {"Description": "A"}}
+        assert self.get_item_count(template) == 1
 
     def test_get_template_item_count_derives_from_top_level_items(self):
         template = {
