@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 APP_ROOT = Path(__file__).resolve().parents[1] / "app"
 if str(APP_ROOT) not in sys.path:
     sys.path.insert(0, str(APP_ROOT))
@@ -204,10 +206,8 @@ def test_write_failure_leaves_recipe_untouched_and_no_temp(tmp_path, monkeypatch
         raise OSError("disk full")
 
     monkeypatch.setattr(os, "replace", boom)
-    try:
+    with pytest.raises(OSError):
         migrate_reversed(tpl, rec, dry_run=False)
-    except OSError:
-        pass
     assert rec.read_bytes() == before
     assert sorted(p.name for p in rec.parent.iterdir()) == ["recipe-ads.json"]
 
@@ -302,3 +302,44 @@ def test_only_json_true_is_reversed(tmp_path):
     result = migrate_reversed(tpl, rec, dry_run=False)
     assert result["added"] == ["A02"]
     assert result["unexpected_flag_type"] == ["A01", "A03"]
+
+
+def test_write_keeps_the_recipe_file_mode(tmp_path):
+    import os
+    import stat
+
+    tpl, rec = _template(tmp_path, ADS_ITEMS), _recipe(tmp_path)
+    os.chmod(rec, 0o644)
+    migrate_reversed(tpl, rec, dry_run=False)
+    assert _load(rec)["Transforms"]["Invert"]["Items"] == ["ADS02", "ADS05"]
+    if os.name != "nt":  # Windows has no group/other permission bits
+        assert stat.S_IMODE(rec.stat().st_mode) == 0o644
+
+
+@pytest.mark.parametrize("bad", ["[1, 2]", "[]"])
+def test_non_object_template_is_reported_as_unreadable(tmp_path, bad):
+    _template(tmp_path, {"A01": _item(True)}, task="a")
+    (tmp_path / "templates" / "survey-b.json").write_text(bad, encoding="utf-8")
+    _recipe(tmp_path, task="b")
+    by_task = {r["task"]: r for r in migrate_library(tmp_path / "templates", tmp_path / "recipes", dry_run=True)}
+    assert list(by_task["b"]) == ["task", "unreadable"]
+
+
+@pytest.mark.parametrize("bad", ["[1, 2]", "[]", '{"Transforms": []}', '{"Transforms": {"Invert": []}}'])
+def test_non_object_recipe_is_reported_as_unreadable(tmp_path, bad):
+    _template(tmp_path, ADS_ITEMS)
+    _recipe(tmp_path).write_text(bad, encoding="utf-8")
+    [result] = migrate_library(tmp_path / "templates", tmp_path / "recipes", dry_run=True)
+    assert list(result) == ["task", "unreadable"]
+
+
+def test_write_changes_only_the_invert(tmp_path):
+    tpl = _template(tmp_path, ADS_ITEMS)
+    rec = _recipe(tmp_path, {"Invert": {"Items": ["ADS02"], "Scale": {"min": 1, "max": 4}, "Note": "kept"}, "Derived": [{"Name": "d", "Method": "max", "Items": ["ADS01", "ADS03"]}]})
+    before = _load(rec)
+    migrate_reversed(tpl, rec, dry_run=False)
+    after = _load(rec)
+    assert after["Transforms"]["Invert"] != before["Transforms"]["Invert"]
+    for recipe in (before, after):
+        del recipe["Transforms"]["Invert"]
+    assert after == before

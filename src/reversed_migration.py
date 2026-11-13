@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import tempfile
 from pathlib import Path
 from typing import Callable
@@ -40,8 +41,12 @@ def build_invert_transform(item_ids: list[str], get_range: Callable[[str], dict 
     return invert, missing
 
 
-def _read_json(path: Path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))  # a broken file raises: never a silent "nothing reversed"
+def _read_json(path: Path) -> dict:
+    """The file's JSON object. A broken or non-object file raises (ValueError): never a silent "nothing reversed"."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{Path(path).name}: not a JSON object")
+    return data
 
 
 def _reversed_items(template_path: Path) -> tuple[list[str], list[str]]:
@@ -72,6 +77,7 @@ def _write_atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(text)
+        os.chmod(tmp, stat.S_IMODE(path.stat().st_mode))  # mkstemp makes 0600; keep the recipe's own mode
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
@@ -84,14 +90,16 @@ def migrate_reversed(template_path, recipe_path, *, dry_run: bool) -> dict:
     reversed_items, unexpected = _reversed_items(template_path)
     raw = recipe_path.read_text(encoding="utf-8")
     recipe = json.loads(raw)
+    transforms = recipe.get("Transforms", {}) if isinstance(recipe, dict) else None
+    invert = transforms.get("Invert", {}) if isinstance(transforms, dict) else None
+    if not isinstance(invert, dict):
+        raise ValueError(f"{recipe_path.name}: the recipe, its Transforms and Transforms.Invert must be JSON objects")
     task = _task_from_template_filename(template_path.name, modality="survey") or recipe_path.stem.removeprefix("recipe-")
     result: dict = {"task": task, "added": [], "already": [], "no_scale": []}
     if unexpected:
         result["unexpected_flag_type"] = unexpected
 
     ranges = extract_item_ranges_from_template(str(template_path), modality="survey")
-    transforms = recipe.get("Transforms") or {}
-    invert = transforms.get("Invert") or {}
     existing = list(invert.get("Items") or [])
     existing_by_lower = {str(i).lower(): i for i in existing}  # "a02" in the recipe is the template's A02
     item_scales = invert.get("ItemScales") or {}
