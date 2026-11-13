@@ -295,7 +295,7 @@ def _pick_references(study: dict, lang: str = "en") -> dict:
     return out
 
 
-def _instrument_additional_metadata(study: dict) -> list[str]:
+def _instrument_additional_metadata(study: dict, item_count: int | None = None) -> list[str]:
     if not isinstance(study, dict):
         return []
 
@@ -334,8 +334,7 @@ def _instrument_additional_metadata(study: dict) -> list[str]:
     if scoring_time:
         extras.append(scoring_time)
 
-    item_count = study.get("ItemCount") or study.get("NumberOfItems")
-    if isinstance(item_count, int):
+    if item_count:  # derived by the caller; callers whose text already says "N items" pass none
         extras.append(f"Item count: {item_count}.")
 
     access = (study.get("Access") or "").strip()
@@ -528,7 +527,7 @@ def _get_translation_citation(study: dict) -> str:
 def _count_items(template: dict) -> int | None:
     """Count the number of items in a template.
 
-    Delegates to :func:`get_template_item_count` (canonical + legacy + derived).
+    Delegates to :func:`get_template_item_count` (derived from the items).
     Returns None if unknown.
     """
     return get_template_item_count(template)
@@ -1542,7 +1541,7 @@ def generate_methods_text(
                 sentences.append(f"The instrument is based on {refs['primary']}.")
             if refs["translation"]:
                 sentences.append(f"The translation used is {refs['translation']}.")
-            sentences.extend(_instrument_additional_metadata(study))
+            sentences.extend(_instrument_additional_metadata(study, _count_items(s)))
             if sentences:
                 paragraph = " ".join(sentences).strip()
                 text += f"{paragraph}\n"

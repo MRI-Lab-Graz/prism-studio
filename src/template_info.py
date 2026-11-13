@@ -1,7 +1,9 @@
 import json
 
 
-_SECTIONS = {"Technical", "Study", "Metadata", "I18n", "LimeSurvey", "Scoring", "Normative"}
+# Top-level keys of a template that are not items.
+TEMPLATE_SECTIONS = {"Technical", "Study", "Metadata", "I18n", "LimeSurvey", "Scoring", "Normative"}
+_NOT_ITEMS = TEMPLATE_SECTIONS | {"_aliases", "_reverse_aliases", "_prismmeta", "@context"}
 
 
 def count_items(template, version=None):
@@ -12,7 +14,7 @@ def count_items(template, version=None):
     """
     n = 0
     for key, item in template.items():
-        if key in _SECTIONS or not isinstance(item, dict):
+        if key in _NOT_ITEMS or not isinstance(item, dict):
             continue
         applicable = item.get("ApplicableVersions")
         if version is None or not applicable or version in applicable:

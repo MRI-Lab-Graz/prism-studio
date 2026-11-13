@@ -72,3 +72,57 @@ def test_pavlovia_import_writes_no_item_count():
         {"pages": [{"name": "p", "elements": [{"type": "text", "name": "a", "title": "A"}]}]}, "p1"
     )
     _no_item_count(t)
+
+
+# --- the methods text reads the derived count ---------------------------------------------------
+
+
+def _methods_text(tmp_path, template):
+    from app.src.reporting import generate_methods_text
+
+    lib = tmp_path / "survey-x.json"
+    lib.write_text(json.dumps(template), encoding="utf-8")
+    out = tmp_path / "methods.md"
+    generate_methods_text([lib], str(out))
+    return out.read_text(encoding="utf-8")
+
+
+def test_methods_text_derives_count_not_stored(tmp_path):
+    text = _methods_text(tmp_path, _three_items(99))
+    assert "99" not in text
+    assert text.count("Item count: 3.") == 1
+
+
+def test_methods_text_new_template_gets_count_once(tmp_path):
+    t = _three_items(None)
+    del t["Study"]["ItemCount"]
+    assert _methods_text(tmp_path, t).count("Item count: 3.") == 1
+
+
+def test_methods_opening_states_count_without_repeating_sentence():
+    from app.src.reporting import _instrument_additional_metadata
+
+    assert not [s for s in _instrument_additional_metadata({"ItemCount": 99}) if "Item count" in s]
+
+
+def test_count_items_skips_alias_maps_and_meta():
+    t = _three_items(None)
+    t["_aliases"] = {"Q0": "Q1"}
+    t["_reverse_aliases"] = {"Q1": ["Q0"]}
+    t["_prismmeta"] = {}
+    t["@context"] = {}
+    assert count_items(t) == 3
+
+
+def test_template_sections_defined_once():
+    from src.converters import template_import
+    from src import template_info
+
+    assert template_import.TEMPLATE_SECTIONS is template_info.TEMPLATE_SECTIONS
+
+
+def test_no_reader_of_number_of_items():
+    import subprocess
+
+    out = subprocess.run(["grep", "-rn", "--include=*.py", "NumberOfItems", "src", "app/src"], cwd=ROOT, capture_output=True, text=True).stdout
+    assert all("template_validator.py" in line for line in out.splitlines()), out
