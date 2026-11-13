@@ -1243,9 +1243,16 @@ def generate_full_methods(
                         sentences.extend(_instrument_additional_metadata(study))
 
                 if not is_brief and study and lang != "de":
-                    subscales = study.get("Subscales") or []
-                    if subscales:
-                        sentences.append(f"The instrument has the subscales: {', '.join(subscales)}.")
+                    from src.recipes_surveys import score_label  # lazy: recipes_surveys imports this module
+
+                    defs = next(
+                        (r.get("score_defs") or [] for r in (processing or {}).get("recipes") or [] if r.get("task") == task_name),
+                        [],
+                    )
+                    if len(defs) > 1:  # one total is not a subscale
+                        sentences.append(
+                            f"The instrument has the subscales: {', '.join(score_label(d, lang) for d in defs)}."
+                        )
                     license_text = _get_i18n_text_strict(study.get("License"), lang)
                     # converters write "Proprietary / Copyright protected. Please ensure ..." as a reminder, not a license
                     if license_text and not license_text.upper().startswith(

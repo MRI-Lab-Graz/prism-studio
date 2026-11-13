@@ -92,6 +92,13 @@ def _validate_score_entries(
             )
             continue
 
+        label = score.get("Label")
+        if label is not None and not (
+            isinstance(label, dict) and _is_nonempty_str(label.get("en"))
+            and all(isinstance(v, str) for v in label.values())
+        ):
+            errors.append(prefix + f"{list_label}[{idx}].Label must be an object with an English text ('en')")
+
         score_name = str(name).strip()
         if score_name in score_names:
             errors.append(prefix + f"duplicate score Name '{score_name}'")

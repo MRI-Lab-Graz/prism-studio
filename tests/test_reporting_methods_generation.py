@@ -364,7 +364,6 @@ _TPL9 = {
     "ads": {
         "Study": {
             "TaskName": {"en": "Affective Distress Scale"},
-            "Subscales": ["Worry", "Tension"],
             "AdministrationTime": {"min": 5, "max": 10},
             "License": "CC BY 4.0",
         }
@@ -372,8 +371,20 @@ _TPL9 = {
 }
 
 
+_RECIPE9 = {
+    "recipes": [
+        {
+            "task": "ads",
+            "scores": ["w", "t"],
+            "score_defs": [{"Name": "w", "Label": {"en": "Worry"}}, {"Name": "t", "Label": {"en": "Tension"}}],
+        }
+    ]
+}
+
+
 def _measures(detail="standard", tpl=_TPL9):
     return generate_full_methods(
+        processing=_RECIPE9,
         project_data={"TaskDefinitions": {"ads": {"modality": "survey"}}},
         dataset_desc=None,
         template_data=tpl,

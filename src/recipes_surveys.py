@@ -294,6 +294,17 @@ def get_i18n_text(obj: Any, lang: str = "en") -> str:
     return str(obj or "")
 
 
+def score_label(score: dict, lang: str = "en") -> str:
+    """Display name of a recipe score: ``Label`` in ``lang``, else ``en``, else ``Name``."""
+    label = score.get("Label")
+    if isinstance(label, dict):
+        for code in (lang, "en"):
+            text = label.get(code)
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+    return str(score.get("Name") or "")
+
+
 def _sanitize_value_labels(levels: Any, lang: str = "en") -> dict[str, str]:
     """Return cleaned categorical labels, dropping invalid endpoint-only maps."""
     if not isinstance(levels, dict) or not levels:

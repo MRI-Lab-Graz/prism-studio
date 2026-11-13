@@ -124,6 +124,13 @@
             "type": "string",
             "description": "Custom formula (when Method is 'custom')"
           },
+          "Label": {
+            "type": "object",
+            "properties": {"en": {"type": "string", "minLength": 1}},
+            "required": ["en"],
+            "additionalProperties": {"type": "string"},
+            "description": "Display name per language (English required, other language codes optional)"
+          },
           "Description": {
             "type": "string",
             "description": "Human-readable description of what this score measures"
