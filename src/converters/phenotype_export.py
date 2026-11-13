@@ -9,7 +9,7 @@ different item sets and scale ranges (see ``VariantScales``/
 information or padding mismatched columns with NaNs. Exporting to
 phenotype/ is therefore intentionally lossy: only participant/session item
 *values* are guaranteed to transfer, not PRISM's richer instrument metadata
-(Reversed, MinValue/MaxValue, VariantDefinitions, Citation, ...).
+(MinValue/MaxValue, VariantDefinitions, Citation, ...).
 
 Each (TaskName, VariantID) pair becomes its own phenotype file so item sets
 and scales never get silently blended. Multiple runs of the same
@@ -159,7 +159,7 @@ def build_phenotype_sidecar(
     Vanilla BIDS phenotype/ sidecars are plain ``{column_name: {Description,
     Levels, ...}}`` maps, not PRISM's nested Technical/Study/Items structure -
     only Description and Levels are meaningful to a generic BIDS consumer,
-    so everything else (Reversed, MinValue/MaxValue, Citation, ...) is
+    so everything else (MinValue/MaxValue, Citation, ...) is
     dropped rather than copied through.
     """
     sidecar: dict[str, Any] = {

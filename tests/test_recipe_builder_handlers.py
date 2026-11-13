@@ -128,7 +128,7 @@ def test_recipe_builder_items_include_item_descriptions(tmp_path):
     }
     assert data["item_description_languages"] == ["de", "en"]
     assert data["template_language"] == "en"
-    assert data["template_reversed_items"] == ["ADS01"]
+    assert "template_reversed_items" not in data
     assert data["items_missing_ranges"] == ["ADS04"]
 
 

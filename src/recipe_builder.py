@@ -462,31 +462,6 @@ def extract_item_ranges_from_template(json_path: str, *, modality: str) -> dict:
     return result
 
 
-def extract_template_reversed_items(json_path: str, *, modality: str) -> list[str]:
-    """Return item IDs with template flag Reversed=true."""
-    path = Path(json_path)
-    if not path.is_file():
-        return []
-    try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
-    except Exception:
-        return []
-    if not isinstance(data, dict):
-        return []
-
-    items_src = _template_item_map(data, modality=modality)
-    reversed_items: list[str] = []
-    for item_id, item_def in items_src.items():
-        if item_id in _RESERVED_KEYS or not isinstance(item_def, dict):
-            continue
-        if item_def.get("_exclude", False):
-            continue
-        if bool(item_def.get("Reversed", False)):
-            reversed_items.append(item_id)
-    return reversed_items
-
-
 def extract_items_missing_ranges_from_template(
     json_path: str, *, modality: str
 ) -> list[str]:
@@ -630,7 +605,7 @@ def list_builder_templates(dataset_path, *, modality: str = "survey", include_gl
 
 
 def draft_from_template(dataset_path, task: str, *, modality: str = "survey", include_global: bool = False, global_root=None) -> dict:
-    """What a new recipe for ``task`` starts from: its items, descriptions, scale ranges, reversed items, study metadata."""
+    """What a new recipe for ``task`` starts from: its items, descriptions, scale ranges, study metadata."""
     templates = find_templates(str(dataset_path), modality=modality, include_global=include_global, global_root=global_root)
     match = next((t for t in templates if t["task"] == task), None)
     if match is None:
@@ -647,7 +622,6 @@ def draft_from_template(dataset_path, task: str, *, modality: str = "survey", in
         "template_language": template_language,
         "scale_ranges": detect_scale_ranges(path, modality=modality),
         "item_ranges": extract_item_ranges_from_template(path, modality=modality),
-        "template_reversed_items": extract_template_reversed_items(path, modality=modality),
         "items_missing_ranges": extract_items_missing_ranges_from_template(path, modality=modality),
         "template_metadata": extract_template_study_metadata(path, modality=modality),
     }

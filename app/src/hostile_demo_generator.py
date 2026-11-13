@@ -1159,7 +1159,6 @@ def build_random_survey_template(seed: int) -> tuple[str, dict[str, Any], list[s
     for code in item_codes:
         template[code] = {
             "Description": {"en": f"Synthetic test item {code}"},
-            "Reversed": False,
             "Levels": {
                 "0": {"en": "Never"},
                 "1": {"en": "Rarely"},

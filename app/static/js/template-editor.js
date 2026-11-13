@@ -3972,14 +3972,6 @@
     numSpan.textContent = `${num}.`;
     codeEl.appendChild(numSpan);
     codeEl.appendChild(document.createTextNode(' ' + key));
-    if (item.Reversed === true) {
-      const badge = document.createElement('span');
-      badge.className = 'badge preview-badge-reversed ms-1';
-      badge.textContent = 'R';
-      badge.title = 'Reversed';
-      codeEl.appendChild(document.createTextNode(' '));
-      codeEl.appendChild(badge);
-    }
     const isMandatory = item.LimeSurvey?.mandatory === true || item.Required === true || item.Mandatory !== false;
     if (isMandatory) {
       const star = document.createElement('span');
@@ -4080,14 +4072,6 @@
       }
       tdItem.appendChild(descSpan);
 
-      if (item.Reversed === true) {
-        const badge = document.createElement('span');
-        badge.className = 'badge preview-badge-reversed ms-1';
-        badge.style.fontSize = '0.65rem';
-        badge.textContent = 'R';
-        badge.title = 'Reversed';
-        tdItem.appendChild(badge);
-      }
       tr.appendChild(tdItem);
 
       // Radio cells

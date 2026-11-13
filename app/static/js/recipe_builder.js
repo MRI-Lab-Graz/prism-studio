@@ -600,7 +600,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             // Full state reset
             state.allItems         = itemsData.items || [];
-            state.inverted         = new Set(itemsData.template_reversed_items || []);
+            state.inverted         = new Set();
             state.scaleRanges      = itemsData.scale_ranges || {};
             state.itemRanges       = itemsData.item_ranges  || {};
             state.itemDescriptions = itemsData.item_descriptions || {};
