@@ -191,3 +191,114 @@ def test_build_invert_never_fabricates_a_range():
     assert transform["Items"] == ["A"] and missing == ["B"]
     assert build_invert_transform(["A", "B"], lambda _id: None) == (None, ["A", "B"])
     assert build_invert_transform([], lambda _id: None) == (None, [])
+
+
+# Review fixes (data safety).
+def test_write_failure_leaves_recipe_untouched_and_no_temp(tmp_path, monkeypatch):
+    import os
+
+    tpl, rec = _template(tmp_path, ADS_ITEMS), _recipe(tmp_path)
+    before = rec.read_bytes()
+
+    def boom(*_a, **_k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", boom)
+    try:
+        migrate_reversed(tpl, rec, dry_run=False)
+    except OSError:
+        pass
+    assert rec.read_bytes() == before
+    assert sorted(p.name for p in rec.parent.iterdir()) == ["recipe-ads.json"]
+
+
+def test_broken_template_is_reported_and_others_still_migrate(tmp_path):
+    _template(tmp_path, {"A01": _item(True)}, task="a")
+    _recipe(tmp_path, task="a")
+    (tmp_path / "templates" / "survey-b.json").write_text("{broken", encoding="utf-8")
+    _recipe(tmp_path, task="b")
+    by_task = {r["task"]: r for r in migrate_library(tmp_path / "templates", tmp_path / "recipes", dry_run=False)}
+    assert by_task["a"]["added"] == ["A01"]
+    assert list(by_task["b"]) == ["task", "unreadable"]
+
+
+def test_broken_recipe_is_reported(tmp_path):
+    _template(tmp_path, {"A01": _item(True)}, task="a")
+    (tmp_path / "recipes").mkdir()
+    (tmp_path / "recipes" / "recipe-a.json").write_text("{broken", encoding="utf-8")
+    [result] = migrate_library(tmp_path / "templates", tmp_path / "recipes", dry_run=False)
+    assert result["task"] == "a" and result["unreadable"]
+
+
+def test_recipe_in_survey_suffix_form_is_found(tmp_path):
+    _template(tmp_path, ADS_ITEMS)
+    rec = _recipe(tmp_path)
+    rec = rec.rename(rec.with_name("recipe-ads_survey.json"))
+    [result] = migrate_library(tmp_path / "templates", tmp_path / "recipes", dry_run=False)
+    assert result["added"] == ["ADS02", "ADS05"] and "no_recipe" not in result and "invalid" not in result
+    assert _load(rec)["Transforms"]["Invert"]["Items"] == ["ADS02", "ADS05"]
+
+
+def _cli(tmp_path, apply=False):
+    from src.cli.commands.recipes import cmd_recipes_migrate_reversed
+
+    args = SimpleNamespace(templates=str(tmp_path / "templates"), recipes=str(tmp_path / "recipes"), apply=apply)
+    try:
+        cmd_recipes_migrate_reversed(args)
+    except SystemExit as exc:
+        return exc.code
+    return 0
+
+
+def test_cli_exits_0_when_nothing_needs_attention(tmp_path, capsys):
+    _template(tmp_path, ADS_ITEMS)
+    _recipe(tmp_path)
+    assert _cli(tmp_path) == 0
+    assert _cli(tmp_path, apply=True) == 0
+
+
+def test_cli_exits_1_on_findings_in_dry_run_and_apply(tmp_path, capsys):
+    _template(tmp_path, {"PSS01": _item(True)}, task="pss")
+    _template(tmp_path, {"ADS02": _item(True, lo=None)})
+    _recipe(tmp_path)
+    assert _cli(tmp_path) == 1
+    assert "2 item(s) need attention" in capsys.readouterr().out
+    assert _cli(tmp_path, apply=True) == 1
+
+
+def test_existing_invert_is_matched_case_insensitively(tmp_path):
+    tpl = _template(tmp_path, {"A02": _item(True)}, task="a")
+    rec = _recipe(tmp_path, {"Invert": {"Items": ["a02"], "Scale": {"min": 0, "max": 3}}}, task="a")
+    before = rec.read_bytes()
+    result = migrate_reversed(tpl, rec, dry_run=False)
+    assert result["already"] == ["A02"] and result["added"] == []
+    assert result["scale_conflict"] == ["A02"]
+    assert rec.read_bytes() == before
+
+
+def test_recipe_not_in_indent_2_form_is_written_and_flagged(tmp_path):
+    tpl, rec = _template(tmp_path, ADS_ITEMS), _recipe(tmp_path)
+    rec.write_text(json.dumps(_load(rec), indent=4), encoding="utf-8")
+    result = migrate_reversed(tpl, rec, dry_run=False)
+    assert result["reformatted"] is True
+    assert _load(rec)["Transforms"]["Invert"]["Items"] == ["ADS02", "ADS05"]
+    assert "reformatted" not in migrate_reversed(*_both(tmp_path), dry_run=True)
+
+
+def _both(tmp_path):
+    return tmp_path / "templates" / "survey-ads.json", tmp_path / "recipes" / "recipe-ads.json"
+
+
+def test_empty_invert_drops_stale_item_scales(tmp_path):
+    tpl = _template(tmp_path, ADS_ITEMS)
+    rec = _recipe(tmp_path, {"Invert": {"Items": [], "Scale": {"min": 1, "max": 4}, "ItemScales": {"OLD": {"min": 0, "max": 9}}}})
+    migrate_reversed(tpl, rec, dry_run=False)
+    assert "ItemScales" not in _load(rec)["Transforms"]["Invert"]
+
+
+def test_only_json_true_is_reversed(tmp_path):
+    items = {"A01": _item("false"), "A02": _item(True), "A03": _item(1)}
+    tpl, rec = _template(tmp_path, items, task="a"), _recipe(tmp_path, task="a")
+    result = migrate_reversed(tpl, rec, dry_run=False)
+    assert result["added"] == ["A02"]
+    assert result["unexpected_flag_type"] == ["A01", "A03"]

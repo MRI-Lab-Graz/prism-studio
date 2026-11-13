@@ -9,14 +9,17 @@ twice changes nothing.
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Callable
 
 from src.recipe_builder import (
     _task_from_template_filename,
+    _template_item_map,
     extract_item_ranges_from_template,
     extract_items_from_template,
-    extract_template_reversed_items,
+    recipe_file_names,
 )
 from src.recipe_validation import validate_recipe
 
@@ -41,34 +44,65 @@ def _read_json(path: Path):
     return json.loads(Path(path).read_text(encoding="utf-8"))  # a broken file raises: never a silent "nothing reversed"
 
 
+def _reversed_items(template_path: Path) -> tuple[list[str], list[str]]:
+    """``(reversed, unexpected)``: items whose ``Reversed`` is JSON ``true``, and items whose ``Reversed`` is not a
+    boolean (``"false"``, ``1``): those are reported, never read as a reversal either way."""
+    items = _template_item_map(_read_json(template_path), modality="survey")
+    reversed_, unexpected = [], []
+    for item_id, item in items.items():
+        if item.get("_exclude", False) or "Reversed" not in item:
+            continue
+        flag = item["Reversed"]
+        if not isinstance(flag, bool):
+            unexpected.append(item_id)
+        elif flag:
+            reversed_.append(item_id)
+    return reversed_, unexpected
+
+
 def _pair(scale) -> tuple | None:
     if isinstance(scale, dict) and scale.get("min") is not None and scale.get("max") is not None:
         return (scale["min"], scale["max"])
     return None
 
 
+def _write_atomic(path: Path, text: str) -> None:
+    """Write ``text`` to a temp file next to ``path`` and move it over ``path``: a failure leaves the old file."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 def migrate_reversed(template_path, recipe_path, *, dry_run: bool) -> dict:
     """Merge the template's Reversed items into the recipe's Transforms.Invert; write unless ``dry_run``."""
     template_path, recipe_path = Path(template_path), Path(recipe_path)
-    _read_json(template_path)
+    reversed_items, unexpected = _reversed_items(template_path)
     raw = recipe_path.read_text(encoding="utf-8")
     recipe = json.loads(raw)
     task = _task_from_template_filename(template_path.name, modality="survey") or recipe_path.stem.removeprefix("recipe-")
     result: dict = {"task": task, "added": [], "already": [], "no_scale": []}
+    if unexpected:
+        result["unexpected_flag_type"] = unexpected
 
     ranges = extract_item_ranges_from_template(str(template_path), modality="survey")
     transforms = recipe.get("Transforms") or {}
     invert = transforms.get("Invert") or {}
     existing = list(invert.get("Items") or [])
+    existing_by_lower = {str(i).lower(): i for i in existing}  # "a02" in the recipe is the template's A02
     item_scales = invert.get("ItemScales") or {}
     item_range: dict[str, dict] = {}
-    for item in extract_template_reversed_items(str(template_path), modality="survey"):
+    for item in reversed_items:
         # The item's one range over its default and every variant; several (a Likert and a VAS variant) is none.
         distinct = {(r["min"], r["max"]) for r in (ranges.get(item) or {}).values()}
         rng = dict(zip(("min", "max"), next(iter(distinct)))) if len(distinct) == 1 else None
-        if item in existing:
+        if item.lower() in existing_by_lower:
             result["already"].append(item)
-            have = _pair(item_scales.get(item)) or _pair(invert.get("Scale"))
+            have = _pair(item_scales.get(existing_by_lower[item.lower()])) or _pair(invert.get("Scale"))
             if rng is not None and have != (rng["min"], rng["max"]):
                 result.setdefault("scale_conflict", []).append(item)
         elif rng is not None:
@@ -86,6 +120,9 @@ def migrate_reversed(template_path, recipe_path, *, dry_run: bool) -> dict:
     if result.get("scale_conflict"):
         return result
 
+    newline = "\n" if raw.endswith("\n") else ""
+    if raw != json.dumps(recipe, indent=2, ensure_ascii=False) + newline:
+        result["reformatted"] = True  # the file was not in the indent-2 form: the write changes its layout too
     if existing:
         scale = _pair(invert["Scale"])
         invert["Items"] = existing + result["added"]
@@ -95,6 +132,7 @@ def migrate_reversed(template_path, recipe_path, *, dry_run: bool) -> dict:
                 invert.setdefault("ItemScales", {})[item] = rng
     else:
         built, _ = build_invert_transform(result["added"], item_range.get)
+        invert.pop("ItemScales", None)  # stale per-item scales of an empty Invert
         invert.update(built)
     transforms["Invert"] = invert
     recipe["Transforms"] = transforms
@@ -107,26 +145,36 @@ def migrate_reversed(template_path, recipe_path, *, dry_run: bool) -> dict:
         result["invalid"] = errors
         return result
     if not dry_run:
-        text = json.dumps(recipe, indent=2, ensure_ascii=False) + ("\n" if raw.endswith("\n") else "")
-        recipe_path.write_text(text, encoding="utf-8")
+        _write_atomic(recipe_path, json.dumps(recipe, indent=2, ensure_ascii=False) + newline)
     return result
 
 
 def migrate_library(templates_dir, recipes_dir, *, dry_run: bool) -> list[dict]:
-    """``migrate_reversed`` for every template in ``templates_dir`` that has Reversed items; the recipe is
-    ``recipes_dir/recipe-<task>.json``. A missing recipe is reported (``no_recipe``), never created."""
+    """``migrate_reversed`` for every template in ``templates_dir`` with Reversed items (or a non-boolean flag); the
+    recipe is found by ``recipe_file_names``. A missing recipe is reported (``no_recipe``), never created; an
+    unreadable file is reported (``unreadable``) and the other tasks still run."""
     results = []
     for template in sorted(Path(templates_dir).glob("*.json")):
         task = _task_from_template_filename(template.name, modality="survey")
         if not task:
             continue
-        _read_json(template)
-        reversed_items = extract_template_reversed_items(str(template), modality="survey")
-        if not reversed_items:
-            continue
-        recipe = Path(recipes_dir) / f"recipe-{task}.json"
-        if not recipe.is_file():
-            results.append({"task": task, "no_recipe": reversed_items})
-            continue
-        results.append(migrate_reversed(template, recipe, dry_run=dry_run))
+        try:
+            reversed_items, unexpected = _reversed_items(template)
+            if not reversed_items and not unexpected:
+                continue
+            recipe = next(
+                (p for name in recipe_file_names(task, modality="survey") if (p := Path(recipes_dir) / name).is_file()),
+                None,
+            )
+            if recipe is None:
+                result = {"task": task}
+                if reversed_items:
+                    result["no_recipe"] = reversed_items
+                if unexpected:
+                    result["unexpected_flag_type"] = unexpected
+                results.append(result)
+                continue
+            results.append(migrate_reversed(template, recipe, dry_run=dry_run))
+        except (OSError, ValueError) as exc:
+            results.append({"task": task, "unreadable": [str(exc)]})
     return results

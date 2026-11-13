@@ -653,13 +653,18 @@ def draft_from_template(dataset_path, task: str, *, modality: str = "survey", in
     }
 
 
+def recipe_file_names(task: str, *, modality: str) -> tuple[str, str]:
+    """The file names a recipe for ``task`` may have, in the order they are looked up."""
+    return (f"recipe-{task}.json", f"recipe-{task}_{modality}.json")
+
+
 def load_recipe(dataset_path, task: str, *, modality: str = "survey") -> tuple[dict, Path] | None:
     """The project's saved recipe for ``task`` as ``(recipe, path)``, or None. Raises RecipeSaveError for a bad task name."""
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", task):
         raise RecipeSaveError("Invalid task")
     root = Path(dataset_path)
     for folder in (root / "code" / "recipes" / modality, root / "recipe" / modality):
-        for name in (f"recipe-{task}.json", f"recipe-{task}_{modality}.json"):
+        for name in recipe_file_names(task, modality=modality):
             if (candidate := folder / name).is_file():
                 return json.loads(candidate.read_text(encoding="utf-8")), candidate
     return None
