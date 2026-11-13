@@ -57,6 +57,14 @@ document.addEventListener('DOMContentLoaded', function () {
         } = mod);
     });
 
+    // Per-language score Label (modules/recipe-builder/score-label.js).
+    let buildLabel, labelInputsFromScore;
+    const scoreLabelReady = import(
+        new URL('./modules/recipe-builder/score-label.js', recipeBuilderScriptUrl).href
+    ).then(mod => {
+        ({ buildLabel, labelInputsFromScore } = mod);
+    });
+
     // Assembles the saved JSON on top of the loaded recipe so nothing the builder
     // does not edit is lost (modules/recipe-builder/recipe-merge.js).
     let buildRecipe, metadataFieldText, splitIrvScore;
@@ -165,7 +173,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function cloneJson(value) { return structuredClone(value || {}); }
 
     const EDITABLE_METHODS = new Set(['sum', 'mean']);
-    const SAFE_SCORE_KEYS = new Set(['Name', 'Method', 'Description', 'Items', 'Missing', 'Range', 'MinValid']);
+    const SAFE_SCORE_KEYS = new Set(['Name', 'Method', 'Description', 'Label', 'Items', 'Missing', 'Range', 'MinValid']);
 
     async function fetchWithApiFallback(
         url,
@@ -571,7 +579,7 @@ document.addEventListener('DOMContentLoaded', function () {
         compatibilityNotice.innerHTML = '';
 
         try {
-            await Promise.all([missingDataReady, recipeMergeReady]);
+            await Promise.all([missingDataReady, recipeMergeReady, scoreLabelReady]);
             const [itemsResponse, recipeResponse] = await Promise.all([
                 fetchWithApiFallback(
                     '/api/recipe-builder/items?task=' + encodeURIComponent(task) +
@@ -711,6 +719,7 @@ document.addEventListener('DOMContentLoaded', function () {
             name:        rawScore.Name        || '',
             method:      method,
             description: rawScore.Description || '',
+            label:       labelInputsFromScore(rawScore),
             items:       Array.isArray(rawScore.Items) ? [...rawScore.Items] : [],
             policy:      policy,
             minValid:    minValid,
@@ -741,6 +750,9 @@ document.addEventListener('DOMContentLoaded', function () {
         score = applyPolicyToScore(score, { policy: scale.policy, minValid: scale.minValid });
         if (scale.description) score.Description = scale.description;
         else delete score.Description;
+        const label = buildLabel(scale.label);
+        if (label) score.Label = label;
+        else delete score.Label;
         return score;
     }
 
@@ -1326,7 +1338,7 @@ document.addEventListener('DOMContentLoaded', function () {
         descInput.disabled  = scale.isLocked;
         descInput.addEventListener('input', () => { scale.description = descInput.value; });
 
-        body.append(nameRow, methodRow, missingNote, dropZone, addSelBtn, descInput);
+        body.append(nameRow, methodRow, missingNote, dropZone, addSelBtn, descInput, buildLabelRow(scale));
         if (scale.isLocked && scale.lockReason) {
             const lockNote = document.createElement('div');
             lockNote.className = 'rb-scale-lock-note';
@@ -1335,6 +1347,35 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         card.append(header, body);
         scaleCanvas.appendChild(card);
+    }
+
+    // One text input per template language; English is required for a Label.
+    function buildLabelRow(scale) {
+        const row = document.createElement('div');
+        row.className = 'rb-scale-label mt-1';
+        const title = document.createElement('div');
+        title.className = 'form-text';
+        row.appendChild(title);
+        const langs = [...new Set(['en', ...(state.itemDescriptionLanguages || []).map(l => String(l || '').trim()).filter(Boolean)])];
+        scale.label = scale.label || {};
+        const syncNote = () => {
+            const hasOther = Object.entries(scale.label).some(([l, t]) => l !== 'en' && String(t || '').trim());
+            title.textContent = (!buildLabel(scale.label) && hasOther)
+                ? 'Label: English is needed, otherwise no Label is saved.'
+                : 'Label (shown instead of the score name; English required)';
+        };
+        langs.forEach(lang => {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'form-control form-control-sm rb-scale-label-input mt-1';
+            input.placeholder = `Label (${lang.toUpperCase()})${lang === 'en' ? ' - required' : ''}`;
+            input.value = scale.label[lang] || '';
+            input.disabled = scale.isLocked;
+            input.addEventListener('input', () => { scale.label[lang] = input.value; syncNote(); });
+            row.appendChild(input);
+        });
+        syncNote();
+        return row;
     }
 
     function appendChip(dropZone, scale, item, onItemsChanged) {
