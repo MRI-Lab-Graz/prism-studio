@@ -133,6 +133,7 @@ def _apply_mutation_locally_with_datalad_save(
     content_paths: list[str],
     save_paths: list[str] | None,
     apply_fn: Callable[[], dict[str, Any]],
+    subdataset_root: Path | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Apply a mutation directly in-process, backed by DataLad get/unlock
     beforehand and a plain `datalad save` afterward.
@@ -258,13 +259,23 @@ def _apply_mutation_locally_with_datalad_save(
             ) from exc
         raise ValueError(str(exc)) from exc
 
-    save_result = run_datalad_save(
-        root,
-        message=run_message,
-        datalad_executable=datalad_executable,
-        recursive=True,
-        paths=save_paths,
-    )
+    if subdataset_root is not None:
+        # The renamed subject is its own dataset: commit inside it only. The caller records the
+        # new state in the superproject once for the whole batch (see apply_subject_rewrite).
+        save_result = run_datalad_save(
+            subdataset_root,
+            message=run_message,
+            datalad_executable=datalad_executable,
+            recursive=False,
+        )
+    else:
+        save_result = run_datalad_save(
+            root,
+            message=run_message,
+            datalad_executable=datalad_executable,
+            recursive=True,
+            paths=save_paths,
+        )
     if not save_result.get("success"):
         raise MutationNotFullySavedError(
             "Rename was applied on disk but 'datalad save' failed "
@@ -487,9 +498,38 @@ def apply_subject_rewrite(
     total_file_renames = 0
     total_directory_renames = 0
 
+    # Subjects that are their own datasets commit inside themselves; the superproject then records
+    # all of them in ONE save (flush_deferred_save) instead of one commit per subject.
+    deferred_paths: set[str] = set()
+
+    def flush_deferred_save(*, raise_on_fail: bool) -> None:
+        if not deferred_paths:
+            return
+        paths = sorted(deferred_paths)
+        deferred_paths.clear()
+        result = run_datalad_save(
+            root,
+            message="PRISM: Rewrite subject IDs",
+            datalad_executable=datalad_executable,
+            recursive=False,
+            paths=paths,
+        )
+        if result.get("success"):
+            add_log(f"Recorded {len(paths) // 2} renamed subject dataset(s) in the project.", "info")
+            return
+        message = (
+            "Subject datasets were renamed and committed, but saving the project afterwards failed, "
+            "so the project is NOT committed and the worktree is dirty (run 'datalad save' in the "
+            f"project to finish): {result.get('message') or 'Unknown DataLad error.'}"
+        )
+        add_log(message, "error")
+        if raise_on_fail:
+            raise TrackedRewriteError(message, log)
+
     total_subject_groups = len(subject_groups)
     for group_index, subject_group in enumerate(subject_groups):
         if is_cancelled is not None and is_cancelled():
+            flush_deferred_save(raise_on_fail=False)
             add_log(
                 f"Cancelled by user after {group_index} of {total_subject_groups} "
                 "subject group(s).",
@@ -548,6 +588,14 @@ def apply_subject_rewrite(
             if subject_group != "dataset-root"
             else "PRISM: Rewrite subject IDs"
         )
+        new_subject = full_mapping.get(subject_group)
+        is_nested_dataset = (
+            subject_group != "dataset-root"
+            and bool(new_subject)
+            and new_subject != subject_group
+            and (root / subject_group / ".git").exists()
+            and not (root / new_subject).exists()
+        )
         add_log(
             f"[{subject_group}] Fetching content, unlocking annexed text "
             "files, applying rename, and saving via DataLad...",
@@ -557,7 +605,9 @@ def apply_subject_rewrite(
             payload, mutation_result = _apply_mutation_locally_with_datalad_save(
                 project_root=root,
                 run_message=run_message,
-                get_paths=get_paths,
+                # The pre-flight above already ran `get -n` for this group (a group it could not fetch is
+                # skipped), so it is not repeated here.
+                get_paths=[],
                 content_paths=content_paths,
                 save_paths=save_paths,
                 apply_fn=lambda: rewriter.apply(
@@ -566,8 +616,10 @@ def apply_subject_rewrite(
                     subjects=subjects_arg,
                     explicit_mapping=explicit_mapping_for_group,
                 ),
+                subdataset_root=(root / new_subject) if is_nested_dataset else None,
             )
         except MutationNotFullySavedError as exc:
+            flush_deferred_save(raise_on_fail=False)
             # Unlike a precondition failure (get/unlock), this group's files
             # were actually renamed on disk and are now uncommitted. Don't
             # keep going and pile more unsaved renames on top of an already
@@ -596,6 +648,9 @@ def apply_subject_rewrite(
             add_log(f"[{subject_group}] {exc}", "error")
             failed_groups.append({"subject": subject_group, "error": str(exc)})
             continue
+
+        if is_nested_dataset:
+            deferred_paths.update({subject_group, new_subject})
 
         for step_name in ("get", "content_get", "unlock", "save"):
             step_info = (
@@ -660,6 +715,8 @@ def apply_subject_rewrite(
                 "save": mutation_result.get("save") if isinstance(mutation_result, dict) else None,
             }
         )
+
+    flush_deferred_save(raise_on_fail=not failed_groups)
 
     if failed_groups:
         succeeded_subjects = ", ".join(d["subject"] for d in group_details) or "(none)"
