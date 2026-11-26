@@ -95,8 +95,8 @@ def _column_key(name) -> str:
     return _sanitize_question_code(str(name)).lower()
 
 
-def _template_columns(project_root) -> list[dict]:
-    """Column definitions of the project's participants.json, then the official one."""
+def _templates(project_root=None) -> list[dict]:
+    """The project's participants.json (if any), then the official one."""
     paths = [Path(project_root) / "participants.json"] if project_root else []
     paths += [
         parent / "official" / "participants.json"
@@ -109,14 +109,73 @@ def _template_columns(project_root) -> list[dict]:
         except (OSError, ValueError):
             continue
         if isinstance(data, dict):
-            found.append(
-                {
-                    _column_key(name): spec
-                    for name, spec in data.items()
-                    if isinstance(spec, dict) and isinstance(spec.get("Levels"), dict)
-                }
-            )
+            found.append(data)
     return found
+
+
+def _template_columns(project_root) -> list[dict]:
+    """{column key: definition} of the template columns that have ``Levels``."""
+    return [
+        {
+            _column_key(name): spec
+            for name, spec in template.items()
+            if isinstance(spec, dict) and isinstance(spec.get("Levels"), dict)
+        }
+        for template in _templates(project_root)
+    ]
+
+
+def restore_limesurvey_names(df, project_root=None) -> list[str]:
+    """Give template columns of a LimeSurvey export their names back (in place).
+
+    LimeSurvey codes have no "_" and long ones are cut, so ``education_level``
+    comes back as ``educationlevel``. The ID column keeps its name: the import
+    maps it to participant_id anyway.
+    """
+    names = {}
+    for template in _templates(project_root):
+        for name, spec in template.items():
+            if name == "participant_id" or not isinstance(spec, dict):
+                continue
+            if "Description" in spec and _column_key(name) != name.lower():
+                names[_column_key(name)] = name
+    renames = {
+        column: names[column.lower()]
+        for column in df.columns
+        if column.lower() in names and names[column.lower()] not in df.columns
+    }
+    if not renames:
+        return []
+    df.rename(columns=renames, inplace=True)
+    pairs = ", ".join(f"{old} → {new}" for old, new in renames.items())
+    return [f"LimeSurvey column names restored ({pairs})"]
+
+
+def resolve_limesurvey_sources(mapping: dict, columns) -> dict:
+    """A mapping naming a LimeSurvey short name still finds the restored column."""
+    by_key = {_column_key(c): c for c in columns}
+    resolved = {}
+    for target, spec in (mapping.get("mappings") or {}).items():
+        source = spec.get("source_column") if isinstance(spec, dict) else None
+        if source and source not in columns and _column_key(source) in by_key:
+            spec = {**spec, "source_column": by_key[_column_key(source)]}
+        resolved[target] = spec
+    return {**mapping, "mappings": resolved}
+
+
+def add_template_terms(schema: dict) -> None:
+    """The shared term ID of every column named as in the official template."""
+    official = _templates()
+    for column, spec in schema.items():
+        entry = official[0].get(column) if official else None
+        if isinstance(spec, dict) and isinstance(entry, dict) and entry.get("Term"):
+            spec.setdefault("Term", entry["Term"])
+
+
+def complete_from_template(schema: dict, source_path, project_root=None) -> None:
+    """What the template knows about imported columns: term IDs and all options."""
+    add_template_terms(schema)
+    add_template_levels(schema, limesurvey_template_levels(source_path, project_root))
 
 
 def _texts(level) -> set[str]:

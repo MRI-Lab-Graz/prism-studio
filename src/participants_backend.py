@@ -22,7 +22,7 @@ import pandas as pd
 
 from src.eligibility import mark_screening_only
 from src.participants_converter import ParticipantsConverter, load_participant_source
-from src.participants_levels import add_template_levels, limesurvey_template_levels
+from src.participants_levels import complete_from_template
 from src.participants_levels import add_missing_levels, swapped_codes
 from src.participants_sessions import (
     sanitize_session_token as _sanitize_session_token,
@@ -1932,9 +1932,10 @@ def _plan_participants_merge(
         )
     )
     # only columns the merge adds: existing ones keep what the project says
-    add_template_levels(
+    complete_from_template(
         {c: merged_schema[c] for c in new_columns if c in merged_schema},
-        limesurvey_template_levels(source_path, project_root),
+        source_path,
+        project_root,
     )
 
     if screening_only_ids is not None:  # None: the group column is not this merge's business

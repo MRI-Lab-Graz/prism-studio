@@ -26,7 +26,7 @@ from src.participant_data_checks import find_participant_data_problems
 from src.participants_sessions import require_participant_id_column
 from src.survey_library_resolution import resolve_survey_library
 from src.participants_converter import ParticipantsConverter, load_participant_source
-from src.participants_levels import add_template_levels, limesurvey_template_levels
+from src.participants_levels import complete_from_template, resolve_limesurvey_sources
 from src.eligibility import load_criteria
 from src.participants_sessions import find_repeat_conflicts, scope_to_session
 from src.session_assignments import load_session_assignments, survey_id_of
@@ -352,6 +352,9 @@ def cmd_participants_preview(args) -> None:
             if mapping:
                 break
 
+    if mapping and input_path.suffix.lower() == ".lsa":
+        mapping = resolve_limesurvey_sources(mapping, list(df.columns))
+
     additional_columns: list[str] = []
     if isinstance(mapping, dict) and isinstance(mapping.get("mappings"), dict):
         for map_spec in mapping["mappings"].values():
@@ -546,10 +549,7 @@ def cmd_participants_convert(args) -> None:
                 neurobagel_schema,
                 list(df_out.columns),
             )
-        add_template_levels(
-            participants_json_data,
-            limesurvey_template_levels(input_path, project_root),
-        )
+        complete_from_template(participants_json_data, input_path, project_root)
         participants_json_path.write_text(
             json.dumps(participants_json_data, indent=2, ensure_ascii=False),
             encoding="utf-8",

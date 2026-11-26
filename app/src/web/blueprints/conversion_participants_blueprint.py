@@ -14,7 +14,7 @@ from flask import (
     request,
     session,
 )
-from src.participants_levels import add_template_levels, limesurvey_template_levels
+from src.participants_levels import complete_from_template
 from src.participants_id_selection import resolve_participants_id_selection
 
 from src.participants_backend import (
@@ -493,11 +493,8 @@ def api_participants_preview():
                 library_path=library_path,
                 participant_filter_config=participant_filter_config,
             )
-            add_template_levels(
-                neurobagel_schema,
-                limesurvey_template_levels(
-                    input_path, session.get("current_project_path")
-                ),
+            complete_from_template(
+                neurobagel_schema, input_path, session.get("current_project_path")
             )
 
             data_problems = find_participant_data_problems(

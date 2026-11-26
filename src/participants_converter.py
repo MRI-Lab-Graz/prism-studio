@@ -43,7 +43,9 @@ import pandas as pd
 from src.converters.file_reader import read_tabular_file as _read_tabular_file
 from src.participants_levels import (
     limesurvey_template_levels,
+    resolve_limesurvey_sources,
     restore_limesurvey_codes,
+    restore_limesurvey_names,
 )
 from src.participants_sessions import require_participant_id_column
 from src.participant_ids import find_participant_id_source_column, normalize_participant_id
@@ -117,6 +119,7 @@ def load_participant_source(
         df, warnings = result.df, list(result.warnings)
     df = df.map(trim_trailing_decimal_zeros)
     if suffix == ".lsa":
+        warnings += restore_limesurvey_names(df, project_root)
         warnings += restore_limesurvey_codes(
             df, limesurvey_template_levels(source_path, project_root)
         )
@@ -407,6 +410,8 @@ class ParticipantsConverter:
                 order=order,
                 project_root=self.dataset_path,
             )
+            if source_path.suffix.lower() == ".lsa":
+                mapping = resolve_limesurvey_sources(mapping, list(df.columns))
             if id_source:
                 require_participant_id_column(list(df.columns), id_source, source_path.suffix.lstrip("."))
             for w in load_warnings:

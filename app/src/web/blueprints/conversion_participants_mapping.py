@@ -373,6 +373,7 @@ def _resolve_web_participant_import_mapping(
         has_prismmeta_columns as _has_pm_cols,
     )
     from src.participants_converter import ParticipantsConverter
+    from src.participants_levels import resolve_limesurvey_sources
 
     converter = ParticipantsConverter(project_root, log_callback=log_callback)
     mapping = _load_saved_participants_mapping(project_root, converter, log_callback)
@@ -386,6 +387,9 @@ def _resolve_web_participant_import_mapping(
         separator_option=separator_option,
     )
     source_columns = [str(col) for col in df_for_import.columns]
+    if suffix == ".lsa" and isinstance(mapping, dict):
+        # before columns are added, or a saved short name would appear twice
+        mapping = resolve_limesurvey_sources(mapping, source_columns)
     source_fmt = suffix.lstrip(".")
     has_prismmeta = _has_pm_cols(source_columns)
     id_resolution = resolve_participants_id_selection(
