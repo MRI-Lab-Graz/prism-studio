@@ -1031,6 +1031,7 @@ def _build_participants_merge_input(
     sheet: str | int = 0,
     session_resolution_decisions: dict[str, Any] | None = None,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     log_callback: ParticipantLogCallback | None = None,
 ) -> tuple[pd.DataFrame, list[str], dict[str, Any]]:
     source_path = Path(source_file).expanduser().resolve()
@@ -1046,6 +1047,7 @@ def _build_participants_merge_input(
             separator=separator or "auto",
             sheet=sheet,
             sessions_from_date=sessions_from_date,
+            limesurvey=limesurvey,
         )
 
     if not success or output_df is None:
@@ -1143,6 +1145,7 @@ def _build_participants_merge_input(
                 separator=separator_value,
                 sheet=sheet,
                 sessions_from_date=sessions_from_date,
+                limesurvey=limesurvey,
                 id_column=source_id_column,
                 decisions=decisions,
                 order=order,
@@ -1493,6 +1496,7 @@ def _plan_participants_merge(
     harmonization_decisions: dict[str, Any] | None = None,
     session_resolution_decisions: dict[str, Any] | None = None,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     log_callback: ParticipantLogCallback | None = None,
     include_all_conflicts: bool = False,
     screening_only_ids: list[str] | None = None,
@@ -1509,6 +1513,7 @@ def _plan_participants_merge(
         sheet=sheet,
         session_resolution_decisions=session_resolution_decisions,
         sessions_from_date=sessions_from_date,
+        limesurvey=limesurvey,
         log_callback=log_callback,
     )
 
@@ -1936,6 +1941,8 @@ def _plan_participants_merge(
         {c: merged_schema[c] for c in new_columns if c in merged_schema},
         source_path,
         project_root,
+        df=merged_df,
+        limesurvey=limesurvey,
     )
 
     if screening_only_ids is not None:  # None: the group column is not this merge's business
@@ -2043,6 +2050,7 @@ def preview_participants_merge(
     harmonization_decisions: dict[str, Any] | None = None,
     session_resolution_decisions: dict[str, Any] | None = None,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     log_callback: ParticipantLogCallback | None = None,
     screening_only_ids: list[str] | None = None,
 ) -> dict[str, Any]:
@@ -2058,6 +2066,7 @@ def preview_participants_merge(
         harmonization_decisions=harmonization_decisions,
         session_resolution_decisions=session_resolution_decisions,
         sessions_from_date=sessions_from_date,
+        limesurvey=limesurvey,
         log_callback=log_callback,
         screening_only_ids=screening_only_ids,
     )
@@ -2077,6 +2086,7 @@ def apply_participants_merge(
     harmonization_decisions: dict[str, Any] | None = None,
     session_resolution_decisions: dict[str, Any] | None = None,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     log_callback: ParticipantLogCallback | None = None,
     screening_only_ids: list[str] | None = None,
     create_backups: bool = True,
@@ -2093,6 +2103,7 @@ def apply_participants_merge(
         harmonization_decisions=harmonization_decisions,
         session_resolution_decisions=session_resolution_decisions,
         sessions_from_date=sessions_from_date,
+        limesurvey=limesurvey,
         log_callback=log_callback,
         screening_only_ids=screening_only_ids,
     )
@@ -2142,6 +2153,7 @@ def export_participants_merge_conflicts_csv(
     harmonization_decisions: dict[str, Any] | None = None,
     session_resolution_decisions: dict[str, Any] | None = None,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     log_callback: ParticipantLogCallback | None = None,
 ) -> str:
     """Return a CSV report with every blocking merge conflict."""
@@ -2156,6 +2168,7 @@ def export_participants_merge_conflicts_csv(
         harmonization_decisions=harmonization_decisions,
         session_resolution_decisions=session_resolution_decisions,
         sessions_from_date=sessions_from_date,
+        limesurvey=limesurvey,
         log_callback=log_callback,
         include_all_conflicts=True,
     )

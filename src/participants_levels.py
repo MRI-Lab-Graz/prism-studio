@@ -172,10 +172,14 @@ def add_template_terms(schema: dict) -> None:
             spec.setdefault("Term", entry["Term"])
 
 
-def complete_from_template(schema: dict, source_path, project_root=None) -> None:
+def complete_from_template(
+    schema: dict, source_path, project_root=None, df=None, limesurvey: bool = False
+) -> None:
     """What the template knows about imported columns: term IDs and all options."""
     add_template_terms(schema)
-    add_template_levels(schema, limesurvey_template_levels(source_path, project_root))
+    add_template_levels(
+        schema, limesurvey_template_levels(source_path, project_root, df, limesurvey)
+    )
 
 
 def _texts(level) -> set[str]:
@@ -220,14 +224,38 @@ def _archive_answers(source_path: Path) -> dict[str, dict]:
     }
 
 
-def limesurvey_template_levels(source_path, project_root=None) -> dict[str, dict]:
-    """{column key: template Levels} for the questions of a .lsa made from a template.
+def from_limesurvey(source_path, declared: bool = False) -> bool:
+    """A .lsa says it itself; other files only when the user says so (--limesurvey)."""
+    return declared or Path(source_path).suffix.lower() == ".lsa"
 
-    A question counts only if every answer code and label in the archive is one the
-    export writes for that template column, so a study's own coding is never touched.
+
+def _levels_by_values(df, templates: list[dict]) -> dict[str, dict]:
+    """Without an answer list: a column counts if all its values are template codes."""
+    found = {}
+    for column in df.columns:
+        key = _column_key(column)
+        values = {str(v).strip() for v in df[column].dropna()} - {"", "n/a"}
+        for columns in templates:
+            levels = columns.get(key, {}).get("Levels")
+            if levels and values <= set(levels) | set(ls_answer_codes(levels).values()):
+                found[key] = levels
+                break
+    return found
+
+
+def limesurvey_template_levels(
+    source_path, project_root=None, df=None, declared: bool = False
+) -> dict[str, dict]:
+    """{column key: template Levels} for the columns of a LimeSurvey export of a template.
+
+    In a .lsa every answer code and label must be one the export writes for that
+    template column. A CSV/Excel file (``declared``) has no answer list, so the
+    values in ``df`` decide. Either way a study's own coding is never touched.
     """
     source_path = Path(source_path)
     if source_path.suffix.lower() != ".lsa":
+        if declared and df is not None:
+            return _levels_by_values(df, _template_columns(project_root))
         return {}
     templates = _template_columns(project_root)
     found = {}

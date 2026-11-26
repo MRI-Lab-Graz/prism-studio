@@ -367,13 +367,14 @@ def _resolve_web_participant_import_mapping(
     excluded_columns: set[str],
     extra_columns: list[str],
     log_callback=None,
+    limesurvey: bool = False,
 ) -> dict[str, object]:
     from src.converters.id_detection import (
         detect_id_column as _detect_id,
         has_prismmeta_columns as _has_pm_cols,
     )
     from src.participants_converter import ParticipantsConverter
-    from src.participants_levels import resolve_limesurvey_sources
+    from src.participants_levels import from_limesurvey, resolve_limesurvey_sources
 
     converter = ParticipantsConverter(project_root, log_callback=log_callback)
     mapping = _load_saved_participants_mapping(project_root, converter, log_callback)
@@ -385,9 +386,10 @@ def _resolve_web_participant_import_mapping(
         suffix=suffix,
         sheet_arg=sheet_arg,
         separator_option=separator_option,
+        limesurvey=limesurvey,
     )
     source_columns = [str(col) for col in df_for_import.columns]
-    if suffix == ".lsa" and isinstance(mapping, dict):
+    if from_limesurvey(input_path, limesurvey) and isinstance(mapping, dict):
         # before columns are added, or a saved short name would appear twice
         mapping = resolve_limesurvey_sources(mapping, source_columns)
     source_fmt = suffix.lstrip(".")
