@@ -603,6 +603,7 @@ def _resolve_additional_preview_columns(
     project_root: "Path | None",
     excluded_columns: set[str],
     extra_columns_json: str,
+    limesurvey: bool = False,
 ) -> list[str]:
     """Extra source columns to add to a participants preview.
 
@@ -623,6 +624,11 @@ def _resolve_additional_preview_columns(
                     break
                 except Exception:
                     loaded_mapping = None
+
+        if limesurvey and isinstance(loaded_mapping, dict):
+            from src.participants_levels import resolve_limesurvey_sources
+
+            loaded_mapping = resolve_limesurvey_sources(loaded_mapping, list(df.columns))
 
         if isinstance(loaded_mapping, dict):
             if isinstance(loaded_mapping.get("mappings"), dict):

@@ -9,10 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **LimeSurvey archives made from the sociodemographics template import with the template's codes again.** LimeSurvey answer codes have 5 characters, so `nonbinary`, `trans_man`, `trans_woman` and `n/a` came back as `nonry`, `traan`, `tran1` and `na` (`trans_woman` could not be translated back at all). The participants import now restores them, says so, and lists every template option with its label in the annotation panel and in `participants.json`. This applies only when the archive's answer codes and labels are the template's.
-- **`--limesurvey` / "Data exported by LimeSurvey" (Advanced)** applies the same restoring to CSV and Excel files exported by LimeSurvey. Codes are restored only in columns where every value is a code of the template column.
+- **`--limesurvey` / "Data exported by LimeSurvey" (Advanced)** applies the same restoring to CSV and Excel files exported by LimeSurvey. Codes are restored only in columns where every value is a code of the template column; columns with numeric codes or no values are not matched, since numbers say nothing about their meaning.
 - **LimeSurvey column names get their template names back** on participants import of a `.lsa` (`educationlevel` → `education_level`), and the import says which. A saved mapping that uses the short name still works. A project imported earlier may already have the short column; a merge then adds the long name beside it.
 - **Imported participant columns named as in the official template get their `"Term"`** (`prism:education-level`).
-- **`participants convert` (CLI) imports the same columns as Studio.** It had its own short list, so columns such as `educationlevel` or `native_language` were silently left out.
+- **`participants convert` (CLI) imports the same columns as Studio.** It had its own short list, so columns such as `educationlevel` or `native_language` were silently left out. Without a saved mapping, column names now keep their spelling (`Age` stays `Age`; before it became `age`).
 - **Neurobagel:** `gender` is no longer treated as biological sex, and the sex value `O` has its term (`snomed:32570681000036106`).
 
 ### Added

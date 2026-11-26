@@ -45,6 +45,7 @@ from src.participants_levels import (
     from_limesurvey,
     limesurvey_template_levels,
     resolve_limesurvey_sources,
+    restored_name,
     restore_limesurvey_codes,
     restore_limesurvey_names,
 )
@@ -126,6 +127,7 @@ def load_participant_source(
             df, limesurvey_template_levels(source_path, project_root, df, limesurvey)
         )
     if sessions_from_date:
+        id_column = restored_name(id_column, list(df.columns))
         df, numbering_warnings = number_sessions_by_date(
             df, id_column, sessions_from_date, decisions=decisions, order=order
         )
@@ -416,6 +418,7 @@ class ParticipantsConverter:
             )
             if from_limesurvey(source_path, limesurvey):
                 mapping = resolve_limesurvey_sources(mapping, list(df.columns))
+                id_source = restored_name(id_source, list(df.columns))
             if id_source:
                 require_participant_id_column(list(df.columns), id_source, source_path.suffix.lstrip("."))
             for w in load_warnings:

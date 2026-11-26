@@ -14,7 +14,7 @@ from flask import (
     request,
     session,
 )
-from src.participants_levels import complete_from_template
+from src.participants_levels import complete_from_template, from_limesurvey
 from src.participants_id_selection import resolve_participants_id_selection
 
 from src.participants_backend import (
@@ -448,6 +448,7 @@ def api_participants_preview():
                 project_root=_get_session_project_root(),
                 excluded_columns=excluded_columns,
                 extra_columns_json=request.form.get("extra_columns", ""),
+                limesurvey=from_limesurvey(input_path, _limesurvey_option()),
             )
 
             for column_name in additional_columns:

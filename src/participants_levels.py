@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import csv
 import json
-import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -119,7 +118,10 @@ def _template_columns(project_root) -> list[dict]:
         {
             _column_key(name): spec
             for name, spec in template.items()
-            if isinstance(spec, dict) and isinstance(spec.get("Levels"), dict)
+            if isinstance(spec, dict)
+            and isinstance(spec.get("Levels"), dict)
+            # code=code only is a placeholder an import wrote, not a template
+            and any(label != code for code, label in spec["Levels"].items())
         }
         for template in _templates(project_root)
     ]
@@ -151,14 +153,19 @@ def restore_limesurvey_names(df, project_root=None) -> list[str]:
     return [f"LimeSurvey column names restored ({pairs})"]
 
 
+def restored_name(name, columns):
+    """``name``, or the column it is now called after LimeSurvey names were restored."""
+    if not name or name in columns:
+        return name
+    return next((c for c in columns if _column_key(c) == _column_key(name)), name)
+
+
 def resolve_limesurvey_sources(mapping: dict, columns) -> dict:
     """A mapping naming a LimeSurvey short name still finds the restored column."""
-    by_key = {_column_key(c): c for c in columns}
     resolved = {}
     for target, spec in (mapping.get("mappings") or {}).items():
-        source = spec.get("source_column") if isinstance(spec, dict) else None
-        if source and source not in columns and _column_key(source) in by_key:
-            spec = {**spec, "source_column": by_key[_column_key(source)]}
+        if isinstance(spec, dict) and spec.get("source_column"):
+            spec = {**spec, "source_column": restored_name(spec["source_column"], columns)}
         resolved[target] = spec
     return {**mapping, "mappings": resolved}
 
@@ -196,6 +203,8 @@ def _english(level) -> str:
 
 def _archive_answers(source_path: Path) -> dict[str, dict]:
     """{column key: {answer code: label}} of the questions in a .lsa archive."""
+    import defusedxml.ElementTree as ET  # the archive is an upload
+
     from src.converters.limesurvey import (
         _parse_answers_into_questions,
         _parse_lss_structure,
@@ -210,7 +219,8 @@ def _archive_answers(source_path: Path) -> dict[str, dict]:
         with zipfile.ZipFile(source_path) as archive:
             name = next(n for n in archive.namelist() if n.endswith(".lss"))
             root = ET.fromstring(archive.read(name))
-    except (OSError, StopIteration, zipfile.BadZipFile, ET.ParseError):
+    except (OSError, StopIteration, zipfile.BadZipFile, SyntaxError, ValueError):
+        # SyntaxError: unreadable XML; ValueError: what defusedxml refuses
         return {}
     questions, _ = _parse_lss_structure(root, get_text)
     _parse_answers_into_questions(root, questions, get_text)
@@ -230,14 +240,24 @@ def from_limesurvey(source_path, declared: bool = False) -> bool:
 
 
 def _levels_by_values(df, templates: list[dict]) -> dict[str, dict]:
-    """Without an answer list: a column counts if all its values are template codes."""
+    """Without an answer list: a column counts if all its values are template codes.
+
+    Numbers say nothing about their meaning, so numeric code sets and empty
+    columns never count: a study's own 1, 2, 3 must not get template labels.
+    """
     found = {}
     for column in df.columns:
         key = _column_key(column)
-        values = {str(v).strip() for v in df[column].dropna()} - {"", "n/a"}
+        values = {str(v).strip() for v in df[column].dropna()} - _MISSING
+        if not values:
+            continue
         for columns in templates:
             levels = columns.get(key, {}).get("Levels")
-            if levels and values <= set(levels) | set(ls_answer_codes(levels).values()):
+            if (
+                levels
+                and not all(c.isdigit() for c in levels if c.casefold() not in _MISSING)
+                and values <= set(levels) | set(ls_answer_codes(levels).values())
+            ):
                 found[key] = levels
                 break
     return found

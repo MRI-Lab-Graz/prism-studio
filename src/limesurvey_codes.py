@@ -96,8 +96,11 @@ def original_answer_code(value: str, levels: dict) -> str | None:
             if key in levels:
                 return key
     codes = ls_answer_codes(levels)
-    for same in (lambda c: c == wanted, lambda c: c.lower() == lower):
-        for key, code in codes.items():
-            if same(code):
-                return key
-    return None
+    for key in codes:
+        # a number never stands for another number's collision code ("1" -> "11"):
+        # on a numeric scale that would let a typo pass as a valid answer
+        if key.lstrip("-").replace(".", "", 1).isdigit():
+            codes[key] = sanitize_answer_code(key, set())
+    exact = [key for key, code in codes.items() if code == wanted]
+    loose = [key for key, code in codes.items() if code.lower() == lower]
+    return (exact + loose + [None])[0]

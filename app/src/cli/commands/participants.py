@@ -209,6 +209,7 @@ def _resolve_participant_mapping(
         sheet=sheet,
         separator_option=separator_option,
         limesurvey=limesurvey,
+        project_root=project_root,
     )
     id_column = _auto_detect_id_column(
         df,

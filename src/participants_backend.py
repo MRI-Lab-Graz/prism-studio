@@ -22,7 +22,12 @@ import pandas as pd
 
 from src.eligibility import mark_screening_only
 from src.participants_converter import ParticipantsConverter, load_participant_source
-from src.participants_levels import complete_from_template
+from src.participants_levels import (
+    complete_from_template,
+    from_limesurvey,
+    resolve_limesurvey_sources,
+    restored_name,
+)
 from src.participants_levels import add_missing_levels, swapped_codes
 from src.participants_sessions import (
     sanitize_session_token as _sanitize_session_token,
@@ -1149,6 +1154,7 @@ def _build_participants_merge_input(
                 id_column=source_id_column,
                 decisions=decisions,
                 order=order,
+                project_root=project_root,
             )
         except Exception:
             raise ValueError(
@@ -1157,6 +1163,9 @@ def _build_participants_merge_input(
 
         source_df = source_df.copy()
         source_columns = [str(column) for column in source_df.columns]
+        if from_limesurvey(source_path, limesurvey):
+            mapping = resolve_limesurvey_sources(mapping, source_columns)
+            source_id_column = restored_name(source_id_column, source_columns)
         if source_id_column not in source_columns:
             raise ValueError(
                 _repeated_row_conflict_error_text(source_id_column, conflict_columns)

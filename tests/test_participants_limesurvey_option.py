@@ -9,6 +9,9 @@ import pytest
 
 from src.cli.commands.participants import cmd_participants_convert
 from src.cli.parser import build_prism_tools_parsers
+from src.web.blueprints.conversion_participants_convert import (
+    _write_participants_outputs,
+)
 from src.web.blueprints.conversion_participants_io import (
     _read_participants_input_table,
 )
@@ -97,6 +100,35 @@ def test_every_file_command_has_the_flag(command):
         + (["--project", "p"] if command == "merge" else [])
     )
     assert args.limesurvey is True
+
+
+def test_cli_and_studio_write_the_same_files(tmp_path):
+    source = _source(tmp_path / "a.csv")
+    cli_table, cli = _convert(source, tmp_path / "cli", limesurvey=True)
+    studio = tmp_path / "studio"
+    studio.mkdir()
+    columns = ["gender", "education_level", "handedness"]
+    mappings = {c: {"source_column": c, "standard_variable": c} for c in columns}
+    mappings["participant_id"] = {"source_column": "token", "standard_variable": "participant_id"}
+    _write_participants_outputs(
+        project_root=studio,
+        input_path=source,
+        mapping={"version": "1.0", "mappings": mappings},
+        converter_separator="auto",
+        sheet_arg=0,
+        participants_tsv=studio / "participants.tsv",
+        participants_json=studio / "participants.json",
+        neurobagel_schema={},
+        existing_files=[],
+        log_msg=lambda *_: None,
+        limesurvey=True,
+    )
+    written = (studio / "participants.tsv").read_text().splitlines()
+    assert sorted(zip(*[line.split("\t") for line in written])) == sorted(zip(*cli_table))
+    sidecar = json.loads((studio / "participants.json").read_text())
+    for column in columns:
+        for key in ("Levels", "Term"):
+            assert sidecar[column].get(key) == cli[column].get(key)
 
 
 def test_studio_offers_the_option_and_sends_it():
