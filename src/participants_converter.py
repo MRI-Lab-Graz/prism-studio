@@ -41,6 +41,10 @@ from typing import Dict, Any, List, Optional, Tuple
 import pandas as pd
 
 from src.converters.file_reader import read_tabular_file as _read_tabular_file
+from src.participants_levels import (
+    limesurvey_template_levels,
+    restore_limesurvey_codes,
+)
 from src.participants_sessions import require_participant_id_column
 from src.participant_ids import find_participant_id_source_column, normalize_participant_id
 from src.text_sanitizer import trim_trailing_decimal_zeros
@@ -92,6 +96,7 @@ def load_participant_source(
     id_column: str | None = None,
     decisions: dict | None = None,
     order: dict | None = None,
+    project_root: str | Path | None = None,
 ) -> Tuple[pd.DataFrame, List[str]]:
     """Read a participants source table; optionally number sessions by date."""
     source_path = Path(source_path)
@@ -111,6 +116,10 @@ def load_participant_source(
         )
         df, warnings = result.df, list(result.warnings)
     df = df.map(trim_trailing_decimal_zeros)
+    if suffix == ".lsa":
+        warnings += restore_limesurvey_codes(
+            df, limesurvey_template_levels(source_path, project_root)
+        )
     if sessions_from_date:
         df, numbering_warnings = number_sessions_by_date(
             df, id_column, sessions_from_date, decisions=decisions, order=order
@@ -396,6 +405,7 @@ class ParticipantsConverter:
                 id_column=id_source,
                 decisions=decisions,
                 order=order,
+                project_root=self.dataset_path,
             )
             if id_source:
                 require_participant_id_column(list(df.columns), id_source, source_path.suffix.lstrip("."))

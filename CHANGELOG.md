@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **LimeSurvey archives made from the sociodemographics template import with the template's codes again.** LimeSurvey answer codes have 5 characters, so `nonbinary`, `trans_man`, `trans_woman` and `n/a` came back as `nonry`, `traan`, `tran1` and `na` (`trans_woman` could not be translated back at all). The participants import now restores them, says so, and lists every template option with its label in the annotation panel and in `participants.json`. This applies only when the archive's answer codes and labels are the template's.
+- **`participants convert` (CLI) imports the same columns as Studio.** It had its own short list, so columns such as `educationlevel` or `native_language` were silently left out.
+- **Neurobagel:** `gender` is no longer treated as biological sex, and the sex value `O` has its term (`snomed:32570681000036106`).
+
 ### Added
 - **Participant columns have shared term IDs** (specification v1.5.28). `participants.json` columns carry `"Term"`, the validator gives notices for them (never errors), and the `terms` and `spec local add-term` commands take `--modality participants`. `height` and `weight` are new biometrics terms.
 

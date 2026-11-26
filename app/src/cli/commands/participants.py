@@ -24,7 +24,9 @@ from src.participants_backend import (
 )
 from src.participant_data_checks import find_participant_data_problems
 from src.participants_sessions import require_participant_id_column
+from src.survey_library_resolution import resolve_survey_library
 from src.participants_converter import ParticipantsConverter, load_participant_source
+from src.participants_levels import add_template_levels, limesurvey_template_levels
 from src.eligibility import load_criteria
 from src.participants_sessions import find_repeat_conflicts, scope_to_session
 from src.session_assignments import load_session_assignments, survey_id_of
@@ -32,12 +34,16 @@ from src.session_order import content_session_order
 from src.participants_id_selection import resolve_participants_id_selection
 from src.participants_paths import participants_mapping_candidates
 from src.participant_columns import (
-    collect_default_participant_columns,
+    _filter_participant_relevant_columns,
+    _load_project_participant_filter_config,
 )
 from src.converters.file_reader import (
     expected_delimiter_for_suffix,
     normalize_separator_option,
 )
+
+
+_APP_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _resolve_project_root(project_arg: str | None) -> Path:
@@ -95,6 +101,7 @@ def _load_participant_table(
     id_column: str | None = None,
     decisions: dict | None = None,
     order: dict | None = None,
+    project_root: Path | None = None,
 ) -> tuple[pd.DataFrame, list[str]]:
     suffix = input_path.suffix.lower()
     if suffix not in {".xlsx", ".csv", ".tsv", ".lsa"}:
@@ -107,6 +114,7 @@ def _load_participant_table(
         id_column=id_column,
         decisions=decisions,
         order=order,
+        project_root=project_root,
     )
 
 
@@ -130,34 +138,40 @@ def _auto_detect_id_column(
     return suggested or None
 
 
-def _build_auto_participant_mapping(
-    df: pd.DataFrame, id_column: str
-) -> dict[str, object]:
-    lowered_columns = {str(c).lower(): str(c) for c in df.columns}
-    mapping: dict[str, object] = {
-        "version": "1.0",
-        "description": "Auto-generated participants mapping",
-        "mappings": {
-            "participant_id": {
-                "source_column": id_column,
-                "standard_variable": "participant_id",
-                "type": "string",
-            }
-        },
-    }
+def _auto_participant_columns(df, id_column: str, project_root: Path) -> list[str]:
+    """The columns Studio imports by default, chosen by the same function."""
+    return _filter_participant_relevant_columns(
+        df,
+        id_column=id_column,
+        library_path=resolve_survey_library(project_root, _APP_ROOT.parent),
+        participant_filter_config=_load_project_participant_filter_config(project_root),
+        include_template_columns=False,
+        allow_nonrelevant_fallback=False,
+    )
 
-    mappings = cast(dict[str, dict[str, str]], mapping["mappings"])
-    for col in ["age", "sex", "gender", "education", "handedness", "group"]:
-        if col not in lowered_columns:
-            continue
-        source_column = lowered_columns[col]
-        mappings[col] = {
-            "source_column": source_column,
-            "standard_variable": col,
+
+def _build_auto_participant_mapping(
+    df: pd.DataFrame, id_column: str, project_root: Path
+) -> dict[str, object]:
+    mappings = {
+        "participant_id": {
+            "source_column": id_column,
+            "standard_variable": "participant_id",
             "type": "string",
         }
-
-    return mapping
+    }
+    for col in _auto_participant_columns(df, id_column, project_root):
+        if col != id_column and col not in mappings:
+            mappings[col] = {
+                "source_column": col,
+                "standard_variable": col,
+                "type": "string",
+            }
+    return {
+        "version": "1.0",
+        "description": "Auto-generated participants mapping",
+        "mappings": mappings,
+    }
 
 
 def _load_saved_participant_mapping(project_root: Path) -> dict | None:
@@ -197,7 +211,7 @@ def _resolve_participant_mapping(
         raise ValueError(
             "Could not determine ID column and no mapping was found. Use --id-column to select it explicitly."
         )
-    return _build_auto_participant_mapping(df, id_column)
+    return _build_auto_participant_mapping(df, id_column, project_root)
 
 
 def cmd_participants_detect_id(args) -> None:
@@ -300,6 +314,7 @@ def cmd_participants_preview(args) -> None:
                 else None
             ),
             order=content_session_order(project_root) if sessions_from_date else None,
+            project_root=project_root,
         )
         session_candidates, df = scope_to_session(
             df,
@@ -327,7 +342,7 @@ def cmd_participants_preview(args) -> None:
         )
         sys.exit(2)
 
-    output_columns = collect_default_participant_columns(df, id_column)
+    output_columns = _auto_participant_columns(df, id_column, project_root)
 
     converter = ParticipantsConverter(project_root)
     mapping = None
@@ -531,6 +546,10 @@ def cmd_participants_convert(args) -> None:
                 neurobagel_schema,
                 list(df_out.columns),
             )
+        add_template_levels(
+            participants_json_data,
+            limesurvey_template_levels(input_path, project_root),
+        )
         participants_json_path.write_text(
             json.dumps(participants_json_data, indent=2, ensure_ascii=False),
             encoding="utf-8",

@@ -6,7 +6,11 @@ from typing import Any
 from flask import Response, jsonify
 
 from src.participants_backend import convert_dataset_participants
-from src.participants_levels import add_missing_levels
+from src.participants_levels import (
+    add_missing_levels,
+    add_template_levels,
+    limesurvey_template_levels,
+)
 from src.participants_backend import (
     merge_neurobagel_schema_for_columns as _merge_neurobagel_schema_for_columns,
 )
@@ -134,6 +138,9 @@ def _write_participants_outputs(
             col_name, f"Participant {col_name}"
         )
 
+    add_template_levels(
+        participants_json_data, limesurvey_template_levels(input_path, project_root)
+    )
     add_missing_levels(participants_json_data, df)
     with open(participants_json, "w", encoding="utf-8") as f:
         json.dump(participants_json_data, f, indent=2, ensure_ascii=False)

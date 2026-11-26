@@ -21,6 +21,7 @@ COPY app/src/ ./app/src/
 COPY app/schemas/ ./app/schemas/
 COPY official/library/terms/ ./official/library/terms/
 COPY official/library/survey/ ./official/library/survey/
+COPY official/participants.json ./official/participants.json
 COPY scripts/specification/ ./scripts/specification/
 
 ENV PRISM_SKIP_VENV_CHECK=1 \

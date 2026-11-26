@@ -9,7 +9,11 @@ from __future__ import annotations
 
 import csv
 import json
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
+
+from src.limesurvey_codes import ls_answer_codes
 
 MAX_CODES = 10  # more distinct values than this: not a code list
 _MISSING = {"", "n/a", "na"}
@@ -82,6 +86,139 @@ def add_missing_levels(schema: dict, df) -> None:
         values = {str(v).strip() for v in df[column].dropna()} - _MISSING
         for code in sorted(values - set(levels)):
             levels[code] = code
+
+
+def _column_key(name) -> str:
+    """The question code LimeSurvey gets for a column, so both names match."""
+    from src.limesurvey_exporter import _sanitize_question_code
+
+    return _sanitize_question_code(str(name)).lower()
+
+
+def _template_columns(project_root) -> list[dict]:
+    """Column definitions of the project's participants.json, then the official one."""
+    paths = [Path(project_root) / "participants.json"] if project_root else []
+    paths += [
+        parent / "official" / "participants.json"
+        for parent in Path(__file__).resolve().parents
+    ]
+    found = []
+    for path in paths:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            found.append(
+                {
+                    _column_key(name): spec
+                    for name, spec in data.items()
+                    if isinstance(spec, dict) and isinstance(spec.get("Levels"), dict)
+                }
+            )
+    return found
+
+
+def _texts(level) -> set[str]:
+    """A template label in every language it has."""
+    values = level.values() if isinstance(level, dict) else [level]
+    return {str(v).strip().casefold() for v in values}
+
+
+def _english(level) -> str:
+    if isinstance(level, dict):
+        level = level.get("en") or next(iter(level.values()), "")
+    return str(level)
+
+
+def _archive_answers(source_path: Path) -> dict[str, dict]:
+    """{column key: {answer code: label}} of the questions in a .lsa archive."""
+    from src.converters.limesurvey import (
+        _parse_answers_into_questions,
+        _parse_lss_structure,
+    )
+    from src.text_sanitizer import html_to_text
+
+    def get_text(element, tag):
+        child = element.find(tag)
+        return (child.text or "").strip() if child is not None else ""
+
+    try:
+        with zipfile.ZipFile(source_path) as archive:
+            name = next(n for n in archive.namelist() if n.endswith(".lss"))
+            root = ET.fromstring(archive.read(name))
+    except (OSError, StopIteration, zipfile.BadZipFile, ET.ParseError):
+        return {}
+    questions, _ = _parse_lss_structure(root, get_text)
+    _parse_answers_into_questions(root, questions, get_text)
+    return {
+        _column_key(q["title"]): {
+            code: {html_to_text(str(t)).strip().casefold() for t in _texts(label)}
+            for code, label in q["levels"].items()
+        }
+        for q in questions.values()
+        if q["levels"]
+    }
+
+
+def limesurvey_template_levels(source_path, project_root=None) -> dict[str, dict]:
+    """{column key: template Levels} for the questions of a .lsa made from a template.
+
+    A question counts only if every answer code and label in the archive is one the
+    export writes for that template column, so a study's own coding is never touched.
+    """
+    source_path = Path(source_path)
+    if source_path.suffix.lower() != ".lsa":
+        return {}
+    templates = _template_columns(project_root)
+    found = {}
+    for key, answers in _archive_answers(source_path).items():
+        for columns in templates:
+            levels = columns.get(key, {}).get("Levels")
+            if not levels:
+                continue
+            exported = {ls: code for code, ls in ls_answer_codes(levels).items()}
+            if all(
+                ls in exported and labels & _texts(levels[exported[ls]])
+                for ls, labels in answers.items()
+            ):
+                found[key] = levels
+                break
+    return found
+
+
+def restore_limesurvey_codes(df, template_levels: dict) -> list[str]:
+    """Put the template's codes back into ``df`` (in place); returns what was changed."""
+    messages = []
+    for column in df.columns:
+        levels = template_levels.get(_column_key(column))
+        if not levels:
+            continue
+        back = {ls: code for code, ls in ls_answer_codes(levels).items() if ls != code}
+        changed = sorted(set(df[column].dropna()) & set(back))
+        if changed:
+            df[column] = df[column].replace(back)
+            pairs = ", ".join(f"{ls} → {back[ls]}" for ls in changed)
+            messages.append(f"Column '{column}': LimeSurvey codes restored ({pairs})")
+    return messages
+
+
+def add_template_levels(schema: dict, template_levels: dict) -> None:
+    """List every option of a template column, keeping real labels already there."""
+    for column, spec in schema.items():
+        levels = template_levels.get(_column_key(column))
+        if not levels or not isinstance(spec, dict):
+            continue
+        current = spec.get("Levels")
+        current = current if isinstance(current, dict) else {}
+        merged = {
+            code: current[code]
+            if current.get(code, code) != code
+            else _english(label)
+            for code, label in levels.items()
+        }
+        merged.update({k: v for k, v in current.items() if k not in merged})
+        spec["Levels"] = merged
 
 
 def _label(level) -> str:
