@@ -58,3 +58,35 @@ def test_preferences_that_arrive_late_keep_the_typed_output_folder(app_page, stu
 
     app_page.wait_for_timeout(1000)
     expect(app_page.locator("#exportOutputFolder")).to_have_value(str(tmp_path))
+
+
+def test_preferences_that_arrive_late_keep_the_choices_already_made(app_page, studio_url, project):
+    """They used to reset "Ignore validation", and the export was then blocked."""
+    data = project / "sub-01" / "ses-1" / "survey"
+    data.mkdir(parents=True)
+    (data / "sub-01_ses-1_task-demo_survey.tsv").write_text("a\n1\n")
+    held = []
+    # read the saved preferences now, deliver them after the user has chosen
+    app_page.route(
+        "**/api/projects/preferences/export?*",
+        lambda route: held.append((route, route.fetch())),
+    )
+    app_page.goto(f"{studio_url}/projects/share")
+    expect(app_page.locator("#exportProjectCard")).to_be_visible()
+    if not app_page.locator("#exportOutputFolder").is_visible():
+        app_page.locator('[data-bs-target="#exportSection"]').click()
+    app_page.select_option("#exportValidationMode", "ignore")
+    app_page.select_option("#exportRepositoryMode", "datalad_preserving")
+    subject = app_page.locator(".export-subject-filter").first
+    # the box sits in a collapsed filter list: untick it the way a click would
+    subject.evaluate("box => box.click()")
+    app_page.wait_for_timeout(500)
+    assert held, "the page asked for its saved preferences"
+
+    for route, saved_before in held:
+        route.fulfill(response=saved_before)
+
+    app_page.wait_for_timeout(1000)
+    expect(app_page.locator("#exportValidationMode")).to_have_value("ignore")
+    expect(app_page.locator("#exportRepositoryMode")).to_have_value("datalad_preserving")
+    expect(subject).not_to_be_checked()
