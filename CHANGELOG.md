@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - EDF files are read and written with `edfio` (installed by default) instead of `pyedflib`. Converted Varioport files now name microvolts `uV` (before: `AuV`) and leave the unknown start date empty (before: the time of conversion).
 
 ### Fixed
+- Participants converter: while a preview was re-running, the annotation of the previous one could still be confirmed, and "Create Participant Files" then did nothing.
 - The recent-projects list could be emptied when Studio read it while saving it.
 - File picker: double-clicking a file while the dialog was still fading in picked it but left the dialog open.
 - A card inside another card no longer lifts on hover; the added lifts could make links and buttons jitter under the pointer.

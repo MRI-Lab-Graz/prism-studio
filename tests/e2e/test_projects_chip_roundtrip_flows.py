@@ -5,13 +5,12 @@ import re
 
 from playwright.sync_api import expect
 
+from tests.e2e.conftest import open_metadata_sections
+
 
 def _open(page, studio_url, *targets):
     page.goto(f"{studio_url}/projects")
-    for target in ("#studyMetadataSection", *targets):
-        if not page.locator(target).is_visible():
-            page.locator(f'[data-bs-target="{target}"]').click()
-            expect(page.locator(target)).to_be_visible()
+    open_metadata_sections(page, *targets)
 
 
 def _edit_project(project, **sections):

@@ -3,6 +3,8 @@ import re
 
 from playwright.sync_api import expect
 
+from tests.e2e.conftest import open_metadata_sections
+
 AGE = {"id": "age", "label": "Age", "term": "nb:Age", "type": "numeric",
        "mode": "include", "min": 18, "max": 35, "unit": "years"}
 
@@ -15,10 +17,7 @@ def test_eligibility_criteria_load_edit_and_save(app_page, studio_url, project):
     (project / "project.json").write_text(json.dumps(meta))
     page.goto(f"{studio_url}/projects")
 
-    for target in ("#studyMetadataSection", "#smRecruitmentExecutionGroupBody", "#smEligibility"):
-        if not page.locator(target).is_visible():
-            page.locator(f'[data-bs-target="{target}"]').click()
-            expect(page.locator(target)).to_be_visible()
+    open_metadata_sections(page, "#smEligibility")
     chips = page.locator("#smEligCriteriaList .chip-badge")
     expect(chips).to_have_count(1)
     expect(chips.first).to_contain_text("Age · include 18–35 years")
@@ -43,10 +42,7 @@ def test_eligibility_criteria_load_edit_and_save(app_page, studio_url, project):
 
 def _open_eligibility(page, studio_url):
     page.goto(f"{studio_url}/projects")
-    for target in ("#studyMetadataSection", "#smRecruitmentExecutionGroupBody", "#smEligibility"):
-        if not page.locator(target).is_visible():
-            page.locator(f'[data-bs-target="{target}"]').click()
-            expect(page.locator(target)).to_be_visible()
+    open_metadata_sections(page, "#smEligibility")
 
 
 def test_new_criterion_is_a_draft_with_an_accept_icon_and_turns_core_green_when_accepted(app_page, studio_url):

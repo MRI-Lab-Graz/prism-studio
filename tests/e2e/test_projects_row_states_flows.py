@@ -7,6 +7,8 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.conftest import open_metadata_sections
+
 
 @pytest.fixture
 def _no_authors_yet(project):
@@ -19,10 +21,7 @@ def _no_authors_yet(project):
 
 def open_sections(page, studio_url, *targets):
     page.goto(f"{studio_url}/projects")
-    for target in ("#studyMetadataSection", *targets):
-        if not page.locator(target).is_visible():
-            page.locator(f'[data-bs-target="{target}"]').click()
-            expect(page.locator(target)).to_be_visible()
+    open_metadata_sections(page, *targets)
 
 
 
