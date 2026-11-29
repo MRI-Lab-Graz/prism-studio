@@ -97,3 +97,14 @@ def test_save_waits_for_the_required_fields_and_says_which(app_page, studio_url,
     expect(save).to_be_disabled()
     expect(page.locator("#metadataActionHint")).to_contain_text("required field")
     expect(page.locator("body")).not_to_contain_text("Preliminary")
+
+
+def test_a_card_inside_a_card_does_not_lift_on_hover(app_page, studio_url):
+    # the lifts add up: with the pointer at the lower edge the cards move away from it, drop back and repeat
+    app_page.goto(f"{studio_url}/projects", wait_until="networkidle")
+    app_page.evaluate(
+        "document.querySelector('main').insertAdjacentHTML('afterbegin',"
+        " '<div class=\"card p-3\"><div class=\"card p-3\" id=\"inner\">inner</div></div>')"
+    )
+    app_page.hover("#inner")
+    expect(app_page.locator("#inner")).to_have_css("transform", "none")
