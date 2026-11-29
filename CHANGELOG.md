@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The recent-projects list could be emptied when Studio read it while saving it.
+- Contribute page: a column just added to the project was still offered until the list had reloaded, and clicking it again was rejected.
 - Recipe Builder: confirming a scale name very quickly left the name dialog open over the page.
 - Export page: an output folder typed while the saved preferences were still loading was blanked, so the ZIP was written next to the project.
 - Export page: choices made while the saved preferences were still loading (validation mode, repository mode, content filters) were reset to the older saved values, so e.g. an export with "Ignore validation" was still blocked.
