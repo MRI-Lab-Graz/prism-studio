@@ -5,6 +5,8 @@ import re
 
 from playwright.sync_api import expect
 
+from tests.e2e.conftest import open_metadata_sections
+
 
 def test_create_project_is_blocked_until_required_metadata_is_filled(bare_page, studio_url, tmp_path):
     bare_page.goto(f"{studio_url}/projects")
@@ -67,10 +69,7 @@ def test_a_loaded_project_opens_its_metadata_and_shows_no_validator_or_datalad_b
 
 
 def open_study_metadata(page):
-    for target in ("#studyMetadataSection", "#smCoreSetupGroupBody", "#smBasics"):
-        if not page.locator(target).is_visible():
-            page.locator(f'[data-bs-target="{target}"]').click()
-            expect(page.locator(target)).to_be_visible()
+    open_metadata_sections(page, "#smBasics")
 
 
 def test_study_metadata_edit_is_saved_to_the_project_and_survives_reload(app_page, studio_url, project):

@@ -4,6 +4,8 @@ import json
 
 from playwright.sync_api import Error as PlaywrightError, expect
 
+from tests.e2e.conftest import open_metadata_sections
+
 
 def _top(page, selector):
     return page.locator(selector).bounding_box()["y"]
@@ -13,10 +15,7 @@ def test_study_design_selects_share_one_top_edge(app_page, studio_url):
     page = app_page
     page.set_viewport_size({"width": 1400, "height": 1000})
     page.goto(f"{studio_url}/projects")
-    for target in ("#studyMetadataSection", "#smCoreSetupGroupBody", "#smStudyDesign"):
-        if not page.locator(target).is_visible():
-            page.locator(f'[data-bs-target="{target}"]').click()
-            expect(page.locator(target)).to_be_visible()
+    open_metadata_sections(page, "#smStudyDesign")
     # the info icon next to "Timepoints" is added by script: measure only once it is there
     expect(page.locator("#smStudyDesign .info-tip").first).to_be_visible()
     page.wait_for_timeout(300)
@@ -39,10 +38,7 @@ def test_a_dataset_description_error_links_to_the_field_it_names(app_page, studi
     (project / "project.json").write_text(json.dumps({"Basics": {"Name": "e2e"}}))
     page = app_page
     page.goto(f"{studio_url}/projects")
-    for target in ("#studyMetadataSection", "#smCoreSetupGroupBody", "#smBasics"):
-        if not page.locator(target).is_visible():
-            page.locator(f'[data-bs-target="{target}"]').click()
-            expect(page.locator(target)).to_be_visible()
+    open_metadata_sections(page, "#smBasics")
     feedback = page.locator("#metadataValidationFeedback")
     expect(feedback).to_be_visible()
     try:
