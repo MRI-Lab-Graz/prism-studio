@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The recent-projects list could be emptied when Studio read it while saving it.
 - File picker: double-clicking a file while the dialog was still fading in picked it but left the dialog open.
+- A card inside another card no longer lifts on hover; the added lifts could make links and buttons jitter under the pointer.
 - Contribute page: a column just added to the project was still offered until the list had reloaded, and clicking it again was rejected.
 - Recipe Builder: confirming a scale name very quickly left the name dialog open over the page.
 - Export page: an output folder typed while the saved preferences were still loading was blanked, so the ZIP was written next to the project.

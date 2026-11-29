@@ -42,6 +42,7 @@
         sort: 'name',
         order: 'asc',
         resolve: null,
+        closeRequested: false,
         modal: null
     };
 
@@ -205,6 +206,7 @@
         if (resolve) {
             resolve(path || '');
         }
+        state.closeRequested = true;
         state.modal.hide();
     }
 
@@ -272,6 +274,7 @@
     });
 
     modalEl.addEventListener('hidden.bs.modal', () => {
+        state.closeRequested = false;
         if (state.resolve) {
             const resolve = state.resolve;
             state.resolve = null;
@@ -280,7 +283,7 @@
     });
     // Bootstrap ignores hide() during the fade-in, so close again if the pick came that early.
     modalEl.addEventListener('shown.bs.modal', () => {
-        if (!state.resolve) state.modal.hide();
+        if (state.closeRequested) state.modal.hide();
     });
 
     window.PrismFolderBrowser = {
