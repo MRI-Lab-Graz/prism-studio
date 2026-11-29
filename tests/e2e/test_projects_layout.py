@@ -2,7 +2,7 @@
 
 import json
 
-from playwright.sync_api import expect
+from playwright.sync_api import Error as PlaywrightError, expect
 
 
 def _top(page, selector):
@@ -24,6 +24,16 @@ def test_study_design_selects_share_one_top_edge(app_page, studio_url):
     assert max(tops) - min(tops) <= 1, tops  # a CORE badge, a REQUIRED badge and plain text must not shift the fields
 
 
+_WATCH_FIRST_ISSUE_LINK = """() => new Promise(done => {
+    const seen = [];
+    (function tick() {
+        const link = document.querySelector('#metadataValidationFeedback a.issue-link');
+        seen.push(link && [link.getBoundingClientRect().top, scrollY, document.body.scrollHeight].map(Math.round));
+        seen.length < 60 ? requestAnimationFrame(tick) : done(seen);
+    })();
+})"""
+
+
 def test_a_dataset_description_error_links_to_the_field_it_names(app_page, studio_url, project):
     # the shared project is complete: drop the fields the test needs the page to complain about
     (project / "project.json").write_text(json.dumps({"Basics": {"Name": "e2e"}}))
@@ -35,7 +45,12 @@ def test_a_dataset_description_error_links_to_the_field_it_names(app_page, studi
             expect(page.locator(target)).to_be_visible()
     feedback = page.locator("#metadataValidationFeedback")
     expect(feedback).to_be_visible()
-    feedback.get_by_role("link", name="Keywords").first.click()
+    try:
+        feedback.get_by_role("link", name="Keywords").first.click()
+    except PlaywrightError:
+        # fails now and then on CI only (the link never holds still): say what moved
+        print("link top, scrollY, page height per frame:", page.evaluate(_WATCH_FIRST_ISSUE_LINK))
+        raise
     expect(page.locator("#metadataKeywords")).to_be_focused()
     feedback.get_by_role("link", name="Authors").first.click()
     expect(page.locator("#metadataAuthorsList .author-first").first).to_be_focused()

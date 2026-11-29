@@ -70,11 +70,7 @@ jobs:
         run: npx vitest run
 
       - name: Python tests (including browser tests)
-        run: |
-          pytest tests/ -q -rf || {
-            echo "::warning::First run failed; re-running only the failures once to tell flaky tests from real failures"
-            pytest tests/ -q -rf --last-failed --last-failed-no-failures none
-          }
+        run: pytest tests/ -q -rf
 
   report:
     name: Report failure
