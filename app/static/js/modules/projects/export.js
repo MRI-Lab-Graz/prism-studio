@@ -1087,7 +1087,7 @@ function saveExportPreferencesPatch(preferencesPatch) {
     if (!projectPath) {
         return Promise.resolve();
     }
-    if (chosenWhileLoading?.path === projectPath) {
+    if (isSameProjectPath(chosenWhileLoading?.path, projectPath)) {
         Object.assign(chosenWhileLoading.patch, preferencesPatch);
     }
 
@@ -1437,7 +1437,7 @@ export async function loadExportPreferences() {
 
     const requestToken = ++exportPreferencesLoadToken;
     const folderBefore = outputFolderInput?.value;  // typed while loading: keep it
-    if (chosenWhileLoading?.path !== requestProjectPath) {
+    if (!isSameProjectPath(chosenWhileLoading?.path, requestProjectPath)) {
         chosenWhileLoading = { path: requestProjectPath, patch: {} };
     }
 
