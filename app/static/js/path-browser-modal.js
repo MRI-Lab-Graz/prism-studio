@@ -278,6 +278,10 @@
             resolve('');
         }
     });
+    // Bootstrap ignores hide() during the fade-in, so close again if the pick came that early.
+    modalEl.addEventListener('shown.bs.modal', () => {
+        if (!state.resolve) state.modal.hide();
+    });
 
     window.PrismFolderBrowser = {
         async open(options = {}) {
