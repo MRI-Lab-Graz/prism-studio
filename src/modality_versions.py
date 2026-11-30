@@ -218,16 +218,16 @@ def pin_after_import(output_root) -> None:
         print(f"Pinned {name} schema version {version} in project.json", file=sys.stderr)
 
 
-def format_pending_hint(pending) -> list[str]:
-    lines = [
-        f"A newer {name} schema is available: {latest} (this project uses {pinned})."
+def format_pending_hint(project_root, pending) -> list[str]:
+    """One note per pinned modality with a newer schema; the user decides (update or freeze)."""
+    command = "python prism_tools.py modality-version"
+    return [
+        f"A newer {name} schema is available: {latest} (this project uses {pinned}). "
+        f'You decide: {command} update "{project_root}" {name} switches to it; '
+        f'{command} freeze "{project_root}" {name} keeps {pinned} and ends this note. '
+        "In Studio: Update or Keep on the Validate page."
         for name, pinned, latest in pending
     ]
-    if lines:
-        lines.append(
-            "Decide with: prism_tools modality-version update <project> <name> | freeze <project> <name>"
-        )
-    return lines
 
 
 def project_schema_summary(project_root, schema_dir=None) -> dict:
@@ -236,9 +236,11 @@ def project_schema_summary(project_root, schema_dir=None) -> dict:
 
     pins, _ = read_pins(project_root)
     versions, sources = resolve_modality_versions(pins, schema_dir=schema_dir)
+    newer = {n: latest for n, _, latest in pending_updates(project_root, schema_dir)}
     return {
         "schemas": [
             {"name": n, "version": versions[n], "pinned": sources[n] == "project.json"}
+            | ({"newer": newer[n]} if n in newer else {})
             for n in present_modalities(project_root, schema_dir)
         ],
         "local_additions": sum(item["status"] == "local" for item in list_all_local_items(project_root)),

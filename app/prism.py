@@ -122,6 +122,10 @@ def resolve_effective_library_path(
 
 def main():  # noqa: C901
     """Main CLI entry point"""
+    if sys.argv[1:2] == ["save-gate"]:  # the datasets' commit hook; no PRISM Studio needed
+        from src.save_gate import validator_cli
+
+        sys.exit(validator_cli(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] in ("wide-to-long", "file-management", "merge-versions"):
         print(
             f"'{sys.argv[1]}' is not part of the validator. "
@@ -536,11 +540,6 @@ Examples:
             # Standard human-readable output
             print_dataset_summary(args.dataset, stats)
             print_validation_results(issues, show_bids_warnings=args.bids_warnings)
-
-        from src.modality_versions import format_pending_hint, pending_updates
-
-        for line in format_pending_hint(pending_updates(args.dataset)):
-            print(line, file=sys.stderr)
 
         # Exit with appropriate code
         sys.exit(determine_exit_code(structured_issues))

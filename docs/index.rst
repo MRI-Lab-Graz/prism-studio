@@ -81,7 +81,7 @@ Why researchers use PRISM Studio
      </div>
      <div>
        <h4>BIDS and DataLad</h4>
-       <p>PRISM adds surveys and other study metadata without giving up standard BIDS validators and apps. Full DataLad provenance, and one-click sync to a remote store that verifies every file.</p>
+       <p>PRISM adds surveys and other study metadata without giving up standard BIDS validators and apps. DataLad provenance with every save; sending and syncing is done by <a href="https://worldline-desktop.readthedocs.io/">Worldline Desktop</a>.</p>
      </div>
      <div>
        <h4>Open modalities and ontologies</h4>
@@ -157,7 +157,7 @@ next PRISM release.
    still work with BIDS apps such as fMRIPrep and MRIQC.
 
 .. important::
-   Source installation requires Python 3.10 or newer.
+   Source installation requires Python 3.14. The ``prism-validator`` package on PyPI supports Python 3.10 and later.
 
 Citing PRISM
 ============

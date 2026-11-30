@@ -78,7 +78,7 @@ def test_merge_with_a_conflicting_value_is_blocked_and_leaves_the_file_alone(app
     expect(app_page.locator("#participantsMergeConflictList")).to_contain_text("sub-P002")
     expect(app_page.locator("#participantsMergeConflictList")).to_contain_text("already has 34, incoming file has 35")
     expect(app_page.locator("#participantsConvertBtn")).to_be_disabled()
-    assert (project / "participants.tsv").read_text() == EXISTING
+    assert (project / "participants.tsv").read_text(encoding="utf-8") == EXISTING
 
 
 def test_merge_without_conflicts_adds_new_people_and_columns_but_keeps_existing_values(app_page, studio_url, tmp_path, project):
@@ -195,6 +195,22 @@ def test_a_new_preview_revokes_the_annotation_confirmation(app_page, studio_url,
     app_page.click("#participantsPreviewBtn")
     expect(app_page.locator("#participantsConvertBtn")).to_be_disabled()
     expect(app_page.locator("#convertBtnHint")).to_contain_text("Confirm the annotation", timeout=30000)
+
+
+def test_the_annotation_cannot_be_confirmed_while_a_preview_is_running(app_page, studio_url, tmp_path, project):
+    open_participants_tab(app_page, studio_url)
+    select_people_file(app_page, tmp_path)
+    app_page.click("#participantsPreviewBtn")
+    expect(app_page.locator("#participantsAnnotationConfirmBtn")).to_be_enabled(timeout=30000)
+
+    held = []  # the second preview stays unanswered until we look at the page
+    app_page.route("**/api/participants-preview", lambda route: held.append(route))
+    with app_page.expect_request("**/api/participants-preview"):
+        app_page.click("#participantsPreviewBtn")
+
+    expect(app_page.locator("#participantsAnnotationConfirmBtn")).to_be_disabled(timeout=2000)
+    held[0].continue_()
+    confirm_annotation(app_page)  # unlocks again once the new preview is there
 
 
 def test_a_failed_preview_scrolls_its_message_into_view(app_page, studio_url, tmp_path, project):
