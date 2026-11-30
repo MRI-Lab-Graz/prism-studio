@@ -494,6 +494,11 @@ python prism_tools.py participants merge --input /absolute/path/to/T1.xlsx --id-
 python prism_tools.py participants merge --input /absolute/path/to/T1.xlsx --id-column ID --project /absolute/path/to/my-project/project.json --apply --json
 python prism_tools.py participants merge --input /absolute/path/to/T1.xlsx --id-column ID --project /absolute/path/to/my-project/project.json --conflicts-csv
 
+# CSV/Excel exported by LimeSurvey (a .lsa does this by itself): give template columns their
+# names and answer codes back (educationlevel -> education_level, nonry -> nonbinary).
+# Works with detect-id, preview, convert and merge; Studio: "Advanced" on the participants page.
+python prism_tools.py participants convert --input /absolute/path/to/results.xlsx --limesurvey --id-column ID --project /absolute/path/to/my-project/project.json --json
+
 # Repeated IDs without a session column (LimeSurvey): number each ID's rows 1, 2, ... by date
 # (default column startdate, falling back to datestamp); works on preview, convert and merge
 python prism_tools.py participants merge --input /absolute/path/to/survey_archive.lsa --id-column token --sessions-from-date --project /absolute/path/to/my-project/project.json --json

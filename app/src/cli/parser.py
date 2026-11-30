@@ -166,6 +166,12 @@ def build_prism_tools_parsers(
         "detect-id", help="Detect participant ID column in a table"
     )
     parser_participants_detect.add_argument(
+        "--limesurvey",
+        action="store_true",
+        help="CSV/Excel data exported by LimeSurvey: give template columns their names "
+        "and answer codes back (a .lsa does this by itself)",
+    )
+    parser_participants_detect.add_argument(
         "--input", required=True, help="Path to input file (.xlsx/.csv/.tsv/.lsa)"
     )
     parser_participants_detect.add_argument(
@@ -184,6 +190,12 @@ def build_prism_tools_parsers(
     parser_participants_preview = participants_subparsers.add_parser(
         "preview",
         help="Preview participant-relevant columns and rows from an input file",
+    )
+    parser_participants_preview.add_argument(
+        "--limesurvey",
+        action="store_true",
+        help="CSV/Excel data exported by LimeSurvey: give template columns their names "
+        "and answer codes back (a .lsa does this by itself)",
     )
     parser_participants_preview.add_argument(
         "--mode",
@@ -249,6 +261,12 @@ def build_prism_tools_parsers(
 
     parser_participants_convert = participants_subparsers.add_parser(
         "convert", help="Convert participant table to participants.tsv"
+    )
+    parser_participants_convert.add_argument(
+        "--limesurvey",
+        action="store_true",
+        help="CSV/Excel data exported by LimeSurvey: give template columns their names "
+        "and answer codes back (a .lsa does this by itself)",
     )
     parser_participants_convert.add_argument(
         "--mode",
@@ -325,6 +343,12 @@ def build_prism_tools_parsers(
     parser_participants_merge = participants_subparsers.add_parser(
         "merge",
         help="Preview or apply a safe merge into an existing participants.tsv",
+    )
+    parser_participants_merge.add_argument(
+        "--limesurvey",
+        action="store_true",
+        help="CSV/Excel data exported by LimeSurvey: give template columns their names "
+        "and answer codes back (a .lsa does this by itself)",
     )
     parser_participants_merge.add_argument(
         "--input",

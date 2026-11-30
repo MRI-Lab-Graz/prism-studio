@@ -402,32 +402,6 @@ def _filter_participant_relevant_columns(
     return selected
 
 
-def collect_default_participant_columns(df, id_column: str | None) -> list[str]:
-    if df is None or getattr(df, "empty", True):
-        return []
-
-    selected: list[str] = []
-    if id_column and id_column in df.columns:
-        selected.append(str(id_column))
-
-    alias_values = {
-        _normalize_column_name(alias)
-        for aliases in _DEFAULT_PARTICIPANT_STANDARD_ALIASES.values()
-        for alias in aliases
-    }
-
-    for col in df.columns:
-        col_str = str(col)
-        if id_column and col_str == id_column:
-            continue
-
-        normalized = _normalize_column_name(col_str)
-        if normalized in alias_values and col_str not in selected:
-            selected.append(col_str)
-
-    return selected
-
-
 def _generate_neurobagel_schema(
     df,
     id_column,

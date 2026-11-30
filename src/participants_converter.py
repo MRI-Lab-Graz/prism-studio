@@ -41,6 +41,14 @@ from typing import Dict, Any, List, Optional, Tuple
 import pandas as pd
 
 from src.converters.file_reader import read_tabular_file as _read_tabular_file
+from src.participants_levels import (
+    from_limesurvey,
+    limesurvey_template_levels,
+    resolve_limesurvey_sources,
+    restored_name,
+    restore_limesurvey_codes,
+    restore_limesurvey_names,
+)
 from src.participants_sessions import require_participant_id_column
 from src.participant_ids import find_participant_id_source_column, normalize_participant_id
 from src.text_sanitizer import trim_trailing_decimal_zeros
@@ -89,9 +97,11 @@ def load_participant_source(
     separator: str | None = None,
     sheet: str | int = 0,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     id_column: str | None = None,
     decisions: dict | None = None,
     order: dict | None = None,
+    project_root: str | Path | None = None,
 ) -> Tuple[pd.DataFrame, List[str]]:
     """Read a participants source table; optionally number sessions by date."""
     source_path = Path(source_path)
@@ -111,7 +121,13 @@ def load_participant_source(
         )
         df, warnings = result.df, list(result.warnings)
     df = df.map(trim_trailing_decimal_zeros)
+    if from_limesurvey(source_path, limesurvey):
+        warnings += restore_limesurvey_names(df, project_root)
+        warnings += restore_limesurvey_codes(
+            df, limesurvey_template_levels(source_path, project_root, df, limesurvey)
+        )
     if sessions_from_date:
+        id_column = restored_name(id_column, list(df.columns))
         df, numbering_warnings = number_sessions_by_date(
             df, id_column, sessions_from_date, decisions=decisions, order=order
         )
@@ -342,6 +358,7 @@ class ParticipantsConverter:
         session_column: Optional[str] = None,
         session_value: Optional[str] = None,
         sessions_from_date: Optional[str] = None,
+        limesurvey: bool = False,
         split_sessions: bool = False,
     ) -> Tuple[bool, pd.DataFrame | None, List[str]]:
         """
@@ -393,10 +410,15 @@ class ParticipantsConverter:
                 separator=None if separator == "auto" else separator,
                 sheet=sheet,
                 sessions_from_date=sessions_from_date,
+                limesurvey=limesurvey,
                 id_column=id_source,
                 decisions=decisions,
                 order=order,
+                project_root=self.dataset_path,
             )
+            if from_limesurvey(source_path, limesurvey):
+                mapping = resolve_limesurvey_sources(mapping, list(df.columns))
+                id_source = restored_name(id_source, list(df.columns))
             if id_source:
                 require_participant_id_column(list(df.columns), id_source, source_path.suffix.lstrip("."))
             for w in load_warnings:

@@ -3,7 +3,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from flask import Response, jsonify, request, session
+from flask import Response, has_request_context, jsonify, request, session
 from werkzeug.utils import secure_filename
 
 from src.converters.file_reader import infer_tabular_kind, read_tabular_file
@@ -81,6 +81,11 @@ def _sessions_from_date_option() -> str | None:
     return request.form.get("sessions_from_date", "").strip() or None
 
 
+def _limesurvey_option() -> bool:
+    """The advanced checkbox "data exported by LimeSurvey"."""
+    return request.form.get("limesurvey") == "1"
+
+
 def _read_participants_input_table(
     *,
     input_path: Path,
@@ -88,6 +93,7 @@ def _read_participants_input_table(
     sheet_arg: str | int,
     separator_option: str,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     id_column: str | None = None,
     warnings_out: list[str] | None = None,
 ):
@@ -101,6 +107,7 @@ def _read_participants_input_table(
             separator=_expected_delimiter_for_suffix(suffix, separator_option),
             sheet=sheet_arg,
             sessions_from_date=sessions_from_date,
+            limesurvey=limesurvey,
             id_column=id_column,
             decisions=(
                 load_session_assignments(project_path, survey_id_of(input_path))
@@ -108,15 +115,25 @@ def _read_participants_input_table(
                 else None
             ),
             order=content_session_order(project_path) if project_path else None,
+            project_root=project_path,
         )
         if warnings_out is not None:
             warnings_out.extend(warnings)
         return df
 
-    if suffix == ".lsa":
-        from src.converters.survey import _read_lsa_as_dataframe
-
-        return _read_lsa_as_dataframe(input_path)
+    if suffix == ".lsa" or limesurvey:
+        df, warnings = load_participant_source(
+            input_path,
+            separator=_expected_delimiter_for_suffix(suffix, separator_option),
+            sheet=sheet_arg,
+            limesurvey=limesurvey,
+            project_root=session.get("current_project_path")
+            if has_request_context()
+            else None,
+        )
+        if warnings_out is not None:
+            warnings_out.extend(warnings)
+        return df
 
     kind = infer_tabular_kind(input_path)
     if kind in {"xlsx", "csv", "tsv", "sav", "rds", "rdata"}:

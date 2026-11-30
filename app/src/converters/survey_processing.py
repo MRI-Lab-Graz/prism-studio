@@ -11,10 +11,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from src.limesurvey_codes import original_answer_code
 from src.survey_answer_codes import stored_code_as_number
 
 
-_LS_ANSWER_CODE_MAX_LENGTH = 5
 
 
 class SurveyValueOutOfBoundsError(ValueError):
@@ -84,20 +84,6 @@ def _coerce_offset_suggestion(value: float) -> float | int:
     return float(round(value, 6))
 
 
-def _sanitize_answer_code_for_ls(code: str) -> str:
-    if code.lower() in ("n/a", "na"):
-        return "na"
-
-    sanitized = re.sub(r"[^a-zA-Z0-9]", "", code)
-    if len(sanitized) <= _LS_ANSWER_CODE_MAX_LENGTH:
-        return sanitized.lower()
-
-    prefix_len = _LS_ANSWER_CODE_MAX_LENGTH - 2
-    suffix_len = 2
-    abbreviated = sanitized[:prefix_len] + sanitized[-suffix_len:]
-    return abbreviated.lower()
-
-
 def normalize_run_entity(
     value: object,
     *,
@@ -129,26 +115,6 @@ def normalize_run_entity(
             )
         return None
     return f"run-{label}"
-
-
-def _find_matching_level_key(value: str, levels: dict) -> str | None:
-    v_lower = value.lower().strip()
-
-    for key in levels:
-        if key.lower() == v_lower:
-            return key
-
-    if v_lower == "na":
-        if "n/a" in levels:
-            return "n/a"
-        if "N/A" in levels:
-            return "N/A"
-
-    for key in levels:
-        if _sanitize_answer_code_for_ls(key) == v_lower:
-            return key
-
-    return None
 
 
 def _suggest_offsets_for_invalid_value(
@@ -283,7 +249,7 @@ def _is_valid_survey_item_value(
     if v_str in levels:
         return True, False
 
-    level_key_matcher = find_matching_level_key_fn or _find_matching_level_key
+    level_key_matcher = find_matching_level_key_fn or original_answer_code
     matched_key = level_key_matcher(v_str, levels)
     if matched_key is not None:
         return True, False
@@ -737,7 +703,7 @@ def _validate_survey_item_value(
 
     matched_key = find_matching_level_key_fn(v_str, levels)
     if matched_key is not None:
-        return validated_value
+        return matched_key  # the template's code, not LimeSurvey's short form
 
     try:
         v_num = _to_float(v_str)
