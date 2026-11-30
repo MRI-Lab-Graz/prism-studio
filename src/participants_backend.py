@@ -23,12 +23,13 @@ import pandas as pd
 from src.eligibility import mark_screening_only
 from src.participants_converter import ParticipantsConverter, load_participant_source
 from src.participants_levels import (
+    add_missing_levels,
     complete_from_template,
     from_limesurvey,
     resolve_limesurvey_sources,
     restored_name,
+    swapped_codes,
 )
-from src.participants_levels import add_missing_levels, swapped_codes
 from src.participants_sessions import (
     sanitize_session_token as _sanitize_session_token,
     session_label,
