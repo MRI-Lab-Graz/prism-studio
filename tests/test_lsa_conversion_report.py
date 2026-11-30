@@ -111,11 +111,11 @@ def _convert_mini(tmp_path):
         "note": {"Description": {"en": "Note"}, "DataType": "string"},
         "weight": {"Description": {"en": "Weight?"}, "DataType": "float"},
     }), encoding="utf-8")
-    fields = ["token", "1X1X10", "1X1X20", "1X1X30"]
+    fields = ["code", "1X1X10", "1X1X20", "1X1X30"]
     lsa = _write_lsa(tmp_path / "survey_archive_1.lsa", MINI_LSS, fields,
                      [["1", "55.0000000000", "3.50", "70.5000000000"], ["2", "23.0000000000", "n/a", "61.0000000000"]])
     result = convert_survey_lsa_to_prism_dataset(
-        input_path=lsa, library_dir=library, output_root=tmp_path / "ds", id_column="token", unknown="warn",
+        input_path=lsa, library_dir=library, output_root=tmp_path / "ds", id_column="code", unknown="warn",
     )
     tsv = {}
     for path in (tmp_path / "ds").rglob("*task-mini_survey.tsv"):

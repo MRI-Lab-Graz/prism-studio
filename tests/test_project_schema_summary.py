@@ -20,7 +20,9 @@ def test_lists_the_modalities_present_with_the_version_that_applies(tmp_path):
 def test_a_pinned_version_wins_and_is_marked(tmp_path):
     summary = project_schema_summary(_project(tmp_path, {"survey": "1.0.0"}))
 
-    assert summary["schemas"] == [{"name": "survey", "version": "1.0.0", "pinned": True}]
+    assert summary["schemas"] == [
+        {"name": "survey", "version": "1.0.0", "pinned": True, "newer": current_version("survey")}
+    ]
 
 
 

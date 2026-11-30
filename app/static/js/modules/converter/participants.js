@@ -2914,6 +2914,11 @@ export function initParticipants() {
             return;
         }
         setParticipantsPrimaryActionButtonsDisabled(true);
+        // The previous preview no longer counts: confirming it now would unlock step 4, whose
+        // click is dropped silently while this run holds the lock.
+        participantsPreviewCompleted = false;
+        const confirmAnnotBtn = document.getElementById('participantsAnnotationConfirmBtn');
+        if (confirmAnnotBtn) confirmAnnotBtn.disabled = true;
         
         try {
             previewStage = 'syncing annotation editor';

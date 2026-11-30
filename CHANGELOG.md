@@ -18,9 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Neurobagel:** `gender` is no longer treated as biological sex, and the sex value `O` has its term (`snomed:32570681000036106`).
 
 ### Added
-- **Participant columns have shared term IDs** (specification v1.5.28). `participants.json` columns carry `"Term"`, the validator gives notices for them (never errors), and the `terms` and `spec local add-term` commands take `--modality participants`. `height` and `weight` are new biometrics terms.
+- Validation now says when a newer schema exists than the one a project pins. You decide: `modality-version update` or `freeze`, or the Update and Keep buttons on the Validate page.
 
-## [1.26.2] - 2026-11-26
+### Fixed
+- Studio no longer cuts off the start of validation messages that begin with a file name followed by words (the term code warning lost the column and the code).
+- The wrong or withdrawn term code warning has its own code, `PRISM711`, instead of `PRISM999`.
+- The schema version mismatch warning now says when the project pins an older schema, and gives the `modality-version update` command.
+- Studio no longer shortens the paths inside a `prism_tools.py` command shown in a validation message, so the command can be copied and run.
+
+## [1.26.2] - 2026-11-29
 
 ### Removed (breaking)
 - **Sending, syncing and getting data moved to Worldline Desktop.** `prism_tools publish` and `prism_tools datalad sync | update | put-on-server | open-from-server | get-data` are gone, with their Studio routes (Sync now, Put on server, Open from server, Get data, Publish). Use [Worldline Desktop](https://worldline-desktop.readthedocs.io/) (0.6.3 or later refuses to send a project that tracks `sourcedata/` to a public host). The DataLad page keeps Enable DataLad and Save; `datalad enable | save | status | doctor | identity` and `save-gate` stay.
@@ -29,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The DataLad page and the server-backup note now tell people to install Worldline Desktop and link to its install guide (before: its docs front page). PRISM does not launch the app.
 
 ### Added
+- **Participant columns have shared term IDs** (specification v1.5.28). `participants.json` columns carry `"Term"`, the validator gives notices for them (never errors), and the `terms` and `spec local add-term` commands take `--modality participants`. `height` and `weight` are new biometrics terms.
 - **Recipe Builder: help and worked examples for formulas and best-of entries; clearer example-value boxes and check messages.**
 - **Recipe Builder: formula scores and Best of N.** A score can use Method `formula` (item pull-down, check with example values, rendered formula) and the new Best of N section writes `Transforms.Derived` `max`/`min` entries, so a recipe like the Y Balance Test needs no JSON editing. New commands `prism_tools recipes formula-check` and `recipes formula-latex` run the same check and rendering.
 - **Biometrics measures have shared IDs** (`prism:resting-heart-rate`, `prism:grip-strength` with `.left` / `.right`, ...), and the fitness template names them. Biometrics sidecars, also ones without `Term`, now get the same term notices as biosample and environment (specification v1.5.26).
@@ -42,7 +49,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Recipe Builder: a newly added scale opens expanded.
 - A survey's `OriginalName` and `Instructions` take any language; no `en` entry is needed (survey schema 2.1.7, specification v1.5.25). The template editor says which fields are English and which keep the original language.
 
+### Changed (EDF)
+- **PRISM runs on Python 3.14**: the installers require it (they rebuild an older `.venv`), and the release builds and Docker validator use it. The PyPI `prism-validator` still supports Python 3.10 and later.
+- EDF files are read and written with `edfio` (installed by default) instead of `pyedflib`. Converted Varioport files now name microvolts `uV` (before: `AuV`) and leave the unknown start date empty (before: the time of conversion).
+
 ### Fixed
+- Participants converter: while a preview was re-running, the annotation of the previous one could still be confirmed, and "Create Participant Files" then did nothing.
+- The recent-projects list could be emptied when Studio read it while saving it.
+- File picker: double-clicking a file while the dialog was still fading in picked it but left the dialog open.
+- A card inside another card no longer lifts on hover; the added lifts could make links and buttons jitter under the pointer.
+- Contribute page: a column just added to the project was still offered until the list had reloaded, and clicking it again was rejected.
+- Recipe Builder: confirming a scale name very quickly left the name dialog open over the page.
+- Export page: an output folder typed while the saved preferences were still loading was blanked, so the ZIP was written next to the project.
+- Export page: choices made while the saved preferences were still loading (validation mode, repository mode, content filters) were reset to the older saved values, so e.g. an export with "Ignore validation" was still blocked.
+- **Windows: the Projects, DataLad, Settings and Export pages lost the backslashes of the current project's path** (`C:\Users\...`), so their requests failed with "Invalid project path".
+- Windows: `spec propose-new-kind` with a sample file that has Windows line endings no longer writes doubled line breaks.
+- Recipe formulas can use `participants.tsv` columns: saving and scoring no longer reject them as unknown items, and the Recipe Builder offers them. A template item is never filled from a participant column of the same name. `recipes validate-file` takes `--project`.
+- Template editor: after an import with another primary language, `Study.Description`, `RecallPeriod` and `License` offer the English entry the schema requires, so the template can be completed.
+- **PRISM validation is much faster** on projects with many files (a 121-subject project: 19 s to 1.4 s, same messages). Each schema is now prepared once per run, and identical sidecars are checked once.
+- **A dataset's save check no longer needs PRISM Studio.** `pip install prism-validator` now provides `prism-validator save-gate --check`, and the commit hook uses it when `prism_tools` is not there. Hooks written earlier keep asking for `prism_tools`: run `prism_tools save-gate --install-hooks --project <root>` once to update them.
 - **Participant annotation suggestions: columns that only contain a variable name were labelled as that variable** (`native_language` and `language` as "Age", typed continuous). Only the variable's name or a known alias (e.g. `Alter`, `Geschlecht`) counts now; check `Description` and `VariableType` in existing `participants.json` files.
 - **Survey conversion broke `Study.LicenseByLanguage`** (e.g. DASS-21): the sidecar got the German licence entry in place of the language-keyed structure, so validation failed with a schema error. The language keys are now kept. Convert affected data again.
 - **Important: `participants.json` could say two opposite things about one code** (for example `Levels` "1": "Male" but `Annotations.Levels` "1": "Female"). Saving annotations updated only `Annotations.Levels`, and saving survey fields replaced only `Levels`. Both now stay together. The validator reports existing contradictions as an error: **re-validate your projects**, check each reported column against its codebook, and check exports made from it (e.g. Neurobagel). Correct a reported column in `participants.json` **before** saving it again in the annotation panel: the panel keeps the stored term URL next to the `Levels` label, even when the two disagree.

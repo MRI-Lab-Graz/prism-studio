@@ -209,6 +209,10 @@
         box-shadow: 0 0 0 2px rgba(255, 213, 0, 0.18), var(--studio-shadow-hover);
         transform: translateY(-1px);
     }
+    /* Only the outer card lifts: nested lifts add up and make what is under the pointer jitter. */
+    .studio-theme main .card .card {
+        transform: none !important;
+    }
 }
 
 /* Keep "light" utility blocks consistent across pages (forms, code previews, tool panels). */

@@ -132,37 +132,16 @@ def format_validation_results(
             notes.append({"code": error_code, "message": message, "file": file_path})
             continue
 
+        # Drop a leading "<file>[ line N| schema error]: " so one problem groups across files.
+        # A file name with prose after it ("participants.json column 'x' ...") stays.
         group_message = message
-        if ": " in message:
-            parts = message.split(": ", 1)
-            first_part = parts[0].lower()
-            if (
-                len(parts[0]) < 100
-                and any(
-                    m in first_part
-                    for m in [
-                        "sub-",
-                        "ses-",
-                        ".json",
-                        ".tsv",
-                        ".nii",
-                        "dataset_description",
-                    ]
-                )
-                and not any(
-                    word in first_part
-                    for word in [
-                        "missing",
-                        "potential",
-                        "mislabeled",
-                        "mixed",
-                        "appears only",
-                        "subject",
-                        "session",
-                    ]
-                )
-            ):
-                group_message = parts[1]
+        prefix, separator, rest = message.partition(": ")
+        name = re.sub(r"( schema error| line \d+)$", "", prefix).rsplit("/", 1)[-1]
+        if separator and " " not in name and any(
+            marker in name.lower()
+            for marker in ("sub-", "ses-", ".json", ".tsv", ".nii", "dataset_description")
+        ):
+            group_message = rest
 
         if error_code == "PRISM201":
             group_message = _canonicalize_missing_sidecar_message(message)
