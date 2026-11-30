@@ -19,10 +19,6 @@ def test_blocks_framing_and_mime_sniffing():
     assert h["X-Content-Type-Options"] == "nosniff"
     assert "frame-ancestors 'none'" in h["Content-Security-Policy"]
     assert h["X-Frame-Options"] == "DENY"
+    # Not "no-referrer": a browser then sends `Origin: null` with a plain HTML
+    # form POST, which the cross-site guard rejects.
     assert h["Referrer-Policy"] == "same-origin"
-
-
-def test_referrer_policy_keeps_origin_on_own_form_posts():
-    # Under "no-referrer" a browser sends `Origin: null` with a plain HTML form
-    # POST, which the cross-site guard rejects: {"error": "Forbidden"}.
-    assert _headers()["Referrer-Policy"] == "same-origin"
