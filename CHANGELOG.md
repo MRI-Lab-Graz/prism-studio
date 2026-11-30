@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Studio no longer cuts off the start of validation messages that begin with a file name followed by words (the term code warning lost the column and the code).
+- The wrong or withdrawn term code warning has its own code, `PRISM711`, instead of `PRISM999`.
+- The schema version mismatch warning now says when the project pins an older schema, and gives the `modality-version update` command.
+- Studio no longer shortens the paths inside a `prism_tools.py` command shown in a validation message, so the command can be copied and run.
+
 ## [1.26.2] - 2026-11-26
 
 ### Removed (breaking)
