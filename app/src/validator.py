@@ -13,7 +13,11 @@ from typing import Callable
 from jsonschema import ValidationError
 from jsonschema.exceptions import best_match
 from jsonschema.validators import validator_for
-from src.schema_manager import validate_schema_version, apply_schema_validation_profile
+from src.schema_manager import (
+    apply_schema_validation_profile,
+    is_compatible_version,
+    validate_schema_version,
+)
 from src.modality_versions import current_version, read_pins
 from src.entity_rules import check_entities, load_entity_rules
 from src.instrument_ids import stub_id_problems
@@ -1516,7 +1520,13 @@ class DatasetValidator:
             schema = self._schema_for_sidecar(modality, sidecar_path)
             if schema:
                 # Version compatibility checks (only warns when explicitly specified and incompatible)
-                issues.extend(validate_schema_version(sidecar_data, schema))
+                # offer the update only when the current schema would accept this file
+                declared = (sidecar_data.get("Metadata") or {}).get("SchemaVersion")
+                pin_hint = ""
+                if declared and is_compatible_version(current_version(modality), declared):
+                    pin_hint = self._outdated_pin_hint(modality, root_dir)
+                for level, message in validate_schema_version(sidecar_data, schema):
+                    issues.append((level, message.rstrip(".") + pin_hint if pin_hint else message))
                 self._validate_against(sidecar_data, schema)
                 if modality == "biosample":
                     issues.extend(
