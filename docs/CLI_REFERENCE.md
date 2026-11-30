@@ -209,7 +209,8 @@ python prism_tools.py survey convert --input survey_export.xlsx --output /tmp/my
 
 `survey convert` key options: `--library` (template folder), `--lang` (i18n
 language, `de` default / `auto` for `.lsa`), `--unknown {error,warn,ignore}`
-(unmapped columns), `--dry-run`, `--force`,
+(unmapped columns), `--id-column`, `--id-map FILE` (maps the IDs in the survey to participant IDs; LimeSurvey's `id`,
+the response number, is refused as `--id-column`), `--dry-run`, `--force`,
 `--duplicate-handling {error,keep_first,keep_last,sessions}` (repeated IDs; `sessions`
 numbers each ID's rows 1, 2, … by `startdate`/`datestamp`).
 `--skip-existing` imports only what is new: a response already in the output project
