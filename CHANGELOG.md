@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Survey import with colliding templates**: a template from a farther library (project, then personal, then global) that has the TaskName or an item ID of a nearer one is now left out with a warning naming both files, instead of stopping the import. Collisions inside one library still stop it, and the message now names the files.
+
 ## [1.26.2] - 2026-11-29
 
 ### Removed (breaking)
