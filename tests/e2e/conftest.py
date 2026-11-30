@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("playwright.sync_api")
-from playwright.sync_api import sync_playwright  # noqa: E402
+from playwright.sync_api import expect, sync_playwright  # noqa: E402
 from tests.template_fixtures import completed_official_library  # noqa: E402
 from werkzeug.serving import make_server  # noqa: E402
 
@@ -145,6 +145,21 @@ def bare_page(browser, studio_url):
 def page(app_page, studio_url):
     app_page.goto(f"{studio_url}/template-editor")
     return app_page
+
+
+def open_metadata_sections(page, *targets):
+    """Unfold study-metadata sections of the loaded project on /projects.
+
+    The page opens the card and its three groups itself once the project has loaded. Wait for that,
+    never click them: a click that lands after the page's own opening closes the section again.
+    """
+    for body in ("studyMetadataSection", "smCoreSetupGroupBody",
+                 "smRecruitmentExecutionGroupBody", "smReportingFollowupGroupBody"):
+        expect(page.locator(f"#{body}.collapse.show")).to_be_visible()
+    for target in targets:
+        if not page.locator(target).is_visible():
+            page.locator(f'[data-bs-target="{target}"]').click()
+            expect(page.locator(target)).to_be_visible()
 
 
 @pytest.fixture

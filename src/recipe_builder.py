@@ -14,7 +14,11 @@ import re
 from pathlib import Path
 
 from src.constants import SUPPORTED_MODALITIES as _SUPPORTED_MODALITIES
-from src.recipe_validation import validate_recipe, validate_recipe_warnings
+from src.recipe_validation import (
+    read_participant_variables,
+    validate_recipe,
+    validate_recipe_warnings,
+)
 from src.survey_scale_inference import (
     apply_implicit_numeric_level_ranges,
     get_survey_item_map,
@@ -604,7 +608,11 @@ def save_recipe_to_project(
         set(extract_items_from_template(matched_template["full_path"], modality=modality))
         or None
     )
-    validation_errors = validate_recipe(recipe, known_items=known_items)
+    validation_errors = validate_recipe(
+        recipe,
+        known_items=known_items,
+        participant_variables=read_participant_variables(dataset_path),
+    )
     if validation_errors:
         raise RecipeSaveError("Recipe validation failed", validation_errors)
 
@@ -629,6 +637,56 @@ def list_builder_templates(dataset_path, *, modality: str = "survey", include_gl
     ]
 
 
+_MODALITY_LABELS = {"survey": "Survey", "biometrics": "Biometrics"}
+_DATA_FOLDERS = {"survey": ("survey", "beh")}  # any other modality: its own name
+
+
+def modality_label(modality: str) -> str:
+    """Display name of a modality (the capitalised name when none is set)."""
+    return _MODALITY_LABELS.get(modality, modality.capitalize())
+
+
+def project_has_modality_data(root, modality: str) -> bool:
+    """True when the project holds ``.tsv`` data of the modality under ``sub-*/[ses-*/]``."""
+    root = Path(root)
+    return any(
+        any(root.glob(f"sub-*/{ses}{folder}/*.tsv"))
+        for folder in _DATA_FOLDERS.get(modality, (modality,))
+        for ses in ("ses-*/", "")
+    )
+
+
+def list_run_modalities(dataset_path, global_root=None) -> dict:
+    """What the Recipes page offers to run: modalities with data and recipes, and the default one.
+
+    Recipes count from the project (YODA or legacy folder) or the global recipes folder. Nothing
+    runnable (or no project folder) offers survey.
+    """
+
+    def has_recipes(modality: str) -> bool:
+        root = Path(dataset_path)
+        folders = [root / "code" / "recipes" / modality, root / "recipe" / modality]
+        if global_root:  # may be the top-level recipes folder or already modality-specific
+            folders += [Path(global_root) / modality, Path(global_root)]
+        return any(f.is_dir() and any(f.glob("recipe-*.json")) for f in folders)
+
+    found = []
+    if dataset_path and Path(dataset_path).is_dir():
+        found = [m for m in _SUPPORTED_MODALITIES if project_has_modality_data(dataset_path, m) and has_recipes(m)]
+    found = found or ["survey"]
+    return {"modalities": [{"value": m, "label": modality_label(m)} for m in found], "default": found[0]}
+
+
+def list_builder_modalities(dataset_path) -> list[dict]:
+    """The modalities the Recipe Builder offers: those with data or a template in the project's own library."""
+    return [
+        {"value": m, "label": modality_label(m)}
+        for m in _SUPPORTED_MODALITIES
+        if project_has_modality_data(dataset_path, m)
+        or list_builder_templates(dataset_path, modality=m, include_global=False)
+    ]
+
+
 def draft_from_template(dataset_path, task: str, *, modality: str = "survey", include_global: bool = False, global_root=None) -> dict:
     """What a new recipe for ``task`` starts from: its items, descriptions, scale ranges, reversed items, study metadata."""
     templates = find_templates(str(dataset_path), modality=modality, include_global=include_global, global_root=global_root)
@@ -639,8 +697,14 @@ def draft_from_template(dataset_path, task: str, *, modality: str = "survey", in
     descriptions, descriptions_i18n, description_languages, template_language = extract_item_description_metadata_from_template(
         path, modality=modality
     )
+    items = extract_items_from_template(path, modality=modality)
+    item_names = {item.lower() for item in items}
     return {
-        "items": extract_items_from_template(path, modality=modality),
+        "items": items,
+        # an item of the same name wins, so such a column is not offered
+        "participant_variables": [
+            name for name in read_participant_variables(dataset_path) if name.lower() not in item_names
+        ],
         "item_descriptions": descriptions,
         "item_descriptions_i18n": descriptions_i18n,
         "item_description_languages": description_languages,

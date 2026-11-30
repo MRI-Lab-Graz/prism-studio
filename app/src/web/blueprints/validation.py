@@ -27,7 +27,6 @@ from src.validation_library_resolution import (
     default_global_validation_library_path,
     default_validation_library_path,
 )
-from src.share_publish import can_publish
 from src.web.utils import format_validation_results
 from src.web.validation import (
     run_validation,
@@ -367,11 +366,6 @@ def _build_validation_results_payload(
         run_prism=run_prism,
     )
     results = _apply_bids_warning_display_filter(results, show_bids_warnings)
-    # BIDS-only runs hide PRISM errors, so only a PRISM run can vouch for validity.
-    results["publish_capable"] = bool(run_prism and can_publish(dataset_path))
-    results["publishable"] = bool(
-        results["publish_capable"] and int(results.get("summary", {}).get("total_errors", 0)) == 0
-    )
     results["timestamp"] = datetime.now().isoformat()
     results["schema_version"] = schema_version
     results["job_id"] = job_id
@@ -622,6 +616,23 @@ def validate_dataset():
     )
 
 
+@validation_bp.route("/validate/schema-version", methods=["POST"])
+def decide_schema_version():
+    """The Update / Keep buttons: `prism_tools modality-version update|freeze` on the current project."""
+    from src.modality_versions import freeze_modality, update_modality
+
+    action, _, name = request.form.get("choice", "").partition(" ")
+    command = {"update": update_modality, "freeze": freeze_modality}.get(action)
+    project_path = session.get("current_project_path")
+    if command and project_path:
+        try:
+            version = command(project_path, name)
+            flash(f"{'Updated' if action == 'update' else 'Kept'} {name}: now {version}", "success")
+        except (ValueError, OSError) as exc:
+            flash(str(exc), "error")
+    return redirect(url_for("validation.validate_dataset"))
+
+
 def _cleanup_old_validation_reports():
     """Delete old validation reports from Downloads folder to prevent confusion.
 
@@ -870,7 +881,6 @@ def show_results(result_id):
         dataset_stats=dataset_stats,
         result_id=result_id,
         filename=data.get("filename", "dataset"),
-        publish_path=data.get("dataset_path") if results.get("publishable") else "",
     )
 
 

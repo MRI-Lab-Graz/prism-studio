@@ -207,6 +207,12 @@ def _build_parser():
         ),
     )
     parser.add_argument(
+        "-lp",
+        "--last-project",
+        action="store_true",
+        help="Open the project you worked on last (the first recent project); if there is none, start as usual",
+    )
+    parser.add_argument(
         "--force-clean-start",
         action="store_true",
         help="Force-stop any process using the selected port before launch",
@@ -641,10 +647,6 @@ def cleanup_and_exit(exit_code=0):
         os._exit(exit_code)
 
 
-# Register cleanup on normal exit
-atexit.register(lambda: cleanup_and_exit(0))
-
-
 def _handle_uncaught_exception(exc_type, exc_value, exc_traceback):
     """Exit non-zero on crashes instead of letting atexit mask them as a clean exit.
 
@@ -660,8 +662,6 @@ def _handle_uncaught_exception(exc_type, exc_value, exc_traceback):
     )
     cleanup_and_exit(1)
 
-
-sys.excepthook = _handle_uncaught_exception
 
 # Secret key for session management.
 # Set PRISM_SECRET_KEY to pin sessions across restarts (e.g. reverse-proxy
@@ -769,11 +769,6 @@ modular_blueprints = [
         "src.web.blueprints.projects_export_blueprint",
         "projects_export_bp",
         "projects_export",
-    ),
-    (
-        "src.web.blueprints.projects_datalad_server_blueprint",
-        "projects_datalad_server_bp",
-        "projects_datalad_server",
     ),
     (
         "src.web.blueprints.projects_rsync_server_blueprint",
@@ -1793,6 +1788,13 @@ def _launch_app_mode_window(url: str) -> Optional[subprocess.Popen]:
         return None
 
 
+def _install_exit_handlers() -> None:
+    """Only when run as the program: in an importer, or an in-process caller of
+    main(), this forces exit code 0 (it hid every failing test)."""
+    atexit.register(lambda: cleanup_and_exit(0))
+    sys.excepthook = _handle_uncaught_exception
+
+
 def main():
     """Run the web application"""
     from src.save_gate import ensure_prism_tools_env
@@ -1812,6 +1814,12 @@ def main():
 
     parser = _build_parser()
     args = parser.parse_args()
+
+    if args.last_project and not args.recent_project:
+        from src.recent_projects import last_recent_name
+        from src.web.blueprints.projects_helpers import _load_recent_projects
+
+        args.recent_project = last_recent_name(_load_recent_projects()) or None
 
     if args.recent_project == "" or args.browser_app == "":  # the flag without a name: list, then exit
         if args.recent_project == "":
@@ -2067,4 +2075,5 @@ def main():
 
 
 if __name__ == "__main__":
+    _install_exit_handlers()
     main()

@@ -262,6 +262,10 @@ ERROR_CODES: Dict[str, Dict[str, str]] = {
         "message": "Survey template changed since the data was converted",
         "fix_hint": "If the change is intended, reimport the survey with the template (survey convert --force) so the data and sidecar follow it; otherwise revert the template",
     },
+    "PRISM711": {
+        "message": "A participants column uses a wrong or withdrawn term code",
+        "fix_hint": "Open participants.json and remove the TermURL named in the message, or replace it with a code you have checked",
+    },
     # Internal/System (9xx)
     "PRISM900": {
         "message": "Issue reported by a validation plugin",
@@ -306,6 +310,11 @@ FIX_TOOLS: Dict[str, Dict[str, str]] = {
         "target": "participants.json",
     },
     "PRISM709": {
+        "tool": "json-editor",
+        "label": "Edit participants.json",
+        "target": "participants.json",
+    },
+    "PRISM711": {
         "tool": "json-editor",
         "label": "Edit participants.json",
         "target": "participants.json",
@@ -400,7 +409,7 @@ def _base_fix_hint(code: str, message: str = "") -> str:
         if code == "PRISM301":
             if "licenseid" in message.lower() or "license" in message.lower():
                 # Try to extract the survey/task name from the message (e.g. task-danceq_survey.json)
-                task_match = re.search(r"task-([a-zA-Z0-9]+)_survey", message)
+                task_match = re.search(r"task-([^_]+)_survey", message)
                 survey_name = task_match.group(1) if task_match else "this instrument"
                 return f"The PRISM schema requires a valid 'LicenseID' for survey instruments (e.g., 'Proprietary' or 'CC-BY-4.0') for survey '{survey_name}'. The human-readable 'License' statement is optional but recommended."
 
@@ -543,6 +552,8 @@ def infer_code_from_message(message: str) -> str:
         return "PRISM708"
     elif "survey template" in msg_lower and "changed since the data was converted" in msg_lower:
         return "PRISM710"
+    elif "participants.json" in msg_lower and "uses the term code" in msg_lower:
+        return "PRISM711"
     elif "participants.json" in msg_lower and "value labels" in msg_lower:
         return "PRISM709"
     elif (

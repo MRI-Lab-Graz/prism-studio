@@ -209,6 +209,10 @@
         box-shadow: 0 0 0 2px rgba(255, 213, 0, 0.18), var(--studio-shadow-hover);
         transform: translateY(-1px);
     }
+    /* Only the outer card lifts: nested lifts add up and make what is under the pointer jitter. */
+    .studio-theme main .card .card {
+        transform: none !important;
+    }
 }
 
 /* Keep "light" utility blocks consistent across pages (forms, code previews, tool panels). */
@@ -447,6 +451,17 @@
     background-color: var(--studio-semantic-primary-hover);
     border-color: var(--studio-semantic-primary-hover);
     color: #ffffff;
+}
+
+/* Disabled = gray in every variant (after the solid variants above, which would otherwise keep the colour). */
+.studio-theme .btn:disabled,
+.studio-theme main .btn:disabled {
+    background-color: var(--studio-border-soft);
+    border-color: var(--studio-border);
+    color: #6c757d;
+    box-shadow: none;
+    transform: none;
+    opacity: 1;
 }
 
 .studio-theme .btn-success:hover {

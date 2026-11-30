@@ -18,7 +18,7 @@ import check_terms  # noqa: E402
 import survey_ids  # noqa: E402
 
 FIELDS = ("SameAs", "Measures", "ValueRules", "Levels")
-LEVEL_FIELDS = ("Measures", "ValueRules")
+LEVEL_FIELDS = ("SameAs", "Measures", "ValueRules")
 MEASURES_KEYS = ("URL", "Match", "Higher", "Source", "Checked", "Status")
 MATCH = ("exact", "broader", "narrower", "related")
 HIGHER = ("more", "less")
@@ -151,8 +151,8 @@ def _levels(value, where, vocabs, defined) -> list[str]:
         if not isinstance(entry, dict):
             out.append(f"{at} must be an object")
             continue
-        out += [f"{at}: only {' and '.join(LEVEL_FIELDS)} are allowed, not {k!r}" for k in entry if k not in LEVEL_FIELDS]
-        for field, check in (("Measures", _measures), ("ValueRules", _value_rules)):
+        out += [f"{at}: only {', '.join(LEVEL_FIELDS)} are allowed, not {k!r}" for k in entry if k not in LEVEL_FIELDS]
+        for field, check in (("SameAs", _same_as), ("Measures", _measures), ("ValueRules", _value_rules)):
             if field in entry:
                 out += check(entry[field], at, vocabs)
     return out
@@ -200,12 +200,68 @@ def _released_survey_ids(repo: Path) -> set[str]:
         return set()
 
 
+def deprecations(repo: Path) -> tuple[dict[str, str], list[str]]:
+    """({deprecated survey ID: its replacement}, problems) from ids/survey-deprecated.json; no file is none."""
+    path = Path(repo) / "ids" / "survey-deprecated.json"
+    if not path.is_file():
+        return {}, []
+    name = f"ids/{path.name}"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {}, [f"{name}: cannot read ({exc})"]
+    if not isinstance(data, dict):
+        return {}, [f"{name}: must hold a JSON object"]
+    released, found, problems = _released_survey_ids(repo), {}, []
+    for old, entry in data.items():
+        new = entry.get("ReplacedBy") if isinstance(entry, dict) else None
+        if old not in released:
+            problems.append(f"{name}: {old} is not a released survey ID")
+        elif not (isinstance(new, str) and set(entry) == {"ReplacedBy"}):
+            problems.append(f'{name}: {old} must be {{"ReplacedBy": "prism:..."}}')
+        elif new in data:
+            problems.append(f"{name}: {old} is replaced by {new}, which is deprecated itself")
+        elif new not in released:
+            problems.append(f"{name}: {old} is replaced by {new}, which is not a released survey ID")
+        else:
+            found[old] = new
+    return found, problems
+
+
+def deprecated_links(repo: Path, mappings: Path | None = None) -> list[str]:
+    """Warnings: links on a deprecated ID. The link stays valid for old data; new curation goes to the replacement."""
+    deprecated, _ = deprecations(repo)
+    out = []
+    for path in sorted((Path(mappings or Path(repo) / "mappings") / "survey").glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # reported by check()
+        if isinstance(data, dict):
+            out += [f"mappings/survey/{path.name}: {k} is deprecated, link its replacement {deprecated[k]}"
+                    for k in data if k in deprecated]
+    return out
+
+
+def missing_targets(repo: Path) -> list[str]:
+    """Warnings: released survey instruments with no library file, so their IRI has nothing to point at (404)."""
+    derived, _ = survey_definitions(repo)
+    have = {tid.split(".")[0] for tid in derived}
+    gone = sorted(i for i in _released_survey_ids(repo) if "." not in i and i not in have)
+    if not gone:
+        return []
+    return [f"{len(gone)} released survey ID{'s' if len(gone) > 1 else ''} have no library file, "
+            f"their IRI returns 404 until a stub is added: {', '.join(gone)}"]
+
+
 def check(repo: Path, mappings: Path | None = None) -> list[str]:
     repo = Path(repo)
     mappings = Path(mappings) if mappings else repo / "mappings"
+    deprecated, deprecation_problems = deprecations(repo)
     if not mappings.is_dir():
-        return []
+        return deprecation_problems
     vocabs, problems = load_vocabularies(mappings / "vocabularies.json")
+    problems += deprecation_problems
 
     # What exists, per modality: {full ID: level codes or None}
     declared = check_terms.term_modalities(repo)
@@ -220,6 +276,7 @@ def check(repo: Path, mappings: Path | None = None) -> list[str]:
     problems += [f"ids/survey-ids.txt: {tid} (derived from library/ and recipes/) is not in the released list"
                  for tid in sorted(set(derived) - released)]
     known["survey"] = {tid: derived.get(tid) for tid in released}
+    have = {tid.split(".")[0] for tid in derived}
 
     owner: dict[str, str] = {}
     for folder in sorted(p for p in mappings.iterdir() if p.is_dir()):
@@ -252,8 +309,14 @@ def check(repo: Path, mappings: Path | None = None) -> list[str]:
                     problems.append(f"{where}: not a released {modality} ID")
                 if key in owner and owner[key] != name:
                     problems.append(f"{where}: already mapped in {owner[key]} (an ID is in one file)")
+                if modality == "survey" and key in ids and f"prism:{family}" not in have:
+                    problems.append(f"{where}: no library file for this instrument, its IRI would return 404")
                 owner.setdefault(key, name)
-                problems += entry_problems(entry, where, vocabs, ids.get(key))
+                defined = ids.get(key)
+                if modality == "survey" and key in deprecated and defined is None and isinstance(entry, dict):
+                    levels = entry.get("Levels")  # the item may have left its template, and its level codes with it
+                    defined = set(levels) if isinstance(levels, dict) else None
+                problems += entry_problems(entry, where, vocabs, defined)
     return problems
 
 
@@ -263,6 +326,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mappings", type=Path, help="the mappings folder (default REPO/mappings)")
     args = ap.parse_args(argv)
     problems = check(args.repo, args.mappings)
+    for warning in missing_targets(args.repo) + deprecated_links(args.repo, args.mappings):
+        print(f"warning: {warning}")
     for problem in problems:
         print(problem)
     return 1 if problems else 0

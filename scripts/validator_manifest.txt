@@ -33,6 +33,7 @@ src/project_settings.py
 src/eligibility.py
 src/entity_rules.py
 src/formatters.py
+src/instrument_ids.py
 src/language_codes.py
 src/modality_versions.py
 src/participant_ids.py
@@ -46,6 +47,8 @@ src/recipes_formula_engine.py
 src/recipes_path_utils.py
 src/recipes_surveys.py
 src/safe_excel.py
+src/save_gate.py
+src/share_publish.py
 src/session_map.py
 src/session_order.py
 src/ssh_safety.py
@@ -54,9 +57,12 @@ src/spec_overlay.py
 src/specification.py
 src/survey_answer_codes.py
 src/survey_existing.py
+src/survey_fingerprints.py
 src/survey_localize.py
+src/survey_terms.py
 src/survey_template_drift.py
 src/term_proposal.py
+src/template_languages.py
 src/term_registry.py
 src/text_sanitizer.py
 src/validation_library_resolution.py

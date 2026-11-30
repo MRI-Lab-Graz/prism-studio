@@ -19,7 +19,7 @@ def open_customizer(page, studio_url, *searches):
     expect(page.locator("#libraryContent")).to_be_visible(timeout=30000)
     for search in searches:
         page.fill("#templateSearch", search)
-        page.locator(".tpl-row:visible").first.locator(".file-checkbox").check()
+        page.locator(".tpl-row:visible:has(.file-checkbox:not(:disabled))").first.locator(".file-checkbox").check()
     page.click("#customizeExportBtn")
     page.wait_for_url("**/survey-customizer", timeout=15000)
     expect(page.locator("#customizerMain")).to_be_visible(timeout=15000)
@@ -75,7 +75,7 @@ def test_the_export_carries_the_survey_name_and_one_group_per_template(app_page,
 
     lss = export(app_page, tmp_path, "s.lss", survey_name="Demo and stress")
 
-    assert "Demo and stress" in lss.read_text()
+    assert "Demo and stress" in lss.read_text(encoding="utf-8")
     names = " ".join(lss_group_names(lss))
     assert "demonstration" in names and "Depression, Anxiety" in names
     codes = lss_codes(lss)

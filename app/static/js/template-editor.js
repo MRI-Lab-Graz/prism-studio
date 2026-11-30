@@ -1129,6 +1129,7 @@
     StudioTheme.isLongText(path) ? StudioTheme.longText(text, onChange, '— Not set —', path) : plain());
 
   function createInput(fieldSchema, value, onChange, fieldName = '', path = '') {
+    const offersLanguages = StudioTheme.offersMultilingual(path.split('/')[0], fieldName, modalityEl.value);  // descriptive fields are English only
     // Special handling for Description and Instructions - use textarea for better UX
     if (['Description', 'Instructions'].includes(fieldName)) {
       const schemaTypes = Array.isArray(fieldSchema.type) ? fieldSchema.type : (fieldSchema.type ? [fieldSchema.type] : []);
@@ -1139,9 +1140,9 @@
       if (allowsObject && isTranslationObject(value)) {
         const container = document.createElement('div');
         const translationTable = document.createElement('div');
-        const langEntries = Object.entries(value || {});
 
-        for (const [lang, text] of langEntries) {
+        for (const lang of StudioTheme.translationKeys(fieldSchema, value)) {
+          const text = value[lang];
           const row = document.createElement('div');
           row.className = 'row g-2 align-items-start mb-2';
 
@@ -1191,7 +1192,7 @@
         });
 
         container.appendChild(translationTable);
-        container.appendChild(addLangBtn);
+        if (offersLanguages) container.appendChild(addLangBtn);
         return container;
       }
 
@@ -1222,7 +1223,7 @@
           onChange(translationObj);
           rerenderQuestionnaireInfoFor(container);
         });
-        if (StudioTheme.offersMultilingual(path.split('/')[0], fieldName)) container.appendChild(toggleBtn);
+        if (offersLanguages) container.appendChild(toggleBtn);
         return container;
       }
     }
@@ -1785,7 +1786,7 @@
       addRowBtn.type = 'button';
       addRowBtn.className = 'btn btn-sm btn-outline-primary mt-1';
       addRowBtn.textContent = 'Add language';
-      container.appendChild(addRowBtn);
+      if (offersLanguages) container.appendChild(addRowBtn);
 
       // Internal state for table keys (fixed once added)
       let tableData = {};
@@ -1802,7 +1803,8 @@
             onChange(Object.assign({}, tableData));
           }
         }
-        for (const [k, v] of Object.entries(tableData)) {
+        for (const k of StudioTheme.translationKeys(fieldSchema, tableData)) {
+          const v = tableData[k];
           const row = document.createElement('div');
           row.className = 'row g-2 align-items-center mb-1';
 
@@ -2160,7 +2162,7 @@
         // Replace this container with the translation table
         rerenderQuestionnaireInfoFor(container);
       });
-      if (StudioTheme.offersMultilingual(path.split('/')[0], fieldName)) container.appendChild(toggleBtn);
+      if (offersLanguages) container.appendChild(toggleBtn);
       return container;
     }
 
@@ -2686,6 +2688,7 @@
 
     const input = createInput(fieldSchema, targetObj[name], (v) => {
       targetObj[name] = v;
+      StudioTheme.paintRequired(col, v);  // green once filled, also for modalities without the survey completeness call
       // Auto-scaffold VariantDefinitions when Study.Versions changes
       if (sectionKey === 'Study' && name === 'Versions' && Array.isArray(v)) {
         const existingDefs = Array.isArray(targetObj['VariantDefinitions']) ? targetObj['VariantDefinitions'] : [];
@@ -2742,6 +2745,7 @@
       if (isMissing && input.matches('input, select, textarea')) input.classList.add('is-invalid');
     }
 
+    StudioTheme.paintRequired(col, targetObj[name]);
     row.appendChild(col);
   }
 

@@ -17,12 +17,24 @@ class TestRecipeBuilderWorkflowWiring(unittest.TestCase):
         self.assertIn("{{ page_header(", content)
         self.assertIn("{% call help_panel(", content)
 
-    def test_recipe_builder_template_has_modality_picker_with_survey_default(self):
+    def test_recipe_builder_template_has_modality_picker_filled_from_the_project(self):
         content = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
 
         self.assertIn('id="rbModalityPicker"', content)
-        self.assertIn('<option value="survey" selected>survey</option>', content)
-        self.assertIn('<option value="biometrics">biometrics</option>', content)
+        self.assertNotIn('<option value="survey" selected>', content)
+        self.assertNotIn('<option value="biometrics">', content)
+
+    def test_recipe_builder_script_shows_modality_load_failure_via_modality_state(self):
+        content = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
+
+        self.assertIn("modules/recipe-builder/modality-state.js", content)
+        self.assertIn("modalityListState(", content)
+
+    def test_selected_modality_never_falls_back_to_survey(self):
+        content = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
+
+        self.assertNotIn("=== 'biometrics' ? 'biometrics' : 'survey'", content)
+        self.assertIn("modalityOptions(", content)
 
     def test_recipe_builder_template_links_to_projects_page_when_no_project_loaded(
         self,
@@ -207,6 +219,45 @@ class TestRecipeBuilderWorkflowWiring(unittest.TestCase):
         self.assertIn("parseRecipeFile(", handler)
         self.assertIn("'/api/recipe-builder/save'", handler)
 
+    def test_formula_ui_loads_katex_and_only_calls_the_two_routes(self):
+        template = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("vendor/katex/katex.min.css", template)
+        self.assertIn("vendor/katex/katex.min.js", template)
+        for name in ("katex.min.js", "katex.min.css", "LICENSE"):
+            self.assertTrue((REPO_ROOT / "app/static/vendor/katex" / name).exists(), name)
+
+        script = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("/api/recipe-builder/formula-check", script)
+        self.assertIn("/api/recipe-builder/formula-latex", script)
+        self.assertNotIn("eval(", script)
+        self.assertNotIn("new Function", script)
+        self.assertIn("katex.render(", script)
+
+
+    def test_inversion_box_is_foldable_with_an_accessible_toggle(self):
+        template = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
+        script = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
+
+        self.assertRegex(
+            template,
+            r'<button[^>]*id="rbInversionToggle"[^>]*aria-expanded="false"',
+        )
+        self.assertIn('id="rbInversionBody"', template)
+        self.assertIn("rbInversionToggle", script)
+        self.assertIn("setInversionExpanded(state.inverted.size > 0)", script)
+        self.assertIn("Hide inversion", script)
+        self.assertIn("Show inversion", script)
+
+    def test_new_scale_from_the_dialog_opens_expanded_and_scrolls_into_view(self):
+        script = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
+        start = script.index("scaleNameConfirm.addEventListener('click'")
+        block = script[start : script.index("scaleNameModal.hide();", start)]
+
+        self.assertLess(
+            block.index("state.expandedScaleIds.add(scale.id)"),
+            block.index("renderScaleCard(scale)"),
+        )
+        self.assertIn("scrollIntoView", block)
 
 if __name__ == "__main__":
     unittest.main()

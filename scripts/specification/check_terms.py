@@ -24,12 +24,11 @@ from pathlib import Path
 ID_PREFIXES = ("prism", "bids")
 _SLUG = re.compile(r"^[a-z][a-z0-9-]{0,62}$")  # at most 63 characters per segment
 _CF_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
-_LOINC = re.compile(r"^\d+-\d$")
 _LOCAL_ID = re.compile(r"[a-z][a-z0-9-]{0,62}(\.[a-z][a-z0-9-]{0,62})?")  # <analyte>[.<specimen>]
 _STATUSES = ("official", "deprecated")
 
 
-_STRINGS = ("Level", "Label", "Description", "Parent", "SpecimenType", "Units", "LOINC", "CFStandardName", "Group")
+_STRINGS = ("Level", "Label", "Description", "Parent", "SpecimenType", "Units", "CFStandardName", "Group")
 _STRING_LISTS = ("Aliases", "AlternativeUnits", "Equivalents")
 _NUMBERS = ("MinValue", "WarnMaxValue")
 
@@ -51,28 +50,13 @@ def type_problems(term: dict, where: str) -> list[str]:
         and all(isinstance(k, str) and isinstance(v, str) for k, v in term["Levels"].items())
     ):
         problems.append(f"{where}: Levels must be an object of strings")
-    if "TermURL" in term:
-        problems.append(f"{where}: TermURL is not a term field; links to other vocabularies belong in mappings/")
+    for key in ("TermURL", "LOINC"):
+        if key in term:
+            problems.append(f"{where}: {key} is not a term field; links to other vocabularies (a LOINC code is the `loinc` link) belong in mappings/")
     for key in _NUMBERS:
         if key in term and (isinstance(term[key], bool) or not isinstance(term[key], (int, float))):
             problems.append(f"{where}: {key} must be a number")
     return problems
-
-
-def mapped_loinc_links(repo: Path, modality: str) -> dict[str, str]:
-    """TermID -> `loinc` SameAs URL found in REPO/mappings/MODALITY (unreadable or odd files are skipped here;
-    check_mappings.py reports them)."""
-    links = {}
-    for path in sorted((Path(repo) / "mappings" / modality).glob("*.json")):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        for key, entry in (data.items() if isinstance(data, dict) else ()):
-            same = entry.get("SameAs") if isinstance(entry, dict) else None
-            if isinstance(same, dict) and isinstance(same.get("loinc"), str):
-                links[key] = same["loinc"]
-    return links
 
 
 def load_terms(folder: Path) -> tuple[dict[str, dict], list[str]]:
@@ -92,13 +76,12 @@ def load_terms(folder: Path) -> tuple[dict[str, dict], list[str]]:
     return registry, problems
 
 
-def check_registry(registry: dict[str, dict], specimen_types: list[str] | None,
-                   loinc_links: dict[str, str] | None = None) -> list[str]:
+def check_registry(registry: dict[str, dict], specimen_types: list[str] | None, units_optional: bool = False) -> list[str]:
     """Return human-readable problems of a registry (empty list = valid).
 
     specimen_types None = a one-level registry (only Level 'variable'); a list, even an
-    empty one, = the two-level biosample rules. loinc_links maps a TermID to the `loinc` URL of its
-    mapping (mappings/), when it has one; it must agree with the term's LOINC field.
+    empty one, = the two-level biosample rules. units_optional (the declaration's `unitsOptional`, participants): a
+    column may be a date or a free category, so a one-level term may have neither Units nor Levels.
     """
     problems: list[str] = []
     one_level = specimen_types is None
@@ -130,13 +113,6 @@ def check_registry(registry: dict[str, dict], specimen_types: list[str] | None,
                 problems.append(f"{key}: deprecated term needs ReplacedBy")
             elif replaced not in full_ids:
                 problems.append(f"{key}: ReplacedBy {replaced!r} is not a term of this registry")
-        if "LOINC" in term and not _LOINC.fullmatch(str(term["LOINC"])):
-            problems.append(f"{key}: LOINC {term['LOINC']!r} does not look like 2143-6")
-
-        loinc_url = (loinc_links or {}).get(tid)
-        if loinc_url and "LOINC" in term and loinc_url.rpartition("/")[2] != str(term["LOINC"]):
-            problems.append(f"{key}: mapped LOINC link {loinc_url!r} disagrees with LOINC {term['LOINC']!r}")
-
         if "CFStandardName" in term and not _CF_NAME.fullmatch(term["CFStandardName"]):
             problems.append(f"{key}: CFStandardName {term['CFStandardName']!r} must match {_CF_NAME.pattern}")
 
@@ -145,12 +121,21 @@ def check_registry(registry: dict[str, dict], specimen_types: list[str] | None,
             if level != "variable":
                 problems.append(f"{key}: Level must be 'variable'")
             else:
-                if not _SLUG.fullmatch(local):
+                if "Parent" in term:  # a variant (grip-strength.left) of a flat term
+                    parent_id = term["Parent"]
+                    parent_key = parent_id.partition(":")[2]
+                    parent = registry.get(parent_key)
+                    if not parent or parent.get("TermID") != parent_id or "Parent" in parent:
+                        problems.append(f"{key}: Parent {parent_id!r} is not a flat term of this registry")
+                    elif not (local.startswith(parent_key + ".") and _SLUG.fullmatch(local[len(parent_key) + 1:])):
+                        problems.append(f"{key}: variant ID must be {prefix}:{parent_key}.<variant>")
+                elif not _SLUG.fullmatch(local):
                     problems.append(f"{key}: ID local part {local!r} must match {_SLUG.pattern}")
                 if not term.get("Label"):
                     problems.append(f"{key}: variable term needs a Label")
-                if bool(term.get("Units")) == bool(term.get("Levels")):  # an empty value counts as missing
-                    problems.append(f"{key}: variable term needs exactly one of Units or Levels")
+                units, levels = bool(term.get("Units")), bool(term.get("Levels"))  # an empty value counts as missing
+                if (units and levels) or not (units or levels or units_optional):
+                    problems.append(f"{key}: variable term needs {'at most' if units_optional else 'exactly'} one of Units or Levels")
         elif level == "analyte":
             if not _SLUG.fullmatch(local.split(".")[0] or "") or "." in local:
                 problems.append(f"{key}: parent ID local part {local!r} must match {_SLUG.pattern}")
@@ -181,6 +166,15 @@ def check_registry(registry: dict[str, dict], specimen_types: list[str] | None,
     return problems
 
 
+# local:<slug>[.<item>] is a project's own, not yet official ID: never registered here, never an IRI.
+# Same shape as a prism: ID, so that promoting local:x to prism:x never changes the rest of the ID.
+_LOCAL = re.compile("local:" + _LOCAL_ID.pattern)
+
+
+def is_local_id(term_id: str) -> bool:
+    return bool(_LOCAL.fullmatch(term_id))
+
+
 # The prism: prefix is a namespace: prism:<local> is the URL of the term's file, found by looking the
 # local ID up in every modality's term folder. w3id.org redirects to wherever the repository is published.
 NAMESPACE = "https://w3id.org/prism-specification/terms/"
@@ -189,6 +183,8 @@ NAMESPACE = "https://w3id.org/prism-specification/terms/"
 def expand(term_id: str, repo: Path = Path(__file__).resolve().parent.parent) -> str:
     """The URL of a prism: term (ValueError when the ID is not a term of this repository)."""
     prefix, _, local = term_id.partition(":")
+    if prefix == "local":
+        raise ValueError(f"{term_id!r} is a local ID: it belongs to one project and has no IRI")
     if prefix != "prism" or not _LOCAL_ID.fullmatch(local):
         raise ValueError(f"{term_id!r} is not a prism:<id> term")
     for modality in term_modalities(repo):
@@ -208,6 +204,25 @@ def cross_registry_problems(registries: dict[str, dict[str, dict]]) -> list[str]
     return problems
 
 
+def survey_registry(repo: Path) -> tuple[dict[str, dict], list[str]]:
+    """The released survey IDs (ids/survey-ids.txt, without `prism:`) shaped like a term registry, and the problems."""
+    path = Path(repo) / "ids" / "survey-ids.txt"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        return {}, [f"{path.name}: cannot read ({exc})"]
+    registry, problems = {}, []
+    for number, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line:
+            continue
+        if not line.startswith("prism:") or not _LOCAL_ID.fullmatch(line[6:]):
+            problems.append(f"{path.name}:{number}: {line!r} is not a prism:<id>")
+        else:
+            registry[line[6:]] = {}
+    return registry, problems
+
+
 def context_values(schema_file: Path, field: str | None) -> list[str] | None:
     """The enum at a dotted schema field such as Technical.SpecimenType ([] when absent; None without a field)."""
     if field is None:
@@ -223,10 +238,41 @@ def specimen_types(schema_file: Path) -> list[str]:
     return context_values(schema_file, "Technical.SpecimenType") or []
 
 
+def _entities(repo: Path) -> dict:
+    return json.loads((Path(repo) / "schemas" / "stable" / "entities.schema.json").read_text(encoding="utf-8"))
+
+
+def table_names(repo: Path) -> set[str]:
+    """The `tables` of the repository, which have no modality schema (empty without schemas/, as vendored)."""
+    try:
+        return set(_entities(repo).get("tables", {}))
+    except (OSError, ValueError):
+        return set()
+
+
 def term_modalities(repo: Path) -> dict[str, dict]:
-    """Modality -> its `terms` declaration, from REPO/schemas/stable/entities.schema.json (the one reader)."""
-    entities = json.loads((Path(repo) / "schemas" / "stable" / "entities.schema.json").read_text(encoding="utf-8"))
-    return {n: m["terms"] for n, m in entities.get("modalities", {}).items() if isinstance(m.get("terms"), dict)}
+    """Modality or table -> its `terms` declaration, from REPO/schemas/stable/entities.schema.json (the one reader).
+
+    `tables` are described files that are no modality (participants): no folder in the data and no suffix.
+    """
+    entities = _entities(repo)
+    return {n: m["terms"] for block in ("modalities", "tables") for n, m in entities.get(block, {}).items()
+            if isinstance(m.get("terms"), dict)}
+
+
+def terms_from_problems(declared: dict[str, dict], registries: dict[str, dict[str, dict]]) -> list[str]:
+    """`termsFrom` lets a table resolve to another registry's terms: that registry exists, and no name means two terms."""
+    problems = []
+    for name, declaration in declared.items():
+        for source in declaration.get("termsFrom", []):
+            if source not in registries:
+                problems.append(f"{name}: termsFrom {source!r} declares no terms")
+                continue
+            names = [{str(n).lower() for key, t in reg.items() if not type_problems(t, key)  # reported by check_registry
+                      for n in (key, t.get("Label"), *t.get("Aliases", []), *t.get("Equivalents", [])) if n}
+                     for reg in (registries[name], registries[source])]
+            problems += [f"{name}: {n!r} also names a term of {source} (termsFrom)" for n in sorted(names[0] & names[1])]
+    return problems
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -252,18 +298,21 @@ def main(argv: list[str] | None = None) -> int:
             schema = args.repo / "schemas" / "stable" / f"{name}.schema.json"
             prefix = f"{name}/" if args.all else ""
             jobs.append((prefix, args.repo / "terms" / name, context_values(schema, declared[name].get("contextField")),
-                         mapped_loinc_links(args.repo, name)))
+                         declared[name].get("unitsOptional", False)))
     elif args.terms and args.schema:
-        jobs = [("", args.terms, specimen_types(args.schema), {})]
+        jobs = [("", args.terms, specimen_types(args.schema), False)]
     else:
         ap.error("give --all, --modality NAME, or --terms DIR and --schema FILE")
     problems = []
     registries = {}
-    for prefix, terms, context, loinc in jobs:
+    for prefix, terms, context, units_optional in jobs:
         registry, found = load_terms(terms)
         registries[terms.name] = registry
-        problems += [prefix + p for p in found + check_registry(registry, context, loinc)]
+        problems += [prefix + p for p in found + check_registry(registry, context, units_optional)]
     if args.all:
+        problems += terms_from_problems(declared, registries)
+        registries["survey"], found = survey_registry(args.repo)
+        problems += found
         problems += cross_registry_problems(registries)
     for problem in problems:
         print(problem)

@@ -2,7 +2,9 @@
 
 import json
 
-from playwright.sync_api import expect
+from playwright.sync_api import Error as PlaywrightError, expect
+
+from tests.e2e.conftest import open_metadata_sections
 
 
 def _top(page, selector):
@@ -13,10 +15,7 @@ def test_study_design_selects_share_one_top_edge(app_page, studio_url):
     page = app_page
     page.set_viewport_size({"width": 1400, "height": 1000})
     page.goto(f"{studio_url}/projects")
-    for target in ("#studyMetadataSection", "#smCoreSetupGroupBody", "#smStudyDesign"):
-        if not page.locator(target).is_visible():
-            page.locator(f'[data-bs-target="{target}"]').click()
-            expect(page.locator(target)).to_be_visible()
+    open_metadata_sections(page, "#smStudyDesign")
     # the info icon next to "Timepoints" is added by script: measure only once it is there
     expect(page.locator("#smStudyDesign .info-tip").first).to_be_visible()
     page.wait_for_timeout(300)
@@ -24,18 +23,30 @@ def test_study_design_selects_share_one_top_edge(app_page, studio_url):
     assert max(tops) - min(tops) <= 1, tops  # a CORE badge, a REQUIRED badge and plain text must not shift the fields
 
 
+_WATCH_FIRST_ISSUE_LINK = """() => new Promise(done => {
+    const seen = [];
+    (function tick() {
+        const link = document.querySelector('#metadataValidationFeedback a.issue-link');
+        seen.push(link && [link.getBoundingClientRect().top, scrollY, document.body.scrollHeight].map(Math.round));
+        seen.length < 60 ? requestAnimationFrame(tick) : done(seen);
+    })();
+})"""
+
+
 def test_a_dataset_description_error_links_to_the_field_it_names(app_page, studio_url, project):
     # the shared project is complete: drop the fields the test needs the page to complain about
     (project / "project.json").write_text(json.dumps({"Basics": {"Name": "e2e"}}))
     page = app_page
     page.goto(f"{studio_url}/projects")
-    for target in ("#studyMetadataSection", "#smCoreSetupGroupBody", "#smBasics"):
-        if not page.locator(target).is_visible():
-            page.locator(f'[data-bs-target="{target}"]').click()
-            expect(page.locator(target)).to_be_visible()
+    open_metadata_sections(page, "#smBasics")
     feedback = page.locator("#metadataValidationFeedback")
     expect(feedback).to_be_visible()
-    feedback.get_by_role("link", name="Keywords").first.click()
+    try:
+        feedback.get_by_role("link", name="Keywords").first.click()
+    except PlaywrightError:
+        # fails now and then on CI only (the link never holds still): say what moved
+        print("link top, scrollY, page height per frame:", page.evaluate(_WATCH_FIRST_ISSUE_LINK))
+        raise
     expect(page.locator("#metadataKeywords")).to_be_focused()
     feedback.get_by_role("link", name="Authors").first.click()
     expect(page.locator("#metadataAuthorsList .author-first").first).to_be_focused()
@@ -59,7 +70,7 @@ def test_project_page_opens_with_all_headings_and_one_score_row(app_page, studio
 def test_required_score_and_save_hint_agree_about_the_corresponding_author(app_page, studio_url, project):
     # the shared project has an author but nobody marked as corresponding contact: Save asks for that,
     # so the Required tally must not claim everything is done
-    meta = json.loads((project / "project.json").read_text())
+    meta = json.loads((project / "project.json").read_text(encoding="utf-8"))
     del meta["governance"]
     (project / "project.json").write_text(json.dumps(meta))
     page = app_page
@@ -82,3 +93,14 @@ def test_save_waits_for_the_required_fields_and_says_which(app_page, studio_url,
     expect(save).to_be_disabled()
     expect(page.locator("#metadataActionHint")).to_contain_text("required field")
     expect(page.locator("body")).not_to_contain_text("Preliminary")
+
+
+def test_a_card_inside_a_card_does_not_lift_on_hover(app_page, studio_url):
+    # the lifts add up: with the pointer at the lower edge the cards move away from it, drop back and repeat
+    app_page.goto(f"{studio_url}/projects", wait_until="networkidle")
+    app_page.evaluate(
+        "document.querySelector('main').insertAdjacentHTML('afterbegin',"
+        " '<div class=\"card p-3\"><div class=\"card p-3\" id=\"inner\">inner</div></div>')"
+    )
+    app_page.hover("#inner")
+    expect(app_page.locator("#inner")).to_have_css("transform", "none")

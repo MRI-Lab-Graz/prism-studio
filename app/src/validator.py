@@ -10,9 +10,17 @@ import gzip
 from pathlib import Path
 from datetime import datetime
 from typing import Callable
-from jsonschema import validate, ValidationError
-from src.schema_manager import validate_schema_version, apply_schema_validation_profile
+from jsonschema import ValidationError
+from jsonschema.exceptions import best_match
+from jsonschema.validators import validator_for
+from src.schema_manager import (
+    apply_schema_validation_profile,
+    is_compatible_version,
+    validate_schema_version,
+)
+from src.modality_versions import current_version, read_pins
 from src.entity_rules import check_entities, load_entity_rules
+from src.instrument_ids import stub_id_problems
 from src.specification import current_specification
 from src.term_registry import context_value, resolve_column, term_columns
 from src.converters.survey_core import get_allowed_values
@@ -75,7 +83,7 @@ BIOSAMPLE_RECOMMENDED_TECHNICAL = (
 
 # Column fields a resolved term supplies when the column does not set them.
 TERM_INHERITED_FIELDS = (
-    "Units", "DataType", "MinValue", "MaxValue", "WarnMinValue", "WarnMaxValue", "LOINC", "Levels",
+    "Units", "DataType", "MinValue", "MaxValue", "WarnMinValue", "WarnMaxValue", "Levels",
 )
 
 MRI_SUFFIX_REGEX = re.compile(
@@ -107,6 +115,18 @@ ENV_FORBIDDEN_COLUMNS = {
 ENV_RETIRED_MESSAGE = (
     "environment format 1.1.0 is retired; re-create it with: python prism_tools.py environment convert ..."
 )
+
+
+SURVEY_STUB_MESSAGE = (
+    "texts missing: this survey is a stub (Study.ItemTextsIncluded is false); "
+    "fill in your own licensed copy of the item texts"
+)
+
+
+def is_survey_stub(sidecar_data: dict) -> bool:
+    """A survey template without item texts (see docs/specs/instrument-ids.md)."""
+    study = sidecar_data.get("Study")
+    return isinstance(study, dict) and study.get("ItemTextsIncluded") is False
 
 
 def is_retired_environment_sidecar(sidecar_data: dict) -> bool:
@@ -520,6 +540,10 @@ class DatasetValidator:
         self._sidecar_json_error_cache = {}
         self._original_name_cache = {}
         self._biosample_warned = set()
+        # a run's schemas never change: prepare each (modality, profile) once, not once per data file
+        self._profile_schemas = {}
+        self._schema_validators = {}
+        self._schema_results = {}  # many data files carry the same sidecar content
         self._terms_checked = set()
         self._registries = current_specification().terms  # one registry per term modality
         # One directory listing per directory for the whole run, replacing tens
@@ -658,7 +682,23 @@ class DatasetValidator:
         profile = (
             "official" if self._is_official_template_path(sidecar_path) else "project"
         )
-        return apply_schema_validation_profile(schema, profile=profile)
+        key = (modality, profile)
+        if key not in self._profile_schemas:
+            self._profile_schemas[key] = apply_schema_validation_profile(schema, profile=profile)
+        return self._profile_schemas[key]
+
+    def _validate_against(self, instance, schema) -> None:
+        """`jsonschema.validate()`, once per schema and sidecar content instead of once per data file."""
+        key = (id(schema), json.dumps(instance))  # the schema lives in _profile_schemas
+        if key not in self._schema_results:
+            compiled = self._schema_validators.get(id(schema))
+            if compiled is None:
+                cls = validator_for(schema)
+                cls.check_schema(schema)
+                compiled = self._schema_validators[id(schema)] = cls(schema)
+            self._schema_results[key] = best_match(compiled.iter_errors(instance))
+        if self._schema_results[key] is not None:
+            raise self._schema_results[key]
 
     @staticmethod
     def _enum_addition_hint(modality: str, error, root_dir: str) -> str:
@@ -673,6 +713,17 @@ class DatasetValidator:
         return (
             f'. If this is a real addition, add it to this project: python prism_tools.py spec local add-values '
             f'--project "{root_dir}" --field {field} --value {error.instance}'
+        )
+
+    @staticmethod
+    def _outdated_pin_hint(modality: str, root_dir: str) -> str:
+        """An error against an older pinned schema may be fixed by the current one: say so."""
+        pinned = read_pins(root_dir)[0].get(modality)
+        if not pinned or pinned == current_version(modality):
+            return ""
+        return (
+            f". This project uses {modality} schema {pinned}; {current_version(modality)} may allow it: "
+            f'python prism_tools.py modality-version update "{root_dir}" {modality}'
         )
 
     def _build_effective_defs(self, sidecar_data: dict, modality: str, term_levels: set | None = None) -> dict:
@@ -703,7 +754,7 @@ class DatasetValidator:
         # Third pass: columns naming a registry term inherit its definition
         # (the column's own values win). Name matches only suggest, see
         # _check_terms.
-        registry = self._registries.get(modality) or {}
+        registry = current_specification().registry_for(modality, self._registries)
         specimen = context_value(sidecar_data, modality)
         for k, v in sidecar_data.items():
             if isinstance(v, dict) and isinstance(v.get("Term"), str) and v["Term"]:
@@ -1004,8 +1055,9 @@ class DatasetValidator:
 
             # Metadata quality checks: warn when Levels contain empty labels.
             file_name = os.path.basename(file_path)
+            is_stub = modality == "survey" and is_survey_stub(sidecar_data)
             for col_name, col_def in effective_defs.items():
-                if isinstance(col_def, dict):
+                if isinstance(col_def, dict) and not is_stub:
                     issues.extend(
                         self._check_empty_levels_labels(col_name, col_def, file_name)
                     )
@@ -1342,15 +1394,16 @@ class DatasetValidator:
     def _check_terms(self, sidecar_data, key, file_path, root_dir, modality) -> list:
         """Relate each term column to the modality's term registry (spec severity table)."""
         issues = []
-        registry = self._registries.get(modality) or {}
-        has_context = bool(current_specification().term_modalities.get(modality, {}).get("contextField"))
+        registry = current_specification().registry_for(modality, self._registries)
+        declaration = current_specification().term_modalities.get(modality, {})
+        has_context = bool(declaration.get("contextField"))
         specimen = context_value(sidecar_data, modality)
         local_terms = current_specification().local_terms
         for col, col_def in term_columns(sidecar_data, modality):
             res = resolve_column(registry, col, col_def, specimen)
             ref = col_def.get("Term")
             term = res.term or {}
-            if isinstance(ref, str) and ref and not col_def.get("Units") and not term.get("Units") and not (
+            if not declaration.get("unitsOptional") and isinstance(ref, str) and ref and not col_def.get("Units") and not term.get("Units") and not (
                 res.kind == "term" and term.get("Levels")
             ):
                 where = f" or has no definition for specimen {specimen!r}" if has_context else ""
@@ -1400,6 +1453,17 @@ class DatasetValidator:
                 ))
         return issues
 
+    def validate_table_sidecars(self, root_dir):
+        """Term notices for the sidecars of the dataset's tables (participants.json); no schema, never a new error."""
+        issues = []
+        for table in current_specification().rules.tables:
+            path = os.path.join(root_dir, f"{table}.json")
+            sidecar = _default_load_sidecar_json(path)  # None: absent or unparseable (no notices to give)
+            if isinstance(sidecar, dict):
+                data = os.path.join(root_dir, f"{table}.tsv")  # what the hinted commands take as --data
+                issues.extend(self._check_terms(sidecar, normalize_path(path), data, root_dir, table))
+        return issues
+
     def validate_sidecar(self, file_path, modality, root_dir):
         """Validate JSON sidecar against schema (with BIDS inheritance)"""
 
@@ -1445,12 +1509,25 @@ class DatasetValidator:
                     return []  # reported once per sidecar, not once per data file
                 self._terms_checked.add(("retired", key))
                 return [("ERROR", f"{key}: {ENV_RETIRED_MESSAGE}")]
+            if modality == "survey" and is_survey_stub(sidecar_data):
+                # before schema validation, so it shows even when the schema also fails
+                key = normalize_path(sidecar_path)
+                if ("stub", key) not in self._terms_checked:  # once per sidecar, not per data file
+                    self._terms_checked.add(("stub", key))
+                    issues.append(("WARNING", f"{key}: {SURVEY_STUB_MESSAGE}"))
+                    issues.extend(("ERROR", f"{key}: {p}") for p in stub_id_problems(sidecar_data))
             # Validate against schema if available (PRISM modalities only)
             schema = self._schema_for_sidecar(modality, sidecar_path)
             if schema:
                 # Version compatibility checks (only warns when explicitly specified and incompatible)
-                issues.extend(validate_schema_version(sidecar_data, schema))
-                validate(instance=sidecar_data, schema=schema)
+                # offer the update only when the current schema would accept this file
+                declared = (sidecar_data.get("Metadata") or {}).get("SchemaVersion")
+                pin_hint = ""
+                if declared and is_compatible_version(current_version(modality), declared):
+                    pin_hint = self._outdated_pin_hint(modality, root_dir)
+                for level, message in validate_schema_version(sidecar_data, schema):
+                    issues.append((level, message.rstrip(".") + pin_hint if pin_hint else message))
+                self._validate_against(sidecar_data, schema)
                 if modality == "biosample":
                     issues.extend(
                         self._check_biosample_sidecar(sidecar_data, sidecar_path, file_path, root_dir)
@@ -1461,6 +1538,10 @@ class DatasetValidator:
                     issues.extend(self._check_terms(sidecar_data, key, file_path, root_dir, modality))
 
         except ValidationError as e:
+            key = normalize_path(sidecar_path)
+            if ("schema", key) in self._terms_checked:
+                return issues  # reported once per sidecar, not once per data file
+            self._terms_checked.add(("schema", key))
             # Format message to be more descriptive (include field path)
             field_path = " -> ".join([str(p) for p in e.path])
             prefix = f"{field_path}: " if field_path else ""
@@ -1468,7 +1549,8 @@ class DatasetValidator:
                 (
                     "ERROR",
                     f"{normalize_path(sidecar_path)} schema error: {prefix}{e.message}"
-                    + self._enum_addition_hint(modality, e, root_dir),
+                    + self._enum_addition_hint(modality, e, root_dir)
+                    + self._outdated_pin_hint(modality, root_dir),
                 )
             )
         except json.JSONDecodeError as e:
