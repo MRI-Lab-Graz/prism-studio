@@ -19,7 +19,9 @@ for LimeSurvey-specific export steps upstream of this screen.
 
 ## Step 2 — Confirm required mapping
 
-- **Participant ID Column** — defaults to "Auto-detect (PRISM surveys only)".
+- **Participant ID Column** — defaults to "Auto-detect (PRISM surveys only)". For LimeSurvey data, `id` is refused:
+  it numbers the responses of one survey, not the participants. Choose the participant column, or map the response
+  numbers with an **ID Mapping File**.
 - **Session Column (optional)** / **Run Column (optional)** — pick *source* columns
   that carry session/run info, if your file has them.
 - **Session ID \*** (required; greyed out as **ONE TIMEPOINT** in a project whose Study Design says

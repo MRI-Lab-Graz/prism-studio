@@ -10,7 +10,9 @@ import gzip
 from pathlib import Path
 from datetime import datetime
 from typing import Callable
-from jsonschema import validate, ValidationError
+from jsonschema import ValidationError
+from jsonschema.exceptions import best_match
+from jsonschema.validators import validator_for
 from src.schema_manager import (
     apply_schema_validation_profile,
     is_compatible_version,
@@ -538,6 +540,10 @@ class DatasetValidator:
         self._sidecar_json_error_cache = {}
         self._original_name_cache = {}
         self._biosample_warned = set()
+        # a run's schemas never change: prepare each (modality, profile) once, not once per data file
+        self._profile_schemas = {}
+        self._schema_validators = {}
+        self._schema_results = {}  # many data files carry the same sidecar content
         self._terms_checked = set()
         self._registries = current_specification().terms  # one registry per term modality
         # One directory listing per directory for the whole run, replacing tens
@@ -676,7 +682,23 @@ class DatasetValidator:
         profile = (
             "official" if self._is_official_template_path(sidecar_path) else "project"
         )
-        return apply_schema_validation_profile(schema, profile=profile)
+        key = (modality, profile)
+        if key not in self._profile_schemas:
+            self._profile_schemas[key] = apply_schema_validation_profile(schema, profile=profile)
+        return self._profile_schemas[key]
+
+    def _validate_against(self, instance, schema) -> None:
+        """`jsonschema.validate()`, once per schema and sidecar content instead of once per data file."""
+        key = (id(schema), json.dumps(instance))  # the schema lives in _profile_schemas
+        if key not in self._schema_results:
+            compiled = self._schema_validators.get(id(schema))
+            if compiled is None:
+                cls = validator_for(schema)
+                cls.check_schema(schema)
+                compiled = self._schema_validators[id(schema)] = cls(schema)
+            self._schema_results[key] = best_match(compiled.iter_errors(instance))
+        if self._schema_results[key] is not None:
+            raise self._schema_results[key]
 
     @staticmethod
     def _enum_addition_hint(modality: str, error, root_dir: str) -> str:
@@ -732,7 +754,7 @@ class DatasetValidator:
         # Third pass: columns naming a registry term inherit its definition
         # (the column's own values win). Name matches only suggest, see
         # _check_terms.
-        registry = self._registries.get(modality) or {}
+        registry = current_specification().registry_for(modality, self._registries)
         specimen = context_value(sidecar_data, modality)
         for k, v in sidecar_data.items():
             if isinstance(v, dict) and isinstance(v.get("Term"), str) and v["Term"]:
@@ -1372,15 +1394,16 @@ class DatasetValidator:
     def _check_terms(self, sidecar_data, key, file_path, root_dir, modality) -> list:
         """Relate each term column to the modality's term registry (spec severity table)."""
         issues = []
-        registry = self._registries.get(modality) or {}
-        has_context = bool(current_specification().term_modalities.get(modality, {}).get("contextField"))
+        registry = current_specification().registry_for(modality, self._registries)
+        declaration = current_specification().term_modalities.get(modality, {})
+        has_context = bool(declaration.get("contextField"))
         specimen = context_value(sidecar_data, modality)
         local_terms = current_specification().local_terms
         for col, col_def in term_columns(sidecar_data, modality):
             res = resolve_column(registry, col, col_def, specimen)
             ref = col_def.get("Term")
             term = res.term or {}
-            if isinstance(ref, str) and ref and not col_def.get("Units") and not term.get("Units") and not (
+            if not declaration.get("unitsOptional") and isinstance(ref, str) and ref and not col_def.get("Units") and not term.get("Units") and not (
                 res.kind == "term" and term.get("Levels")
             ):
                 where = f" or has no definition for specimen {specimen!r}" if has_context else ""
@@ -1428,6 +1451,17 @@ class DatasetValidator:
                     f'--column "{col}" --modality {modality} (add --open to send it). The maintainers may choose a different name; '
                     "your files keep working through an alias.",
                 ))
+        return issues
+
+    def validate_table_sidecars(self, root_dir):
+        """Term notices for the sidecars of the dataset's tables (participants.json); no schema, never a new error."""
+        issues = []
+        for table in current_specification().rules.tables:
+            path = os.path.join(root_dir, f"{table}.json")
+            sidecar = _default_load_sidecar_json(path)  # None: absent or unparseable (no notices to give)
+            if isinstance(sidecar, dict):
+                data = os.path.join(root_dir, f"{table}.tsv")  # what the hinted commands take as --data
+                issues.extend(self._check_terms(sidecar, normalize_path(path), data, root_dir, table))
         return issues
 
     def validate_sidecar(self, file_path, modality, root_dir):
@@ -1493,7 +1527,7 @@ class DatasetValidator:
                     pin_hint = self._outdated_pin_hint(modality, root_dir)
                 for level, message in validate_schema_version(sidecar_data, schema):
                     issues.append((level, message.rstrip(".") + pin_hint if pin_hint else message))
-                validate(instance=sidecar_data, schema=schema)
+                self._validate_against(sidecar_data, schema)
                 if modality == "biosample":
                     issues.extend(
                         self._check_biosample_sidecar(sidecar_data, sidecar_path, file_path, root_dir)

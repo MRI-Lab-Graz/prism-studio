@@ -118,10 +118,11 @@ python prism_tools.py recipes biometrics --prism /path/to/dataset --format xlsx
 **`recipes validate-file`** — validate a recipe JSON file's structure on its own,
 without running a scoring job. Matches the validation Studio's Recipe Builder
 "Save" action uses; pass `--known-items-from` a matched template to also catch
-typo'd item IDs in `Scores`/`Transforms`:
+typo'd item IDs in `Scores`/`Transforms`, and `--project` so that the project's
+`participants.tsv` columns count as known variables (see [Recipes](RECIPES.md)):
 
 ```bash
-python prism_tools.py recipes validate-file recipe-demo.json --known-items-from survey-demo.json
+python prism_tools.py recipes validate-file recipe-demo.json --known-items-from survey-demo.json --project /path/to/project
 ```
 
 **`recipes save`** — validate a recipe against its matching template (project library
@@ -208,7 +209,8 @@ python prism_tools.py survey convert --input survey_export.xlsx --output /tmp/my
 
 `survey convert` key options: `--library` (template folder), `--lang` (i18n
 language, `de` default / `auto` for `.lsa`), `--unknown {error,warn,ignore}`
-(unmapped columns), `--dry-run`, `--force`,
+(unmapped columns), `--id-column`, `--id-map FILE` (maps the IDs in the survey to participant IDs; LimeSurvey's `id`,
+the response number, is refused as `--id-column`), `--dry-run`, `--force`,
 `--duplicate-handling {error,keep_first,keep_last,sessions}` (repeated IDs; `sessions`
 numbers each ID's rows 1, 2, … by `startdate`/`datestamp`).
 `--skip-existing` imports only what is new: a response already in the output project
@@ -683,6 +685,8 @@ Options: `--project` (required), `--check`, `--install-hooks`, `--status`, `--js
 
 Hook requirements and limits:
 
+- Without PRISM Studio: `pip install prism-validator` provides `prism-validator save-gate --check --project <root>`, and the
+  hook uses it when `prism_tools` is not found. The commit is still refused when neither is on `PATH`.
 - The hook runs `$PRISM_TOOLS save-gate --check ...` (default `prism_tools`). `PRISM_TOOLS` must be
   an **executable file**; if the hook cannot find it, the commit is blocked.
 - `git commit --no-verify` bypasses the hook.
@@ -926,6 +930,11 @@ without `--check`. See `MODALITY_PROPOSALS.md`.
 
 Look up the shipped metric terms (the term registry, see the Terms section of
 `specs/biosample.md`).
+
+`--modality participants` is the columns of `participants.tsv` (the specification's `tables`): `terms list`, `suggest`,
+`propose`, `coverage` and `spec local add-term` take it like a modality, and `height`, `weight` and `bmi` resolve to the
+biometrics terms (`terms list` and `coverage` count only the participant terms themselves). A term there needs neither units nor levels. `validate` gives notices for the columns of
+`participants.json`, never errors. It has no schema, so `spec local add-values` does not apply.
 
     python prism_tools.py terms list [--modality biosample] [--json]
     python prism_tools.py terms show <term> [--modality biosample] [--json]
