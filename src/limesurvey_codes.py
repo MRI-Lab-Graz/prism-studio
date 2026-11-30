@@ -35,8 +35,9 @@ def sanitize_answer_code(
         if result not in existing_codes:
             return result
 
-    # Remove non-alphanumeric characters
-    sanitized = re.sub(r"[^a-zA-Z0-9]", "", code)
+    # Remove non-alphanumeric characters. A minus sign is not just punctuation:
+    # without a letter for it, -3 would be exported as 3 and read back as 3.
+    sanitized = re.sub(r"[^a-zA-Z0-9]", "", re.sub(r"^-(?=\d)", "N", code))
 
     # If short enough and unique, use as-is
     if len(sanitized) <= max_length:

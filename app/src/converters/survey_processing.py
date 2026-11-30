@@ -703,7 +703,7 @@ def _validate_survey_item_value(
 
     matched_key = find_matching_level_key_fn(v_str, levels)
     if matched_key is not None:
-        return validated_value
+        return matched_key  # the template's code, not LimeSurvey's short form
 
     try:
         v_num = _to_float(v_str)
