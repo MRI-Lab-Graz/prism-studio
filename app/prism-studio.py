@@ -1241,14 +1241,16 @@ def ensure_project_selected_first():
         or path.startswith("/download_report/")
         or path.startswith("/cleanup/")
         or path == "/api/validate"
+        or path == "/api/validation/default-library-path"  # the validate page asks on load, project or not
     ):
         return None
 
     # For pages, redirect to the project selector.
-    if request.method == "GET":
+    if request.method == "GET" and not path.startswith("/api/"):
         return redirect(url_for("projects.projects_page"))
 
-    # For non-GET requests, return a structured error.
+    # For API calls and non-GET requests, return a structured error (a page calling an API with
+    # response.json() cannot read the HTML of a redirect).
     return jsonify({"success": False, "error": "No current project selected"}), 400
 
 
