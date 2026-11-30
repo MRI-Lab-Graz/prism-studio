@@ -271,7 +271,8 @@ def _open_biometrics_template(page, project, studio_url):
     page.goto(f"{studio_url}/template-editor", wait_until="networkidle")
     page.select_option("#modality", "biometrics")
     page.select_option("#projectTemplateSelect", "biometrics-fitness.json")
-    page.wait_for_selector("#field_Study_BiometricName", state="attached")
+    # the value, not the field: the blank form of the new modality has the field too and is replaced a moment later
+    page.wait_for_function("document.querySelector('#field_Study_BiometricName')?.value")
     page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
 
 

@@ -210,6 +210,9 @@
         if (!ok) { say(data.error || "Could not add the measurement", "danger"); return; }
         say("Added to this project. Validate again to see it used.", "success");
         forgetFound();
+        // not offered again while the list reloads
+        foundMetrics = foundMetrics.filter(function (found) { return found.column !== metric.column || found.modality !== metric.modality; });
+        renderUnknown();
         refresh();
     }
 
