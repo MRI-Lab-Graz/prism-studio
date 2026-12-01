@@ -59,7 +59,7 @@ def test_the_summary_names_the_newer_version_until_decided(tmp_path):
 def test_studio_buttons_write_what_the_command_writes(tmp_path, choice, command):
     studio, cli = _project(tmp_path / "studio"), _project(tmp_path / "cli")
     app = Flask(__name__)
-    app.secret_key = "test"
+    app.secret_key = "test"  # pragma: allowlist secret
     app.register_blueprint(validation_bp)
     client = app.test_client()
     with client.session_transaction() as session:

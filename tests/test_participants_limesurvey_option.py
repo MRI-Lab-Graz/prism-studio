@@ -132,7 +132,7 @@ def test_cli_and_studio_write_the_same_files(tmp_path):
 
 
 def test_studio_offers_the_option_and_sends_it():
-    html = (APP / "templates" / "converter_participants.html").read_text()
-    script = (APP / "static" / "js" / "modules" / "converter" / "participants.js").read_text()
+    html = (APP / "templates" / "converter_participants.html").read_text(encoding="utf-8")
+    script = (APP / "static" / "js" / "modules" / "converter" / "participants.js").read_text(encoding="utf-8")
     assert 'id="participantsLimesurvey"' in html
     assert script.count("appendLimesurveyFlag(formData)") >= 3  # import, detect-id, definition

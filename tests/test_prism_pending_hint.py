@@ -19,7 +19,7 @@ def _run(tmp_path, survey_version):
     (project / "project.json").write_text(json.dumps({"SchemaVersions": {"survey": survey_version}}))
     return subprocess.run(
         [sys.executable, str(PRISM), str(project), "--no-bids"],
-        capture_output=True, text=True, env={**os.environ, "PRISM_SKIP_VENV_CHECK": "1"},
+        capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PRISM_SKIP_VENV_CHECK": "1"},
     )
 
 
