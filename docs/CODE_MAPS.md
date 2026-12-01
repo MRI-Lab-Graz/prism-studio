@@ -29,7 +29,7 @@ number). A participant you type yourself only fills empty cells.
 **Raw files:** the code is the part after `sub-`. A name that already carries a participant of a map
 (`sub-004`) stays. A recording is `physio` even when it is written to `beh/`, `func/` or `eeg/`.
 Output names, sidecars and logs carry the participant, and `--subject-rewrite-mode` leaves it alone.
-Two codes that lead to the same output file stop the import. A file whose name is not
+Two codes that lead to the same participant, session and task stop the import. A file whose name is not
 `sub-..._...` is skipped and reported under its own name.
 
 ## File names
@@ -104,7 +104,7 @@ A dry run reports each map it used: `Applied code map survey_ses-3_code_map.tsv:
 | Message | What to do |
 |---|---|
 | `ID mapping incomplete: ...` | Add the listed codes to a map. |
-| `Two codes lead to one file` | Two codes of one participant name the same recording; keep one or rename it. |
+| `Two codes lead to one participant, session and task` | Keep one of the two files, or import them one at a time. |
 | `the questionnaires of one row belong to different participants` | Make the named files agree. |
 | `different participants in equally specific maps` | Make the `task-` and `ses-` files agree, or add a `task-`+`ses-` file. |
 | `listed in ..., but this row has no session` | Give `--session` or a session column. Sessions numbered from response dates (`--duplicate-handling sessions`) cannot be used with session maps. |
@@ -129,6 +129,11 @@ A code map can re-identify your participants. Therefore:
   that the map was not committed.
 - A map that was committed earlier stays in the git history. The import warns about it.
 
-**Not protected:** other files that hold codes next to participant numbers, for example a
+**Not protected:** the contents of raw files (an EDF header, a copied `.tsv` or `.json`) are not
+changed, so a code written inside them stays. The Renamer & Organizer does not read code maps.
+In batch convert with `--modality all`, a file that is not a physio recording counts as `extra`:
+without an `extra_code_map.tsv` it keeps its code, even if there is a `physio_code_map.tsv`.
+
+Also not protected: other files that hold codes next to participant numbers, for example a
 spreadsheet in `sourcedata/`, or a map you pass with `--id-map` from elsewhere in the project. Check
 them yourself before sharing.

@@ -1206,6 +1206,11 @@ def _apply_code_maps(
     A mapped file is replaced by a copy in ``copies`` that carries the participant in its name, so no later
     step (output names, sidecars, logs, reports) sees the code. Returns (files, the copies, notes).
     """
+    try:
+        from helpers.physio.convert_varioport import _find_companion_definition_file
+    except ImportError:
+        from app.helpers.physio.convert_varioport import _find_companion_definition_file
+
     maps_by_modality: dict[str, ProjectCodeMaps | None] = {}
     rows: dict[str, list[tuple[Path, dict, str | None]]] = {}
     for file_path in files:
@@ -1224,6 +1229,13 @@ def _apply_code_maps(
         except SessionMapError:
             pass
         rows.setdefault(modality, []).append((file_path, parsed, session.removeprefix("ses-") or None))
+
+    for modality, entries in rows.items():
+        tasks = {parsed["task"][5:] for _, parsed, _ in entries if parsed["task"]}
+        for code_map in maps_by_modality[modality].maps:  # else a miswritten task map is silently passed over
+            for task in tasks:
+                if code_map.task and code_map.task != task and code_map.task.lower() == task.lower():
+                    raise CodeMapError(f"Code map {code_map.name}: the task is written task-{task}; rename the file.")
 
     unknown: list[str] = []
     resolved: list[tuple[Path, str, dict, str | None, str]] = []
@@ -1248,16 +1260,20 @@ def _apply_code_maps(
     for index, (file_path, modality, parsed, session, participant) in enumerate(resolved):
         name = participant + file_path.name[len(parsed["sub"]):]
         code = parsed["sub"].lower()
-        key = (modality, participant, session, parsed["task"], parsed["extra"], parsed["ext"])
+        # Not the rest of the name: converters add suffixes themselves, so different names can meet in one file
+        key = (modality, participant, session, (parsed["task"] or "").lower())
         if codes_by_output.setdefault(key, code) != code:
-            raise CodeMapError(f"Two codes lead to one file, {name}; nothing was written.")
+            raise CodeMapError(
+                f"Two codes lead to one participant, session and task ({name}); their files could "
+                "overwrite each other. Nothing was written."
+            )
         folder = copies / str(index)
         folder.mkdir()
         replaced[file_path] = Path(shutil.copy2(file_path, folder / name))
-        # Varioport reads its channel definitions from a .def next to the recording
-        for definition in file_path.parent.glob("*.def"):
-            own = definition.stem == file_path.stem
-            shutil.copy2(definition, folder / (Path(name).stem + ".def" if own else definition.name))
+        # Varioport reads its channel definitions from a .def; its name may hold the code too
+        definition = _find_companion_definition_file(file_path)
+        if definition:
+            shutil.copy2(definition, folder / (Path(name).stem + ".def"))
 
     notes = [note for maps in maps_by_modality.values() if maps for note in maps.notes()]
     return [replaced.get(f, f) for f in files], set(replaced.values()), notes

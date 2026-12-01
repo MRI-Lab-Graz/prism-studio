@@ -147,11 +147,8 @@ def test_every_studio_call_hands_over_the_project():
         - source.count("project_root=base_project_root") == 3
 
 
-@pytest.mark.parametrize("def_name, expected", [
-    ("sub-QQAA_ses-1_recording-ecg.def", "sub-001_ses-1_recording-ecg.def"),
-    ("setup.def", "setup.def"),
-])
-def test_the_definition_file_goes_with_a_mapped_recording(world, monkeypatch, def_name, expected):
+@pytest.mark.parametrize("def_name", ["sub-QQAA_ses-1_recording-ecg.def", "sub-QQAA.def", "setup.def"])
+def test_the_definition_file_goes_with_a_mapped_recording(world, monkeypatch, def_name):
     import src.batch_convert as batch
 
     project, source, out = world
@@ -167,4 +164,24 @@ def test_the_definition_file_goes_with_a_mapped_recording(world, monkeypatch, de
     monkeypatch.setattr(batch, "convert_physio_file", convert)
     (source / "sub-QQAA_ses-1_recording-ecg.vpd").write_bytes(b"x")
     batch_convert_folder(source, out, project_root=project)
-    assert seen == ["sub-001_ses-1_recording-ecg.vpd", expected]
+    assert seen == ["sub-001_ses-1_recording-ecg.vpd", "sub-001_ses-1_recording-ecg.def"]
+
+
+@pytest.mark.parametrize("first, second", [
+    ("ses-1_task-rest.tsv", "ses-1_task-rest_eyetracking.tsv"),
+    ("ses-1_task-rest.tsv", "ses-1_task-rest_recording-eye.tsv"),
+    ("ses-1_task-Rest.tsv", "ses-1_task-rest.tsv"),
+])
+def test_two_codes_for_one_participant_session_and_task_stop(world, first, second):
+    write_map(world[0], "eyetracking_code_map.tsv", ("QQAA", "sub-001"), ("QQBB", "sub-001"))
+    with pytest.raises(CodeMapError, match="Two codes"):
+        run(world, f"sub-QQAA_{first}", f"sub-QQBB_{second}")
+    assert not world[2].exists()
+
+
+def test_a_task_map_written_in_another_case_stops(world):
+    write_map(world[0], "eyetracking_code_map.tsv", ("QQAA", "sub-001"))
+    write_map(world[0], "eyetracking_task-Read_code_map.tsv", ("QQAA", "sub-002"))
+    with pytest.raises(CodeMapError, match="task is written task-read"):
+        run(world, "sub-QQAA_ses-1_task-read.tsv")
+    assert not world[2].exists()
