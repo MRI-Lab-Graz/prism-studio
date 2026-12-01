@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from src.batch_convert import batch_convert_folder
+from src.batch_convert import batch_convert_folder, describe_conflicts
 from src.code_maps import CodeMapError, UnknownCodeError
 from src.conversion_to_project import save_physio_batch_to_project
 
@@ -185,3 +185,17 @@ def test_a_task_map_written_in_another_case_stops(world):
     with pytest.raises(CodeMapError, match="task is written task-read"):
         run(world, "sub-QQAA_ses-1_task-read.tsv")
     assert not world[2].exists()
+
+
+def test_two_sessions_that_meet_in_a_single_timepoint_project_are_a_conflict(world):
+    project, _, out = world
+    (project / "project.json").write_text(json.dumps({"StudyDesign": {"Timepoints": "single"}}), encoding="utf-8")
+    result, _ = run(world, "sub-01_ses-1_task-rest.tsv", "sub-01_ses-t2_task-rest.tsv")
+    message, files = describe_conflicts(result, out)
+    assert [f["path"] for f in files] == [str(Path("sub-01/ses-1/eyetracking/sub-01_ses-1_task-rest_eyetracking.tsv"))]
+
+
+def test_a_data_file_and_its_own_json_are_no_conflict(world):
+    (world[1] / "sub-01_ses-1_task-rest.json").write_text("{}", encoding="utf-8")
+    result, _ = run(world, "sub-01_ses-1_task-rest.tsv")
+    assert describe_conflicts(result, world[2]) is None

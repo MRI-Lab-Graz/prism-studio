@@ -1375,6 +1375,7 @@ def batch_convert_folder(
     work_folder = staging or output_folder
 
     log(f"📋 Found {len(files_to_process)} files to process", "info")
+    written: set[Path] = set()  # data files of this run (a data file's own .json is not one)
 
     for idx, file_path in enumerate(files_to_process, 1):
         if cancel_check and cancel_check():
@@ -1461,6 +1462,11 @@ def batch_convert_folder(
         if staging is not None:  # report the paths the real run would write
             converted.output_files = [output_folder / f.relative_to(staging) for f in converted.output_files]
         converted.mapped = file_path in mapped_files
+        if converted.success and converted.output_files:
+            data_file = converted.output_files[0]
+            if data_file in written:  # e.g. two session labels that are one session in this project
+                result.conflicts.append(FileConflict(data_file, file_path, "different"))
+            written.add(data_file)
         result.converted.append(converted)
 
         if converted.success:

@@ -322,7 +322,8 @@ def test_organizer_folder_upload_previews_then_copies_into_the_prism_layout(app_
     assert eventually(first.exists), project_files(project)
     assert first.read_text(encoding="utf-8") == "WB01\n1\n"  # content unchanged
     assert (project / "sub-01/ses-1/survey/sub-01_ses-1_task-wb_survey.json").exists()
-    assert (project / "sub-02/ses-t2/survey/sub-02_ses-t2_task-wb_survey.tsv").read_text(encoding="utf-8") == "WB01\n2\n"  # ses-t2 as is
+    # the project has one timepoint, so its one session is ses-1 whatever the file name says
+    assert (project / "sub-02/ses-1/survey/sub-02_ses-1_task-wb_survey.tsv").read_text(encoding="utf-8") == "WB01\n2\n"
     assert eventually(lambda: (project / "participants.tsv").exists())
     listed = (project / "participants.tsv").read_text(encoding="utf-8").splitlines()[1:]
     assert sorted(line.split("\t")[0] for line in listed) == ["sub-01", "sub-02"]  # new subjects are registered
