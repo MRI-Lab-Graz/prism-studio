@@ -83,6 +83,12 @@
                                         <span class="text-muted">Schemas in use:</span>
                                         {% for schema in project_schemas.schemas %}
                                         <span class="badge bg-white text-dark border border-success fw-normal" title="{% if schema.pinned %}Pinned in project.json{% else %}Latest version{% endif %}">{{ schema.name }} {{ schema.version }}{% if schema.pinned %} <i class="fas fa-thumbtack"></i>{% endif %}</span>
+                                        {% if schema.newer %}
+                                        <span class="text-nowrap">{{ schema.newer }} is available:
+                                            <button type="submit" form="schemaVersionForm" name="choice" value="update {{ schema.name }}" class="btn btn-success btn-sm py-0">Update</button>
+                                            <button type="submit" form="schemaVersionForm" name="choice" value="freeze {{ schema.name }}" class="btn btn-outline-secondary btn-sm py-0">Keep {{ schema.version }}</button>
+                                        </span>
+                                        {% endif %}
                                         {% endfor %}
                                         {% if project_schemas.local_additions %}
                                         <span class="badge bg-warning text-dark fw-normal" title="Local terms and additions in code/specification/">+{{ project_schemas.local_additions }} local</span>
@@ -271,6 +277,7 @@
                             <small class="text-muted" id="uploadInfo"></small>
                         </div>
                     </form>
+                    <form id="schemaVersionForm" method="post" action="{{ url_for('validation.decide_schema_version') }}"></form>
                 </div>
             </div>
         </div>

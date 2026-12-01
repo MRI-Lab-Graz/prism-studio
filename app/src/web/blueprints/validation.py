@@ -616,6 +616,23 @@ def validate_dataset():
     )
 
 
+@validation_bp.route("/validate/schema-version", methods=["POST"])
+def decide_schema_version():
+    """The Update / Keep buttons: `prism_tools modality-version update|freeze` on the current project."""
+    from src.modality_versions import freeze_modality, update_modality
+
+    action, _, name = request.form.get("choice", "").partition(" ")
+    command = {"update": update_modality, "freeze": freeze_modality}.get(action)
+    project_path = session.get("current_project_path")
+    if command and project_path:
+        try:
+            version = command(project_path, name)
+            flash(f"{'Updated' if action == 'update' else 'Kept'} {name}: now {version}", "success")
+        except (ValueError, OSError) as exc:
+            flash(str(exc), "error")
+    return redirect(url_for("validation.validate_dataset"))
+
+
 def _cleanup_old_validation_reports():
     """Delete old validation reports from Downloads folder to prevent confusion.
 

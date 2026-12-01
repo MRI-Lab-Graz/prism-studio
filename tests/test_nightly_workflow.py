@@ -30,10 +30,8 @@ def test_it_runs_both_test_suites_including_the_browser_tests():
     assert "vitest run" in text  # the JavaScript unit tests
 
 
-def test_a_failed_first_run_is_retried_once_for_the_failures_only_to_tell_flakes_from_real_failures():
-    text = _text()
-    assert "--last-failed" in text
-    assert "--last-failed-no-failures none" in text  # a run that failed without a failing test stays failed
+def test_a_failed_test_is_never_retried_into_a_green_run():
+    assert "--last-failed" not in _text()  # the retry marked runs with real bugs as green
 
 
 def test_a_failure_opens_or_updates_one_issue_instead_of_piling_up():

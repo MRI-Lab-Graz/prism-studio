@@ -31,6 +31,7 @@ except ImportError:
 
 from ..cross_platform import describe_case_insensitive_id_collisions
 from src.dataset_description import write_dataset_description
+from src.limesurvey_codes import original_answer_code
 from src.survey_export_settings import strip_export_settings
 from src.text_sanitizer import html_to_text
 from ..utils.io import (
@@ -2812,7 +2813,7 @@ def _validate_survey_item_value(
         is_missing_fn=is_missing_fn,
         task_value_offsets=task_value_offsets,
         offset_application_counts=offset_application_counts,
-        find_matching_level_key_fn=_survey_participants_logic._find_matching_level_key,
+        find_matching_level_key_fn=original_answer_code,
         missing_token=_MISSING_TOKEN,
     )
 

@@ -71,3 +71,18 @@ def test_double_click_picks_the_file(app_page, studio_url, project):
 
     expect(app_page.locator(MODAL)).to_be_hidden()
     assert app_page.evaluate("window.__picked") == str(project.resolve() / "b.txt")
+
+
+def test_double_click_during_the_fade_in_still_closes(app_page, studio_url, project):
+    # Bootstrap ignores hide() until the show transition has ended
+    make_files(project)
+    app_page.goto(f"{studio_url}/editor/")
+    app_page.evaluate(
+        "() => document.getElementById('folderBrowserModal').addEventListener('show.bs.modal', () => setTimeout("
+        "() => document.querySelector(\"#folderBrowserModal .fb-entry[data-name='b.txt']\")"
+        ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))), { once: true })"
+    )
+    open_picker(app_page, extensions=".txt")
+
+    expect(app_page.locator(MODAL)).to_be_hidden()
+    assert app_page.evaluate("window.__picked") == str(project.resolve() / "b.txt")

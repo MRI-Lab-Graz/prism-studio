@@ -67,7 +67,8 @@ def test_duplicate_item_ids_raise_value_error(tmp_path):
     def _loader_with_duplicates(
         library_dir, compare_with_global=True
     ):
-        return ({}, {}, {"item_1": {"panas", "phq9"}}, {})
+        templates = {t: {"path": tmp_path / f"survey-{t}.json"} for t in ("panas", "phq9")}
+        return (templates, {}, {"item_1": {"panas", "phq9"}}, {})
 
     import pytest
 

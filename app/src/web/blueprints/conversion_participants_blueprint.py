@@ -14,6 +14,7 @@ from flask import (
     request,
     session,
 )
+from src.participants_levels import complete_from_template, from_limesurvey
 from src.participants_id_selection import resolve_participants_id_selection
 
 from src.participants_backend import (
@@ -50,6 +51,7 @@ from .conversion_participants_io import (
     _get_excel_sheet_metadata,
     _normalize_separator_option,
     _read_participants_input_table,
+    _limesurvey_option,
     _sessions_from_date_option,
     _resolve_participants_sheet_arg,
     _save_participants_upload_to_temp,
@@ -213,6 +215,7 @@ def api_participants_detect_id():
             suffix=suffix,
             sheet_arg=sheet_arg,
             separator_option=separator_option,
+            limesurvey=_limesurvey_option(),
         )
         all_sheet_names = (
             list(sheet_metadata.get("sheet_names") or []) if suffix == ".xlsx" else []
@@ -323,6 +326,7 @@ def api_participants_preview():
                     sheet_arg=sheet_arg,
                     separator_option=separator_option,
                     sessions_from_date=_sessions_from_date_option(),
+                    limesurvey=_limesurvey_option(),
                     id_column=request.form.get("id_column", "").strip() or None,
                     warnings_out=sessions_warnings,
                 )
@@ -444,6 +448,7 @@ def api_participants_preview():
                 project_root=_get_session_project_root(),
                 excluded_columns=excluded_columns,
                 extra_columns_json=request.form.get("extra_columns", ""),
+                limesurvey=from_limesurvey(input_path, _limesurvey_option()),
             )
 
             for column_name in additional_columns:
@@ -491,6 +496,13 @@ def api_participants_preview():
                 preview_id_column,
                 library_path=library_path,
                 participant_filter_config=participant_filter_config,
+            )
+            complete_from_template(
+                neurobagel_schema,
+                input_path,
+                session.get("current_project_path"),
+                df=output_df,
+                limesurvey=_limesurvey_option(),
             )
 
             data_problems = find_participant_data_problems(
@@ -656,6 +668,7 @@ def api_participants_merge():
             screening_only_ids=merge_request["screening_only_ids"],
             session_resolution_decisions=session_resolution_decisions,
             sessions_from_date=sessions_from_date,
+            limesurvey=merge_request["limesurvey"],
             log_callback=log_msg,
         )
 
@@ -718,6 +731,7 @@ def api_participants_merge():
             screening_only_ids=merge_request["screening_only_ids"],
             session_resolution_decisions=session_resolution_decisions,
             sessions_from_date=sessions_from_date,
+            limesurvey=merge_request["limesurvey"],
             log_callback=log_msg,
         )
         apply_payload.update(
@@ -781,6 +795,7 @@ def api_participants_merge_conflicts():
             harmonization_decisions=merge_request["harmonization_decisions"],
             session_resolution_decisions=merge_request["session_resolution_decisions"],
             sessions_from_date=merge_request["sessions_from_date"],
+            limesurvey=merge_request["limesurvey"],
             log_callback=log_msg,
         )
         response = Response(csv_text, mimetype="text/csv")
@@ -891,6 +906,7 @@ def api_participants_convert_start():
                     excluded_columns=excluded_columns,
                     extra_columns=extra_columns,
                     log_callback=log_msg,
+                    limesurvey=_limesurvey_option(),
                 )
             except ValueError as resolve_error:
                 return jsonify({"error": str(resolve_error), "log": upfront_logs}), 400
@@ -935,6 +951,7 @@ def api_participants_convert_start():
                     "session_value": request.form.get("session_value", "").strip(),
                     "split_sessions": request.form.get("split_sessions") == "1",
                     "sessions_from_date": _sessions_from_date_option(),
+                    "limesurvey": _limesurvey_option(),
                 }
             )
         except Exception:

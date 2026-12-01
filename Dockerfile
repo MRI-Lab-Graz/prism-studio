@@ -6,7 +6,7 @@
 #
 #   docker build -t prism-validator .
 #   docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)":/data prism-validator /data --json
-FROM python:3.13-slim
+FROM python:3.14-slim
 
 WORKDIR /opt/prism
 
@@ -21,6 +21,7 @@ COPY app/src/ ./app/src/
 COPY app/schemas/ ./app/schemas/
 COPY official/library/terms/ ./official/library/terms/
 COPY official/library/survey/ ./official/library/survey/
+COPY official/participants.json ./official/participants.json
 COPY scripts/specification/ ./scripts/specification/
 
 ENV PRISM_SKIP_VENV_CHECK=1 \

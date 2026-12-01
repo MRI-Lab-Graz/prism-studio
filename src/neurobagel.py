@@ -107,7 +107,7 @@ def augment_neurobagel_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
         "session_id": "session_id",
         "age": "age",
         "sex": "biological_sex",
-        "gender": "biological_sex",
+        "gender": "gender",
         "group": "participant_group",
         "diagnosis": "diagnosis",
         "handedness": "handedness",
@@ -132,6 +132,7 @@ def augment_neurobagel_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
             "O": {
                 "label": "Other",
                 "description": "Other biological sex",
+                "uri": "snomed:32570681000036106",
             },
         },
         "handedness": {

@@ -1,4 +1,4 @@
-"""prism.py ends a run with a one-line update hint when a newer modality schema exists."""
+"""A prism.py run says when a newer modality schema than the pinned one exists."""
 
 import json
 import os
@@ -19,13 +19,13 @@ def _run(tmp_path, survey_version):
     (project / "project.json").write_text(json.dumps({"SchemaVersions": {"survey": survey_version}}))
     return subprocess.run(
         [sys.executable, str(PRISM), str(project), "--no-bids"],
-        capture_output=True, text=True, env={**os.environ, "PRISM_SKIP_VENV_CHECK": "1"},
+        capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PRISM_SKIP_VENV_CHECK": "1"},
     )
 
 
 def test_hint_shown_when_pinned_older(tmp_path):
-    assert "A newer survey schema is available" in _run(tmp_path, "0.0.1").stderr
+    assert "A newer survey schema is available" in _run(tmp_path, "1.1.1").stdout
 
 
 def test_no_hint_when_pinned_at_current(tmp_path):
-    assert "A newer survey schema" not in _run(tmp_path, mv.current_version("survey")).stderr
+    assert "A newer survey schema" not in _run(tmp_path, mv.current_version("survey")).stdout

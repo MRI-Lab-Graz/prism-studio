@@ -37,6 +37,7 @@ src/instrument_ids.py
 src/language_codes.py
 src/modality_versions.py
 src/participant_ids.py
+src/limesurvey_codes.py
 src/participants_levels.py
 src/participants_sessions.py
 src/prism_template_validation.py
@@ -47,6 +48,8 @@ src/recipes_formula_engine.py
 src/recipes_path_utils.py
 src/recipes_surveys.py
 src/safe_excel.py
+src/save_gate.py
+src/share_publish.py
 src/session_map.py
 src/session_order.py
 src/ssh_safety.py

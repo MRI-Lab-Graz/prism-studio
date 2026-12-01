@@ -143,6 +143,7 @@
  "tools_template_editor.api_template_editor_validate": "cli: library template-validate",
  "validation.api_validate": "prism: validate",
  "validation.cancel_validation_progress": "exempt: job control of a running GUI task, no data effect",
+ "validation.decide_schema_version": "cli: modality-version update",
  "validation.cleanup": "exempt: GUI state (which project is open, window)",
  "validation.revalidate": "prism: validate",
  "validation.upload_dataset": "prism: validate",

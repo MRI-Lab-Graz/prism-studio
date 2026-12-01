@@ -24,7 +24,13 @@ from src.participants_backend import (
 )
 from src.participant_data_checks import find_participant_data_problems
 from src.participants_sessions import require_participant_id_column
+from src.survey_library_resolution import resolve_survey_library
 from src.participants_converter import ParticipantsConverter, load_participant_source
+from src.participants_levels import (
+    complete_from_template,
+    from_limesurvey,
+    resolve_limesurvey_sources,
+)
 from src.eligibility import load_criteria
 from src.participants_sessions import find_repeat_conflicts, scope_to_session
 from src.session_assignments import load_session_assignments, survey_id_of
@@ -32,12 +38,16 @@ from src.session_order import content_session_order
 from src.participants_id_selection import resolve_participants_id_selection
 from src.participants_paths import participants_mapping_candidates
 from src.participant_columns import (
-    collect_default_participant_columns,
+    _filter_participant_relevant_columns,
+    _load_project_participant_filter_config,
 )
 from src.converters.file_reader import (
     expected_delimiter_for_suffix,
     normalize_separator_option,
 )
+
+
+_APP_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _resolve_project_root(project_arg: str | None) -> Path:
@@ -92,9 +102,11 @@ def _load_participant_table(
     sheet,
     separator_option: str,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     id_column: str | None = None,
     decisions: dict | None = None,
     order: dict | None = None,
+    project_root: Path | None = None,
 ) -> tuple[pd.DataFrame, list[str]]:
     suffix = input_path.suffix.lower()
     if suffix not in {".xlsx", ".csv", ".tsv", ".lsa"}:
@@ -104,9 +116,11 @@ def _load_participant_table(
         separator=expected_delimiter_for_suffix(suffix, separator_option),
         sheet=sheet,
         sessions_from_date=sessions_from_date,
+        limesurvey=limesurvey,
         id_column=id_column,
         decisions=decisions,
         order=order,
+        project_root=project_root,
     )
 
 
@@ -130,34 +144,40 @@ def _auto_detect_id_column(
     return suggested or None
 
 
-def _build_auto_participant_mapping(
-    df: pd.DataFrame, id_column: str
-) -> dict[str, object]:
-    lowered_columns = {str(c).lower(): str(c) for c in df.columns}
-    mapping: dict[str, object] = {
-        "version": "1.0",
-        "description": "Auto-generated participants mapping",
-        "mappings": {
-            "participant_id": {
-                "source_column": id_column,
-                "standard_variable": "participant_id",
-                "type": "string",
-            }
-        },
-    }
+def _auto_participant_columns(df, id_column: str, project_root: Path) -> list[str]:
+    """The columns Studio imports by default, chosen by the same function."""
+    return _filter_participant_relevant_columns(
+        df,
+        id_column=id_column,
+        library_path=resolve_survey_library(project_root, _APP_ROOT.parent),
+        participant_filter_config=_load_project_participant_filter_config(project_root),
+        include_template_columns=False,
+        allow_nonrelevant_fallback=False,
+    )
 
-    mappings = cast(dict[str, dict[str, str]], mapping["mappings"])
-    for col in ["age", "sex", "gender", "education", "handedness", "group"]:
-        if col not in lowered_columns:
-            continue
-        source_column = lowered_columns[col]
-        mappings[col] = {
-            "source_column": source_column,
-            "standard_variable": col,
+
+def _build_auto_participant_mapping(
+    df: pd.DataFrame, id_column: str, project_root: Path
+) -> dict[str, object]:
+    mappings = {
+        "participant_id": {
+            "source_column": id_column,
+            "standard_variable": "participant_id",
             "type": "string",
         }
-
-    return mapping
+    }
+    for col in _auto_participant_columns(df, id_column, project_root):
+        if col != id_column and col not in mappings:
+            mappings[col] = {
+                "source_column": col,
+                "standard_variable": col,
+                "type": "string",
+            }
+    return {
+        "version": "1.0",
+        "description": "Auto-generated participants mapping",
+        "mappings": mappings,
+    }
 
 
 def _load_saved_participant_mapping(project_root: Path) -> dict | None:
@@ -178,6 +198,7 @@ def _resolve_participant_mapping(
     sheet,
     separator_option: str,
     explicit_id_column: str | None,
+    limesurvey: bool = False,
 ) -> dict[str, object]:
     mapping = _load_saved_participant_mapping(project_root)
     if mapping:
@@ -187,6 +208,8 @@ def _resolve_participant_mapping(
         input_path,
         sheet=sheet,
         separator_option=separator_option,
+        limesurvey=limesurvey,
+        project_root=project_root,
     )
     id_column = _auto_detect_id_column(
         df,
@@ -197,7 +220,7 @@ def _resolve_participant_mapping(
         raise ValueError(
             "Could not determine ID column and no mapping was found. Use --id-column to select it explicitly."
         )
-    return _build_auto_participant_mapping(df, id_column)
+    return _build_auto_participant_mapping(df, id_column, project_root)
 
 
 def cmd_participants_detect_id(args) -> None:
@@ -211,6 +234,7 @@ def cmd_participants_detect_id(args) -> None:
         input_path,
         sheet=_parse_sheet(getattr(args, "sheet", 0)),
         separator_option=separator_option,
+        limesurvey=getattr(args, "limesurvey", False),
     )
     columns = [str(c) for c in df.columns]
     id_resolution = resolve_participants_id_selection(
@@ -287,12 +311,14 @@ def cmd_participants_preview(args) -> None:
     separator_option = normalize_separator_option(getattr(args, "separator", None))
     sheet = _parse_sheet(getattr(args, "sheet", 0))
     sessions_from_date = getattr(args, "sessions_from_date", None)
+    limesurvey = getattr(args, "limesurvey", False)
     try:
         df, load_warnings = _load_participant_table(
             input_path,
             sheet=sheet,
             separator_option=separator_option,
             sessions_from_date=sessions_from_date,
+            limesurvey=limesurvey,
             id_column=getattr(args, "id_column", None),
             decisions=(
                 load_session_assignments(project_root, survey_id_of(input_path))
@@ -300,6 +326,7 @@ def cmd_participants_preview(args) -> None:
                 else None
             ),
             order=content_session_order(project_root) if sessions_from_date else None,
+            project_root=project_root,
         )
         session_candidates, df = scope_to_session(
             df,
@@ -327,7 +354,7 @@ def cmd_participants_preview(args) -> None:
         )
         sys.exit(2)
 
-    output_columns = collect_default_participant_columns(df, id_column)
+    output_columns = _auto_participant_columns(df, id_column, project_root)
 
     converter = ParticipantsConverter(project_root)
     mapping = None
@@ -336,6 +363,9 @@ def cmd_participants_preview(args) -> None:
             mapping = converter.load_mapping_from_file(candidate)
             if mapping:
                 break
+
+    if mapping and from_limesurvey(input_path, limesurvey):
+        mapping = resolve_limesurvey_sources(mapping, list(df.columns))
 
     additional_columns: list[str] = []
     if isinstance(mapping, dict) and isinstance(mapping.get("mappings"), dict):
@@ -493,6 +523,7 @@ def cmd_participants_convert(args) -> None:
             sheet=_parse_sheet(getattr(args, "sheet", 0)),
             separator_option=separator_option,
             explicit_id_column=getattr(args, "id_column", None),
+            limesurvey=getattr(args, "limesurvey", False),
         )
     except ValueError as exc:
         print(f"Error: {exc}")
@@ -514,6 +545,7 @@ def cmd_participants_convert(args) -> None:
         session_column=getattr(args, "session_column", None),
         session_value=getattr(args, "session", None),
         sessions_from_date=getattr(args, "sessions_from_date", None),
+        limesurvey=getattr(args, "limesurvey", False),
         split_sessions=bool(getattr(args, "split_sessions", False)),
     )
 
@@ -531,6 +563,13 @@ def cmd_participants_convert(args) -> None:
                 neurobagel_schema,
                 list(df_out.columns),
             )
+        complete_from_template(
+            participants_json_data,
+            input_path,
+            project_root,
+            df=df_out,
+            limesurvey=getattr(args, "limesurvey", False),
+        )
         participants_json_path.write_text(
             json.dumps(participants_json_data, indent=2, ensure_ascii=False),
             encoding="utf-8",
@@ -605,6 +644,7 @@ def cmd_participants_merge(args) -> None:
             sheet=sheet,
             separator_option=separator_option,
             explicit_id_column=getattr(args, "id_column", None),
+            limesurvey=getattr(args, "limesurvey", False),
         )
     except ValueError as exc:
         payload = cast(dict[str, object], {"error": str(exc), "log": []})
@@ -640,6 +680,7 @@ def cmd_participants_merge(args) -> None:
                 neurobagel_schema=neurobagel_schema,
                 session_resolution_decisions=session_resolution,
                 sessions_from_date=getattr(args, "sessions_from_date", None),
+                limesurvey=getattr(args, "limesurvey", False),
                 harmonization_decisions=harmonization,
             )
         except ValueError as exc:
@@ -660,6 +701,7 @@ def cmd_participants_merge(args) -> None:
             neurobagel_schema=neurobagel_schema,
             session_resolution_decisions=session_resolution,
             sessions_from_date=getattr(args, "sessions_from_date", None),
+            limesurvey=getattr(args, "limesurvey", False),
             harmonization_decisions=harmonization,
             screening_only_ids=screening_only_ids,
         )
@@ -742,6 +784,7 @@ def cmd_participants_merge(args) -> None:
             neurobagel_schema=neurobagel_schema,
             session_resolution_decisions=session_resolution,
             sessions_from_date=getattr(args, "sessions_from_date", None),
+            limesurvey=getattr(args, "limesurvey", False),
             harmonization_decisions=harmonization,
             screening_only_ids=screening_only_ids,
         )

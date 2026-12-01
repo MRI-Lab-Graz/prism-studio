@@ -5,12 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 from dataclasses import dataclass
 
+from src.limesurvey_codes import original_answer_code
+
 from ..participants_paths import participants_mapping_candidates
 from ..utils.io import read_json as _read_json, write_json as _write_json
 from .id_detection import detect_id_column, IdColumnNotDetectedError
 from src.code_maps import ProjectCodeMaps, find_code_map_files, project_code_maps_ignored
 from src.git_exclude import SENSITIVE_PATHS, ensure_git_excluded
-from . import survey_processing as _survey_processing
 
 # =============================================================================
 # MAPPING LOADING & COLUMNS
@@ -410,42 +411,6 @@ def _resolve_id_and_session_cols(
 # =============================================================================
 
 
-def _find_matching_level_key(value: str, levels: dict) -> str | None:
-    """Try to find the original level key for a potentially sanitized value.
-
-    Handles:
-    - Direct matches (case-insensitive)
-    - LimeSurvey truncated codes (e.g., 'cohng' -> 'cohabiting')
-    - Common missing value formats (e.g., 'na' -> 'n/a')
-
-    Returns:
-        Original level key if found, None otherwise
-    """
-    v_lower = value.lower().strip()
-
-    # Direct match (case-insensitive)
-    for key in levels:
-        if key.lower() == v_lower:
-            return key
-
-    # Handle common missing value variations
-    if v_lower == "na":
-        if "n/a" in levels:
-            return "n/a"
-        if "N/A" in levels:
-            return "N/A"
-
-    # Try reverse LimeSurvey sanitization lookup
-    # For each level key, compute what LimeSurvey would truncate it to
-    # and see if it matches the input value
-    for key in levels:
-        sanitized = _survey_processing._sanitize_answer_code_for_ls(key)
-        if sanitized == v_lower:
-            return key
-
-    return None
-
-
 def _safe_eval_formula(formula: str) -> float | None:
     """Safely evaluate a simple arithmetic formula (e.g., BMI calculation).
 
@@ -555,7 +520,7 @@ def _auto_correct_participant_value(
             return v_str
 
         # Try reverse lookup
-        matched_key = _find_matching_level_key(v_str, levels)
+        matched_key = original_answer_code(v_str, levels)
         if matched_key is not None:
             return matched_key
 

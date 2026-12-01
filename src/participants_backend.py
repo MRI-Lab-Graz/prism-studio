@@ -22,7 +22,14 @@ import pandas as pd
 
 from src.eligibility import mark_screening_only
 from src.participants_converter import ParticipantsConverter, load_participant_source
-from src.participants_levels import add_missing_levels, swapped_codes
+from src.participants_levels import (
+    add_missing_levels,
+    complete_from_template,
+    from_limesurvey,
+    resolve_limesurvey_sources,
+    restored_name,
+    swapped_codes,
+)
 from src.participants_sessions import (
     sanitize_session_token as _sanitize_session_token,
     session_label,
@@ -1030,6 +1037,7 @@ def _build_participants_merge_input(
     sheet: str | int = 0,
     session_resolution_decisions: dict[str, Any] | None = None,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     log_callback: ParticipantLogCallback | None = None,
 ) -> tuple[pd.DataFrame, list[str], dict[str, Any]]:
     source_path = Path(source_file).expanduser().resolve()
@@ -1045,6 +1053,7 @@ def _build_participants_merge_input(
             separator=separator or "auto",
             sheet=sheet,
             sessions_from_date=sessions_from_date,
+            limesurvey=limesurvey,
         )
 
     if not success or output_df is None:
@@ -1142,9 +1151,11 @@ def _build_participants_merge_input(
                 separator=separator_value,
                 sheet=sheet,
                 sessions_from_date=sessions_from_date,
+                limesurvey=limesurvey,
                 id_column=source_id_column,
                 decisions=decisions,
                 order=order,
+                project_root=project_root,
             )
         except Exception:
             raise ValueError(
@@ -1153,6 +1164,9 @@ def _build_participants_merge_input(
 
         source_df = source_df.copy()
         source_columns = [str(column) for column in source_df.columns]
+        if from_limesurvey(source_path, limesurvey):
+            mapping = resolve_limesurvey_sources(mapping, source_columns)
+            source_id_column = restored_name(source_id_column, source_columns)
         if source_id_column not in source_columns:
             raise ValueError(
                 _repeated_row_conflict_error_text(source_id_column, conflict_columns)
@@ -1492,6 +1506,7 @@ def _plan_participants_merge(
     harmonization_decisions: dict[str, Any] | None = None,
     session_resolution_decisions: dict[str, Any] | None = None,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     log_callback: ParticipantLogCallback | None = None,
     include_all_conflicts: bool = False,
     screening_only_ids: list[str] | None = None,
@@ -1508,6 +1523,7 @@ def _plan_participants_merge(
         sheet=sheet,
         session_resolution_decisions=session_resolution_decisions,
         sessions_from_date=sessions_from_date,
+        limesurvey=limesurvey,
         log_callback=log_callback,
     )
 
@@ -1930,6 +1946,14 @@ def _plan_participants_merge(
             log_callback=log_callback,
         )
     )
+    # only columns the merge adds: existing ones keep what the project says
+    complete_from_template(
+        {c: merged_schema[c] for c in new_columns if c in merged_schema},
+        source_path,
+        project_root,
+        df=merged_df,
+        limesurvey=limesurvey,
+    )
 
     if screening_only_ids is not None:  # None: the group column is not this merge's business
         mark_screening_only(merged_df, merged_schema, screening_only_ids, incoming_id_set)
@@ -2036,6 +2060,7 @@ def preview_participants_merge(
     harmonization_decisions: dict[str, Any] | None = None,
     session_resolution_decisions: dict[str, Any] | None = None,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     log_callback: ParticipantLogCallback | None = None,
     screening_only_ids: list[str] | None = None,
 ) -> dict[str, Any]:
@@ -2051,6 +2076,7 @@ def preview_participants_merge(
         harmonization_decisions=harmonization_decisions,
         session_resolution_decisions=session_resolution_decisions,
         sessions_from_date=sessions_from_date,
+        limesurvey=limesurvey,
         log_callback=log_callback,
         screening_only_ids=screening_only_ids,
     )
@@ -2070,6 +2096,7 @@ def apply_participants_merge(
     harmonization_decisions: dict[str, Any] | None = None,
     session_resolution_decisions: dict[str, Any] | None = None,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     log_callback: ParticipantLogCallback | None = None,
     screening_only_ids: list[str] | None = None,
     create_backups: bool = True,
@@ -2086,6 +2113,7 @@ def apply_participants_merge(
         harmonization_decisions=harmonization_decisions,
         session_resolution_decisions=session_resolution_decisions,
         sessions_from_date=sessions_from_date,
+        limesurvey=limesurvey,
         log_callback=log_callback,
         screening_only_ids=screening_only_ids,
     )
@@ -2135,6 +2163,7 @@ def export_participants_merge_conflicts_csv(
     harmonization_decisions: dict[str, Any] | None = None,
     session_resolution_decisions: dict[str, Any] | None = None,
     sessions_from_date: str | None = None,
+    limesurvey: bool = False,
     log_callback: ParticipantLogCallback | None = None,
 ) -> str:
     """Return a CSV report with every blocking merge conflict."""
@@ -2149,6 +2178,7 @@ def export_participants_merge_conflicts_csv(
         harmonization_decisions=harmonization_decisions,
         session_resolution_decisions=session_resolution_decisions,
         sessions_from_date=sessions_from_date,
+        limesurvey=limesurvey,
         log_callback=log_callback,
         include_all_conflicts=True,
     )

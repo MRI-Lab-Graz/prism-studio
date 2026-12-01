@@ -16,6 +16,7 @@ const ANNEX_AVAILABILITY_CACHE_TTL_MS = 15000;
 let projectStructureLoadToken = 0;
 let exportPreferencesLoadToken = 0;
 let isApplyingExportPreferences = false;
+let chosenWhileLoading = null;  // { path, patch } while saved preferences are on their way
 let exportModuleInitialized = false;
 let lastLoadedExportPreferences = getDefaultExportPreferences();
 let lastExportPreferenceInheritance = {
@@ -1069,10 +1070,25 @@ function applyExportPreferencesToFilters(preferences = lastLoadedExportPreferenc
     updateExportSnapshotUi();
 }
 
+// The saved preferences were read before these choices, so the choices win.
+function withChoicesMadeWhileLoading(loaded) {
+    const chosen = Object.entries(chosenWhileLoading?.patch || {}).filter(([, value]) => value !== null);
+    chosenWhileLoading = null;
+    chosen.forEach(([key]) => {
+        if (key in lastExportPreferenceInheritance) {
+            lastExportPreferenceInheritance[key] = false;
+        }
+    });
+    return normalizeExportPreferences({ ...loaded, ...Object.fromEntries(chosen) });
+}
+
 function saveExportPreferencesPatch(preferencesPatch) {
     const projectPath = resolveCurrentProjectPath();
     if (!projectPath) {
         return Promise.resolve();
+    }
+    if (isSameProjectPath(chosenWhileLoading?.path, projectPath)) {
+        Object.assign(chosenWhileLoading.patch, preferencesPatch);
     }
 
     lastLoadedExportPreferences = normalizeExportPreferences({
@@ -1420,6 +1436,10 @@ export async function loadExportPreferences() {
     }
 
     const requestToken = ++exportPreferencesLoadToken;
+    const folderBefore = outputFolderInput?.value;  // typed while loading: keep it
+    if (!isSameProjectPath(chosenWhileLoading?.path, requestProjectPath)) {
+        chosenWhileLoading = { path: requestProjectPath, patch: {} };
+    }
 
     try {
         const resp = await fetchWithApiFallback(
@@ -1429,7 +1449,7 @@ export async function loadExportPreferences() {
         if (requestToken !== exportPreferencesLoadToken || !isSameProjectPath(requestProjectPath, resolveCurrentProjectPath())) {
             return lastLoadedExportPreferences;
         }
-        const normalized = resp.ok && data.success
+        const loaded = resp.ok && data.success
             ? normalizeExportPreferences(data.preferences)
             : getDefaultExportPreferences();
         const inheritedPreferences = data.inherited_preferences || {};
@@ -1438,8 +1458,9 @@ export async function loadExportPreferences() {
             defacing_confirmation_mode: Boolean(inheritedPreferences.defacing_confirmation_mode),
         };
 
+        const normalized = withChoicesMadeWhileLoading(loaded);
         lastLoadedExportPreferences = normalized;
-        if (outputFolderInput) {
+        if (outputFolderInput && outputFolderInput.value === folderBefore) {
             outputFolderInput.value = normalized.output_folder;
         }
         applyExportPreferencesToFilters(normalized);
@@ -1449,12 +1470,12 @@ export async function loadExportPreferences() {
         if (requestToken !== exportPreferencesLoadToken || !isSameProjectPath(requestProjectPath, resolveCurrentProjectPath())) {
             return lastLoadedExportPreferences;
         }
-        lastLoadedExportPreferences = getDefaultExportPreferences();
         lastExportPreferenceInheritance = {
             repository_mode: false,
             defacing_confirmation_mode: false,
         };
-        if (outputFolderInput) {
+        lastLoadedExportPreferences = withChoicesMadeWhileLoading(getDefaultExportPreferences());
+        if (outputFolderInput && outputFolderInput.value === folderBefore) {
             outputFolderInput.value = '';
         }
         applyExportPreferencesToFilters(lastLoadedExportPreferences);
