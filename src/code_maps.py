@@ -224,6 +224,21 @@ class ProjectCodeMaps:
         ]
 
 
+def project_map_participants(project_root: str | Path) -> set[str] | None:
+    """Every participant any map of the project names (casefolded); None when no maps apply."""
+    folder = Path(project_root) / "code"
+    if project_code_maps_ignored() or not folder.is_dir():
+        return None
+    modalities = {
+        path.name.split("_")[0]
+        for path in folder.iterdir()
+        if path.is_file() and "_code_map" in path.name.lower() and path.suffix.lower() in (".tsv", ".csv", ".xlsx")
+    }
+    if not modalities:
+        return None
+    return {p.casefold() for m in modalities for code_map in load_code_maps(project_root, m) for p in code_map.entries.values()}
+
+
 def is_code_map(rel_parts: tuple[str, ...]) -> bool:
     """True for a map, a copy or a backup of one anywhere under ``code/`` (parts relative to the project)."""
     return len(rel_parts) > 1 and rel_parts[0] == "code" and any("code_map" in part.lower() for part in rel_parts[1:])

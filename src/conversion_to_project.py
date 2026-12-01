@@ -343,13 +343,19 @@ def save_renamed_to_project(
     """Copy renamed files into the project: ``items`` are ``(source file, new name)``. Each lands, under its
     (subject-rewritten) name, flat in ``<modality>/`` or organized as ``sub-/ses-/<modality>/``; a subject folder
     the project does not have yet is reported."""
+    from src.batch_convert import map_file_names
+
     project_root = Path(project_root)
+    items = list(items)
+    # Participants from the project's code maps, before anything is copied; the session stays as written
+    mapped_names, notes = map_file_names([(name, modality) for _, name in items], project_root, session_rule=False)
     target_root = resolve_project_copy_root(project_root, dest_root)
     pairs: list[tuple[Path, Path]] = []
-    warnings: list[str] = []
+    warnings: list[str] = list(notes)
     warned: set[str] = set()
-    for source, new_name in items:
-        name = rewrite_subject_in_filename(new_name, subject_rewrite_mode)
+    for index, (source, new_name) in enumerate(items):
+        # a code map's participant stays as it is
+        name = mapped_names[index] if index in mapped_names else rewrite_subject_in_filename(new_name, subject_rewrite_mode)
         if should_use_flat_project_copy(dest_root, flat_structure):
             pairs.append((Path(source), target_root / modality / name))
             continue

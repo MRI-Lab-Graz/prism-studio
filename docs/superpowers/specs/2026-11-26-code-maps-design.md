@@ -104,7 +104,9 @@ When the modality of a file has a map (`physio_code_map.tsv`, ...):
 - a label that is already one of the participant numbers of those maps stays as it is;
 - anything else stops the import before any file is written.
 
-`ses-` and `task-` of the file name select the narrower maps. Without a map nothing changes.
+`ses-` and `task-` of the file name select the narrower maps. A project without any map is unchanged.
+In a project with maps, a file whose modality has none stops the import unless its label is a participant
+of some map (decided 2026-12-01). The Renamer follows the same rules when it saves into a project.
 Column-based imports (survey, biometrics, environment, biosample, participants) do not accept
 unlisted values. Project registration reads no participant IDs and needs no maps.
 

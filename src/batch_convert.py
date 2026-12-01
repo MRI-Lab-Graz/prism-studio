@@ -30,7 +30,7 @@ from typing import Any, Callable, cast
 
 import numpy as np
 
-from src.code_maps import CodeMapError, ProjectCodeMaps, UnknownCodeError
+from src.code_maps import CodeMapError, ProjectCodeMaps, UnknownCodeError, project_map_participants
 from src.physio_renamer import PHYSIO_TASK_DESTINATIONS
 from src.session_map import SessionMapError, resolve_import_session
 
@@ -1198,85 +1198,112 @@ def _file_target(file_path: Path, modality_filter: str) -> tuple[str, str | None
     return ext, modality, modality if modality is not None else "generic"
 
 
+def map_file_names(
+    files: list[tuple[str, str]], project_root: Path, *, session_rule: bool
+) -> tuple[dict[int, str], list[str]]:
+    """The participant of each ``(file name, output modality)`` under the project's code maps.
+
+    Returns ({index: name with the participant}, notes) for every file that now names a participant of a
+    map; an index that is missing keeps its name (no maps, or not a ``sub-`` name). Raises before anything
+    is written: an unlisted code, a file without a map for its modality in a project that has maps, or two
+    codes whose files could overwrite each other. ``session_rule``: the written session is the project's.
+    """
+    participants_of_maps = project_map_participants(project_root)
+    maps_by_modality: dict[str, ProjectCodeMaps | None] = {}
+    rows: dict[str, list[tuple[int, dict, str | None]]] = {}
+    for index, (name, modality) in enumerate(files):
+        parsed = parse_bids_filename(name)
+        if not parsed:
+            continue
+        if modality not in maps_by_modality:
+            maps_by_modality[modality] = ProjectCodeMaps.open(project_root, modality)
+        session = (parsed["ses"] or "").removeprefix("ses-")
+        if session_rule:
+            try:  # a file with an unusable session is skipped later, under its mapped name
+                session = resolve_import_session(project_root, session)[0] or session
+            except SessionMapError:
+                pass
+        rows.setdefault(modality, []).append((index, parsed, session.removeprefix("ses-") or None))
+
+    unknown: list[str] = []
+    resolved: list[tuple[int, str, dict, str | None, str]] = []
+    for modality, entries in rows.items():
+        maps = maps_by_modality[modality]
+        if maps is None:
+            if participants_of_maps is None:
+                continue
+            foreign = sorted({p["sub"][4:] for _, p, _ in entries if p["sub"].casefold() not in participants_of_maps})
+            if foreign:
+                raise CodeMapError(
+                    f"The project has code maps but none for {modality} files: {', '.join(foreign)}. Add "
+                    f"code/{modality}_code_map.tsv or leave these files out. Nothing was written."
+                )
+            resolved += [(i, modality, p, ses, p["sub"]) for i, p, ses in entries]
+            continue
+        tasks = {p["task"][5:] for _, p, _ in entries if p["task"]}
+        for code_map in maps.maps:  # else a miswritten task map is silently passed over
+            for task in tasks:
+                if code_map.task and code_map.task != task and code_map.task.lower() == task.lower():
+                    raise CodeMapError(f"Code map {code_map.name}: the task is written task-{task}; rename the file.")
+        try:
+            participants = maps.resolve_all(
+                [(p["sub"][4:], [p["task"][5:]] if p["task"] else [], ses) for _, p, ses in entries],
+                keep_targets=True,
+            )
+        except UnknownCodeError as exc:
+            unknown += exc.codes
+            continue
+        resolved += [(i, modality, p, ses, sub) for (i, p, ses), sub in zip(entries, participants)]
+    if unknown:
+        raise UnknownCodeError(unknown)
+
+    names: dict[int, str] = {}
+    codes_by_output: dict[tuple, str] = {}
+    for index, modality, parsed, session, participant in resolved:
+        names[index] = participant + files[index][0][len(parsed["sub"]):]
+        code = parsed["sub"].lower()
+        # Not the rest of the name: converters add suffixes themselves, so different names can meet in one file
+        key = (modality, participant, session, (parsed["task"] or "").lower())
+        if codes_by_output.setdefault(key, code) != code:
+            raise CodeMapError(
+                f"Two codes lead to one participant, session and task ({names[index]}); their files could "
+                "overwrite each other. Nothing was written."
+            )
+    return names, [note for maps in maps_by_modality.values() if maps for note in maps.notes()]
+
+
 def _apply_code_maps(
     files: list[Path], project_root: Path, modality_filter: str, copies: Path
 ) -> tuple[list[Path], set[Path], list[str]]:
-    """Translate the ``sub-`` code of every file name with the project's code maps, before anything is converted.
+    """``map_file_names`` for raw files, before anything is converted.
 
-    A mapped file is replaced by a copy in ``copies`` that carries the participant in its name, so no later
-    step (output names, sidecars, logs, reports) sees the code. Returns (files, the copies, notes).
+    A renamed file is replaced by a copy in ``copies`` that carries the participant in its name, so no later
+    step (output names, sidecars, logs, reports) sees the code. Returns (files, those of a map, notes).
     """
     try:
         from helpers.physio.convert_varioport import _find_companion_definition_file
     except ImportError:
         from app.helpers.physio.convert_varioport import _find_companion_definition_file
 
-    maps_by_modality: dict[str, ProjectCodeMaps | None] = {}
-    rows: dict[str, list[tuple[Path, dict, str | None]]] = {}
-    for file_path in files:
-        parsed = parse_bids_filename(file_path.name)
-        if not parsed:
+    targets = [_file_target(f, modality_filter)[2] for f in files]
+    names, notes = map_file_names(
+        [(f.name, "extra" if target == "generic" else target) for f, target in zip(files, targets)],
+        project_root,
+        session_rule=True,
+    )
+    result = list(files)
+    for index, name in names.items():
+        file_path = files[index]
+        if name == file_path.name:
             continue
-        target = _file_target(file_path, modality_filter)[2]
-        modality = "extra" if target == "generic" else target
-        if modality not in maps_by_modality:
-            maps_by_modality[modality] = ProjectCodeMaps.open(project_root, modality)
-        if maps_by_modality[modality] is None:
-            continue
-        session = (parsed["ses"] or "").removeprefix("ses-")
-        try:  # the written session; a file with an unusable one is skipped later, under its mapped name
-            session = resolve_import_session(project_root, session)[0] or session
-        except SessionMapError:
-            pass
-        rows.setdefault(modality, []).append((file_path, parsed, session.removeprefix("ses-") or None))
-
-    for modality, entries in rows.items():
-        tasks = {parsed["task"][5:] for _, parsed, _ in entries if parsed["task"]}
-        for code_map in maps_by_modality[modality].maps:  # else a miswritten task map is silently passed over
-            for task in tasks:
-                if code_map.task and code_map.task != task and code_map.task.lower() == task.lower():
-                    raise CodeMapError(f"Code map {code_map.name}: the task is written task-{task}; rename the file.")
-
-    unknown: list[str] = []
-    resolved: list[tuple[Path, str, dict, str | None, str]] = []
-    for modality, entries in rows.items():
-        try:
-            participants = maps_by_modality[modality].resolve_all(
-                [
-                    (parsed["sub"][4:], [parsed["task"][5:]] if parsed["task"] else [], session)
-                    for _, parsed, session in entries
-                ],
-                keep_targets=True,
-            )
-        except UnknownCodeError as exc:
-            unknown += exc.codes
-            continue
-        resolved += [(f, modality, p, ses, sub) for (f, p, ses), sub in zip(entries, participants)]
-    if unknown:
-        raise UnknownCodeError(unknown)
-
-    replaced: dict[Path, Path] = {}
-    codes_by_output: dict[tuple, str] = {}
-    for index, (file_path, modality, parsed, session, participant) in enumerate(resolved):
-        name = participant + file_path.name[len(parsed["sub"]):]
-        code = parsed["sub"].lower()
-        # Not the rest of the name: converters add suffixes themselves, so different names can meet in one file
-        key = (modality, participant, session, (parsed["task"] or "").lower())
-        if codes_by_output.setdefault(key, code) != code:
-            raise CodeMapError(
-                f"Two codes lead to one participant, session and task ({name}); their files could "
-                "overwrite each other. Nothing was written."
-            )
         folder = copies / str(index)
         folder.mkdir()
-        replaced[file_path] = Path(shutil.copy2(file_path, folder / name))
+        result[index] = Path(shutil.copy2(file_path, folder / name))
         # Varioport reads its channel definitions from a .def; its name may hold the code too
         definition = _find_companion_definition_file(file_path)
         if definition:
             shutil.copy2(definition, folder / (Path(name).stem + ".def"))
-
-    notes = [note for maps in maps_by_modality.values() if maps for note in maps.notes()]
-    return [replaced.get(f, f) for f in files], set(replaced.values()), notes
+    return result, {result[index] for index in names}, notes
 
 
 def batch_convert_folder(

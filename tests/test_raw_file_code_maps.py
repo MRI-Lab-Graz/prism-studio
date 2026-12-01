@@ -103,10 +103,29 @@ def test_physio_files_use_physio_maps_and_other_modalities_are_unchanged(world, 
     assert "qqaa" not in everything(out)
 
 
-def test_a_modality_without_a_map_keeps_the_label(world):
+def test_a_modality_without_a_map_stops_when_the_project_has_maps(world):
     write_map(world[0], "physio_code_map.tsv", ("QQAA", "sub-001"))
+    with pytest.raises(CodeMapError, match="none for eyetracking files: QQAA"):
+        run(world, "sub-QQAA_ses-1_task-rest.tsv")
+    assert not world[2].exists()
+
+
+def test_a_participant_of_any_map_passes_where_the_modality_has_none(world):
+    write_map(world[0], "survey_code_map.tsv", ("QQAA", "sub-004"))
+    run(world, "sub-004_ses-1_task-rest.tsv")
+    assert data_files(world[2])[0].startswith("sub-004/")
+
+
+def test_a_project_without_maps_keeps_the_label(world):
     run(world, "sub-QQAA_ses-1_task-rest.tsv")
     assert data_files(world[2])[0].startswith("sub-QQAA/")
+
+
+def test_a_companion_file_under_all_cannot_slip_past_the_physio_map(world):
+    write_map(world[0], "physio_code_map.tsv", ("QQAA", "sub-001"))
+    with pytest.raises(CodeMapError, match="none for extra files: ZZZZ"):
+        run(world, "sub-ZZZZ_ses-1_task-rest.tsv", modality="all")
+    assert not world[2].exists()
 
 
 def test_saving_does_not_shorten_a_mapped_participant(world):

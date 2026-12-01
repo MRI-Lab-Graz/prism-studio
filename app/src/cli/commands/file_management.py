@@ -269,19 +269,24 @@ def cmd_file_management_rename_physio(args) -> None:
 
     if getattr(args, "project", None):
         # Into a project, as Studio's Physio Renamer does: DataLad-aware copy, destination rules, subject warnings
+        from src.code_maps import CodeMapError
         from src.conversion_to_project import save_renamed_to_project
         from src.physio_renamer import normalize_project_dest_root, normalize_subject_rewrite_mode
 
-        saved = save_renamed_to_project(
-            project_root=Path(args.project).resolve(),
-            items=[(Path(entry["old"]), entry["new"]) for entry in results if entry["success"]],
-            dest_root=normalize_project_dest_root(getattr(args, "dest_root", None) or "root"),
-            flat_structure=bool(getattr(args, "flat_structure", False)),
-            modality=args.modality,
-            organize=bool(getattr(args, "organize", False)),
-            subject_rewrite_mode=normalize_subject_rewrite_mode(getattr(args, "subject_rewrite_mode", None)),
-            parse_bids_filename=parse_bids_filename,
-        )
+        try:
+            saved = save_renamed_to_project(
+                project_root=Path(args.project).resolve(),
+                items=[(Path(entry["old"]), entry["new"]) for entry in results if entry["success"]],
+                dest_root=normalize_project_dest_root(getattr(args, "dest_root", None) or "root"),
+                flat_structure=bool(getattr(args, "flat_structure", False)),
+                modality=args.modality,
+                organize=bool(getattr(args, "organize", False)),
+                subject_rewrite_mode=normalize_subject_rewrite_mode(getattr(args, "subject_rewrite_mode", None)),
+                parse_bids_filename=parse_bids_filename,
+            )
+        except CodeMapError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(2)
         copy_errors = [f"{entry['old']}: {entry['new']}" for entry in failed]
         warnings = [*warnings, *saved.warnings]
         if as_json:
