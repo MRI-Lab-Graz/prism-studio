@@ -30,6 +30,7 @@ from typing import Any, Callable, cast
 
 import numpy as np
 
+from src.code_maps import CodeMapError, ProjectCodeMaps, UnknownCodeError
 from src.physio_renamer import PHYSIO_TASK_DESTINATIONS
 from src.session_map import SessionMapError, resolve_import_session
 
@@ -90,6 +91,7 @@ class ConvertedFile:
     success: bool
     error: str | None = None
     target_folder: str = "physio"
+    mapped: bool = False  # participant from a project code map; never rewritten again
 
 
 @dataclass
@@ -1182,6 +1184,85 @@ def check_physio_destination(
     _check_task_bound_physio(files, modality_filter, physio_destination)
 
 
+def _file_target(file_path: Path, modality_filter: str) -> tuple[str, str | None, str]:
+    """(extension, detected modality, modality of the output folder) of one raw file."""
+    ext = file_path.suffix.lower()
+    # Handle double extensions that Path.suffix can't see on its own
+    for double in (".nii.gz", ".tsv.gz"):
+        if file_path.name.lower().endswith(double):
+            ext = double
+    # A specific modality is a generic copy, except physio itself
+    if modality_filter not in ("all", "physio"):
+        return ext, "generic", modality_filter
+    modality = detect_modality(ext)
+    return ext, modality, modality if modality is not None else "generic"
+
+
+def _apply_code_maps(
+    files: list[Path], project_root: Path, modality_filter: str, copies: Path
+) -> tuple[list[Path], set[Path], list[str]]:
+    """Translate the ``sub-`` code of every file name with the project's code maps, before anything is converted.
+
+    A mapped file is replaced by a copy in ``copies`` that carries the participant in its name, so no later
+    step (output names, sidecars, logs, reports) sees the code. Returns (files, the copies, notes).
+    """
+    maps_by_modality: dict[str, ProjectCodeMaps | None] = {}
+    rows: dict[str, list[tuple[Path, dict, str | None]]] = {}
+    for file_path in files:
+        parsed = parse_bids_filename(file_path.name)
+        if not parsed:
+            continue
+        target = _file_target(file_path, modality_filter)[2]
+        modality = "extra" if target == "generic" else target
+        if modality not in maps_by_modality:
+            maps_by_modality[modality] = ProjectCodeMaps.open(project_root, modality)
+        if maps_by_modality[modality] is None:
+            continue
+        session = (parsed["ses"] or "").removeprefix("ses-")
+        try:  # the written session; a file with an unusable one is skipped later, under its mapped name
+            session = resolve_import_session(project_root, session)[0] or session
+        except SessionMapError:
+            pass
+        rows.setdefault(modality, []).append((file_path, parsed, session.removeprefix("ses-") or None))
+
+    unknown: list[str] = []
+    resolved: list[tuple[Path, str, dict, str | None, str]] = []
+    for modality, entries in rows.items():
+        try:
+            participants = maps_by_modality[modality].resolve_all(
+                [
+                    (parsed["sub"][4:], [parsed["task"][5:]] if parsed["task"] else [], session)
+                    for _, parsed, session in entries
+                ],
+                keep_targets=True,
+            )
+        except UnknownCodeError as exc:
+            unknown += exc.codes
+            continue
+        resolved += [(f, modality, p, ses, sub) for (f, p, ses), sub in zip(entries, participants)]
+    if unknown:
+        raise UnknownCodeError(unknown)
+
+    replaced: dict[Path, Path] = {}
+    codes_by_output: dict[tuple, str] = {}
+    for index, (file_path, modality, parsed, session, participant) in enumerate(resolved):
+        name = participant + file_path.name[len(parsed["sub"]):]
+        code = parsed["sub"].lower()
+        key = (modality, participant, session, parsed["task"], parsed["extra"], parsed["ext"])
+        if codes_by_output.setdefault(key, code) != code:
+            raise CodeMapError(f"Two codes lead to one file, {name}; nothing was written.")
+        folder = copies / str(index)
+        folder.mkdir()
+        replaced[file_path] = Path(shutil.copy2(file_path, folder / name))
+        # Varioport reads its channel definitions from a .def next to the recording
+        for definition in file_path.parent.glob("*.def"):
+            own = definition.stem == file_path.stem
+            shutil.copy2(definition, folder / (Path(name).stem + ".def" if own else definition.name))
+
+    notes = [note for maps in maps_by_modality.values() if maps for note in maps.notes()]
+    return [replaced.get(f, f) for f in files], set(replaced.values()), notes
+
+
 def batch_convert_folder(
     source_folder: Path | str,
     output_folder: Path | str,
@@ -1193,6 +1274,7 @@ def batch_convert_folder(
     cancel_check: Callable[[], bool] | None = None,
     dry_run: bool = False,
     physio_destination: str | None = None,
+    project_root: Path | str | None = None,
 ) -> BatchConvertResult:
     """Batch convert all supported files from a flat folder structure.
 
@@ -1206,12 +1288,14 @@ def batch_convert_folder(
                       where level is "info", "success", "warning", or "error"
         physio_destination: "beh", "func" or "eeg"; required when a physio file has a task-
                             entity (task-free physio always goes to physio/)
+        project_root: Project whose session rule and code maps apply (default: output_folder)
 
     Returns:
         BatchConvertResult with details of all conversions
 
     Raises:
         PhysioDestinationError (a ValueError): task-bound physio files but no physio_destination (nothing is written)
+        CodeMapError (a ValueError): a code no map lists, or two codes for one file (nothing is written)
     """
 
     def log(msg: str, level: str = "info"):
@@ -1260,7 +1344,16 @@ def batch_convert_folder(
 
     _check_task_bound_physio(files_to_process, modality_filter, physio_destination)
 
-    # Created only after the pre-scan above can no longer raise.
+    project_root = Path(project_root) if project_root else output_folder
+    copies = tempfile.TemporaryDirectory(prefix="prism_code_maps_")  # also removed when this call raises
+    files_to_process, mapped_files, notes = _apply_code_maps(
+        files_to_process, project_root, modality_filter, Path(copies.name)
+    )
+    for note in notes:
+        result.warnings.append(note)
+        log(note, "info")
+
+    # Created only after the pre-scans above can no longer raise.
     # A dry run converts into a throw-away staging folder, so nothing lands in the real output folder.
     staging = Path(tempfile.mkdtemp(prefix="prism_dry_run_")) if dry_run else None
     work_folder = staging or output_folder
@@ -1273,12 +1366,6 @@ def batch_convert_folder(
             if staging is not None:
                 shutil.rmtree(staging, ignore_errors=True)
             return result
-
-        ext = file_path.suffix.lower()
-        if file_path.name.lower().endswith(".nii.gz"):
-            ext = ".nii.gz"
-        elif file_path.name.lower().endswith(".tsv.gz"):
-            ext = ".tsv.gz"
 
         # Parse filename
         parsed = parse_bids_filename(file_path.name)
@@ -1294,7 +1381,7 @@ def batch_convert_folder(
         raw_session = parsed.get("ses") or ""
         try:  # the project's Timepoints decide the session name
             target, warning = resolve_import_session(
-                output_folder, raw_session[4:] if raw_session.startswith("ses-") else raw_session
+                project_root, raw_session[4:] if raw_session.startswith("ses-") else raw_session
             )
         except SessionMapError as exc:
             result.skipped.append((file_path, str(exc)))
@@ -1315,15 +1402,7 @@ def batch_convert_folder(
         )
 
         # Detect modality and convert
-        modality = detect_modality(ext)
-
-        # Override modality if filter is specific and not 'all'
-        target_modality: str
-        if modality_filter not in ("all", "physio"):
-            modality = "generic"
-            target_modality = modality_filter
-        else:
-            target_modality = modality if modality is not None else "generic"
+        ext, modality, target_modality = _file_target(file_path, modality_filter)
 
         if not parsed["task"] and target_modality != "physio":
             msg = "No task- entity: only physio files may omit it"
@@ -1365,6 +1444,7 @@ def batch_convert_folder(
 
         if staging is not None:  # report the paths the real run would write
             converted.output_files = [output_folder / f.relative_to(staging) for f in converted.output_files]
+        converted.mapped = file_path in mapped_files
         result.converted.append(converted)
 
         if converted.success:
@@ -1478,6 +1558,7 @@ def batch_convert_folder(
 
     if staging is not None:
         shutil.rmtree(staging, ignore_errors=True)
+    copies.cleanup()
     return result
 
 

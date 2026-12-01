@@ -294,6 +294,7 @@ def save_physio_batch_to_project(
     pairs: list[tuple[Path, Path]] = []
     warnings: list[str] = []
     warned: set[str] = set()
+    mapped = {c.subject for c in converted if getattr(c, "mapped", False)}
     into_prism = target_root == project_root
     if into_prism:  # the staged participants table is a bare ID list: merge it, never copy it over the project's
         _merge_participants_into_staged(project_root, staged_root, log_fn or _quiet)
@@ -305,7 +306,9 @@ def save_physio_batch_to_project(
             continue  # sourcedata/ and rawdata/ hold raw files, not the participants table
         if cancel_check and cancel_check():
             raise ConversionCancelled()
-        rel = rewrite_subject_in_relative_path(item.relative_to(staged_root), subject_rewrite_mode)
+        rel = item.relative_to(staged_root)
+        if not any(part.split("_")[0] in mapped for part in rel.parts):  # a code map's participant stays
+            rel = rewrite_subject_in_relative_path(rel, subject_rewrite_mode)
         if should_use_flat_project_copy(dest_root, flat_structure):
             folder = modality_filter if modality_filter != "all" else "physio"
             pairs.append((item, target_root / folder / rel.name))

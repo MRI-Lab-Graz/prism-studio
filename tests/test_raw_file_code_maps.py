@@ -119,23 +119,25 @@ def test_saving_does_not_shorten_a_mapped_participant(world):
     assert [p.name for p in project.glob("sub-*")] == ["sub-1004"]
 
 
-def test_cli_saves_the_mapped_participant_and_stops_on_an_unknown_one(world):
+def test_cli_saves_the_mapped_participant_and_stops_on_an_unknown_one(world, make_edf):
+    import numpy as np
+
     project, source, _ = world
-    write_map(project, "eyetracking_code_map.tsv", ("QQAA", "sub-001"))
+    write_map(project, "physio_code_map.tsv", ("QQAA", "sub-001"))
 
     def cli(name):
-        (source / name).write_text("data", encoding="utf-8")
+        make_edf(source / name, {"ecg": (np.linspace(-1, 1, 8), 4)})
         return subprocess.run(
             [sys.executable, "prism_tools.py", "physio", "batch-convert", "--input", str(source),
-             "--project", str(project), "--modality", "eyetracking"],
-            cwd=ROOT, capture_output=True, text=True)
+             "--project", str(project)],
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
 
-    done = cli("sub-QQAA_ses-1_task-rest.tsv")
+    done = cli("sub-QQAA_ses-1_recording-ecg.edf")
     assert done.returncode == 0, done.stdout + done.stderr
     assert [p.name for p in project.glob("sub-*")] == ["sub-001"]
     assert "qqaa" not in (done.stdout + done.stderr).lower()
 
-    stopped = cli("sub-ZZZZ_ses-1_task-rest.tsv")
+    stopped = cli("sub-ZZZZ_ses-1_recording-ecg.edf")
     assert stopped.returncode == 2 and "missing in the mapping" in stopped.stderr, stopped.stdout + stopped.stderr
 
 
@@ -143,3 +145,26 @@ def test_every_studio_call_hands_over_the_project():
     source = (ROOT / "app/src/web/blueprints/conversion_physio_handlers.py").read_text(encoding="utf-8")
     assert source.count("project_root=") - source.count("project_root=current_project_root") \
         - source.count("project_root=base_project_root") == 3
+
+
+@pytest.mark.parametrize("def_name, expected", [
+    ("sub-QQAA_ses-1_recording-ecg.def", "sub-001_ses-1_recording-ecg.def"),
+    ("setup.def", "setup.def"),
+])
+def test_the_definition_file_goes_with_a_mapped_recording(world, monkeypatch, def_name, expected):
+    import src.batch_convert as batch
+
+    project, source, out = world
+    write_map(project, "physio_code_map.tsv", ("QQAA", "sub-001"))
+    (source / def_name).write_text("C01 ekg uV", encoding="utf-8")
+    seen = []
+
+    def convert(path, output_dir, *, parsed, **kwargs):
+        seen.extend([path.name, *sorted(p.name for p in path.parent.glob("*.def"))])
+        return batch.ConvertedFile(source_path=path, output_files=[], modality="physio", subject=parsed["sub"],
+                                   session=parsed["ses"], task=parsed["task"], success=False, error="stub")
+
+    monkeypatch.setattr(batch, "convert_physio_file", convert)
+    (source / "sub-QQAA_ses-1_recording-ecg.vpd").write_bytes(b"x")
+    batch_convert_folder(source, out, project_root=project)
+    assert seen == ["sub-001_ses-1_recording-ecg.vpd", expected]

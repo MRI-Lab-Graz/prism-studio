@@ -27,6 +27,7 @@ from .conversion_utils import (
     resolve_existing_project_root,
     summarize_project_output_paths,
 )
+from src.code_maps import CodeMapError
 from src.conversion_to_project import ConversionCancelled, save_physio_batch_to_project, save_renamed_to_project
 from src.physio_varioport import run_varioport_conversion
 from src.physio_renamer import (
@@ -121,6 +122,7 @@ def _run_batch_job(job_id: str, config: dict[str, Any]):
             cancel_check=lambda: _is_job_cancelled(job_id),
             dry_run=config["dry_run"],
             physio_destination=config["physio_destination"],
+            project_root=config.get("project_path"),
         )
 
         if _is_job_cancelled(job_id):
@@ -632,6 +634,7 @@ def api_batch_convert():
                 log_callback=log_callback,
                 dry_run=dry_run,
                 physio_destination=physio_destination,
+                project_root=_requested_project_path() or session.get("current_project_path"),
             )
 
             # If not a dry-run, move files to project if save_to_project is true
@@ -689,7 +692,7 @@ def api_batch_convert():
                     "warnings": folder_warnings,
                 }
             )
-        except PhysioDestinationError as error:
+        except (PhysioDestinationError, CodeMapError) as error:
             return jsonify({"error": str(error), "logs": logs}), 400
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -814,6 +817,7 @@ def api_batch_convert():
             log_callback=log_callback,
             dry_run=dry_run,
             physio_destination=physio_destination,
+            project_root=_requested_project_path() or session.get("current_project_path"),
         )
 
         if dry_run:
@@ -905,7 +909,7 @@ def api_batch_convert():
                 "warnings": warnings,
             }
         )
-    except PhysioDestinationError as e:
+    except (PhysioDestinationError, CodeMapError) as e:
         return jsonify({"error": str(e), "logs": logs}), 400
     except Exception as e:
         return jsonify({"error": str(e), "logs": logs}), 500
