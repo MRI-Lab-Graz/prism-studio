@@ -5,10 +5,32 @@
 In many studies people type a self-chosen code into the survey (letters of a name, a birth month),
 while the dataset uses participant numbers such as `sub-004`. The number cannot be worked out from
 the code. A **code map** is the table that links the two. Keep it in the project's `code/` folder and
-`survey convert` (and Studio, which runs the same command) uses it by itself.
+the importers below (and Studio, which runs the same commands) use it by themselves.
 
-Today only the **survey** import reads code maps. Biometrics, environment, biosample, participants
-and batch imports do not yet.
+The **participants** import does not read code maps yet: it takes the ID column as it is.
+
+## Which importers use maps
+
+The file name starts with the modality: `<modality>_code_map.tsv`.
+
+| Import | Modality in the file name | Code is read from | `task-` maps |
+|---|---|---|---|
+| Survey | `survey` | the ID column | yes |
+| Biometrics | `biometrics` | the participant column | yes |
+| Environment | `environment` | the participant column | no |
+| Biosample | `biosample` | the participant column | no (a panel is not a task) |
+| Raw files (batch convert) | the file's modality: `physio`, `eyetracking`, ..., or `extra` | `sub-<code>` in the file name | yes, from `task-` |
+
+The sections below name `survey_` files; the same rules hold for every modality.
+
+**Environment:** with maps, a row with an empty participant cell stops the import (without maps it gets a
+number). A participant you type yourself only fills empty cells.
+
+**Raw files:** the code is the part after `sub-`. A name that already carries a participant of a map
+(`sub-004`) stays. A recording is `physio` even when it is written to `beh/`, `func/` or `eeg/`.
+Output names, sidecars and logs carry the participant, and `--subject-rewrite-mode` leaves it alone.
+Two codes that lead to the same output file stop the import. A file whose name is not
+`sub-..._...` is skipped and reported under its own name.
 
 ## File names
 
@@ -51,8 +73,8 @@ For one code, one task and one session, the first of these that lists the code d
 
 A narrower file only needs the codes that differ.
 
-`--id-map FILE` (Studio: the ID map upload) replaces all project maps for that run, and the import
-says which maps it did not use.
+Survey only: `--id-map FILE` (Studio: the ID map upload) replaces all project maps for that run, and
+the import says which maps it did not use.
 
 ## One row, one participant
 
@@ -82,6 +104,7 @@ A dry run reports each map it used: `Applied code map survey_ses-3_code_map.tsv:
 | Message | What to do |
 |---|---|
 | `ID mapping incomplete: ...` | Add the listed codes to a map. |
+| `Two codes lead to one file` | Two codes of one participant name the same recording; keep one or rename it. |
 | `the questionnaires of one row belong to different participants` | Make the named files agree. |
 | `different participants in equally specific maps` | Make the `task-` and `ses-` files agree, or add a `task-`+`ses-` file. |
 | `listed in ..., but this row has no session` | Give `--session` or a session column. Sessions numbered from response dates (`--duplicate-handling sessions`) cannot be used with session maps. |

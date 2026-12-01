@@ -3,19 +3,26 @@
 import re
 from pathlib import Path
 
+from test_importers_use_session_policy import FOLLOWS_POLICY
+
 ROOT = Path(__file__).resolve().parents[1]
-CODE_MAPS = re.compile(r"load_code_maps|_apply_participant_ids")
+CODE_MAPS = re.compile(r"ProjectCodeMaps|_apply_participant_ids")
 
-USES_CODE_MAPS = ["app/src/converters/survey.py"]
+USES_CODE_MAPS = [
+    "app/src/converters/survey.py",
+    "src/batch_convert.py",
+    "src/converters/biometrics.py",
+    "src/environment_conversion.py",
+    "src/biosample_import.py",
+]
 
-KNOWN_GAPS = {  # the feature is complete when this is empty (second plan)
-    "src/batch_convert.py": "batch file import takes sub- from the file name or its own column",
-    "src/converters/biometrics.py": "biometrics import takes the participant column as it is",
-    "src/environment_conversion.py": "environment import takes the participant column as it is",
-    "src/project_registration.py": "registers files under the IDs it is given",
-    "src/biosample_import.py": "biosample import takes the participant column as it is",
-    "src/participants_backend.py": "participants import takes the ID column as it is",
-}
+EXEMPT = {"src/project_registration.py": "reads no participant IDs"}
+
+KNOWN_GAPS = {"src/participants_backend.py": "participants import takes the ID column as it is"}
+
+
+def test_every_session_importer_is_classified():
+    assert not set(FOLLOWS_POLICY) - set(USES_CODE_MAPS) - set(EXEMPT) - set(KNOWN_GAPS)
 
 
 def test_importers_marked_as_using_code_maps_do():
