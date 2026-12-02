@@ -621,6 +621,39 @@ def build_prism_tools_parsers(
     parser_export_openminds_tasks = export_subparsers.add_parser("openminds-tasks", help="The project's task names for the openMINDS form (JSON)")
     parser_export_openminds_tasks.add_argument("--project", required=True, help="Project root or project.json path")
 
+    parser_rawdata = subparsers.add_parser(
+        "rawdata", help="Close or reopen the rawdata of a project (RawData in project.json)"
+    )
+    rawdata_subparsers = parser_rawdata.add_subparsers(dest="action", help="Action")
+    parser_rawdata_close = rawdata_subparsers.add_parser(
+        "close", help="Close the rawdata: all data is in, work continues in derivatives"
+    )
+    parser_rawdata_close.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_rawdata_close.add_argument(
+        "--exclusion",
+        action="append",
+        default=[],
+        metavar="PARTICIPANT[@SESSION]:CATEGORY:REASON",
+        help="A dropout or exclusion (repeatable). Categories: dropout, withdrew, excluded-criteria, excluded-quality, other",
+    )
+    parser_rawdata_close.add_argument(
+        "--no-exclusions", action="store_true", help="Declare that nobody dropped out or was excluded"
+    )
+    parser_rawdata_close.add_argument("--deviations", help="Deviations from the protocol (text)")
+    parser_rawdata_close.add_argument(
+        "--no-deviations", action="store_true", help="Declare that there were no deviations"
+    )
+    parser_rawdata_close.add_argument(
+        "--yes", action="store_true", help="Close although the validator reports warnings"
+    )
+    parser_rawdata_reopen = rawdata_subparsers.add_parser("reopen", help="Reopen closed rawdata")
+    parser_rawdata_reopen.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_rawdata_reopen.add_argument("--reason", required=True, help="Why the rawdata is reopened")
+    parser_rawdata_methods = rawdata_subparsers.add_parser(
+        "methods", help="Regenerate code/methods.md from the data and the declared exclusions"
+    )
+    parser_rawdata_methods.add_argument("--project", required=True, help="Project root or project.json path")
+
     parser_session_map = subparsers.add_parser(
         "session-map",
         help="Session map for longitudinal projects (code/session_map.json)",
@@ -3352,6 +3385,7 @@ def build_prism_tools_parsers(
         "settings": parser_settings,
         "export": parser_export,
         "session-map": parser_session_map,
+        "rawdata": parser_rawdata,
         "session-order": parser_session_order,
         "preregistration": parser_preregistration,
         "project": parser_project,

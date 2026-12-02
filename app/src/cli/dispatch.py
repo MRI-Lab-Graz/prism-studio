@@ -138,6 +138,11 @@ def dispatch_prism_tools(
             handlers[f"settings_{args.action}"](args)
         else:
             parsers["settings"].print_help()
+    elif args.command == "rawdata":
+        if args.action in ("close", "reopen", "methods"):
+            handlers[f"rawdata_{args.action}"](args)
+        else:
+            parsers["rawdata"].print_help()
     elif args.command == "session-map":
         if args.action == "show":
             handlers["session_map_show"](args)
