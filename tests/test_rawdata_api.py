@@ -154,6 +154,18 @@ def test_refusal_says_the_same_as_the_cli(client, tmp_path, capsys):
     assert _close(http, studio_root).get_json()["problems"] == cli_problems
 
 
+def test_success_message_and_warnings_are_the_clis(client, tmp_path, capsys):
+    http, studio_root = client
+    cli_root = _twin(tmp_path, studio_root)
+    ghost = [{"Participant": "sub-099", "Category": "dropout", "Reason": "typo?"}]
+    _run_cli(["rawdata", "close", "--project", str(cli_root), "--exclusion", "sub-099:dropout:typo?", "--no-deviations"])
+    captured = capsys.readouterr()
+    body = _close(http, studio_root, exclusions=ghost, no_deviations=True).get_json()
+    assert captured.out.strip() == body["message"]
+    assert [line.removeprefix("Warning: ") for line in captured.err.splitlines()] == body["warnings"]
+    assert body["warnings"] == ["sub-099 is not in the dataset"]
+
+
 def test_reopen_writes_the_same_as_the_cli(client, tmp_path):
     http, studio_root = client
     _close(http, studio_root, no_exclusions=True, no_deviations=True)

@@ -53,7 +53,13 @@ def api_rawdata_close():
             }
         ), 400
     return jsonify(
-        {"ok": True, "already_closed": result.already_closed, "warnings": result.warnings, "marker": result.marker}
+        {
+            "ok": True,
+            "already_closed": result.already_closed,
+            "message": result.message,
+            "warnings": result.warnings,
+            "marker": result.marker,
+        }
     )
 
 

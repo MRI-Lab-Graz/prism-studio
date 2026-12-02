@@ -114,6 +114,26 @@ def test_participants_fix_bids_checks_its_file(tmp_path):
         )
 
 
+def test_json_editor_save_checks_its_project_not_its_source_file(tmp_path):
+    closed = tmp_path / "closed"
+    other = tmp_path / "open"
+    closed.mkdir()
+    other.mkdir()
+    _project(closed, "closed")
+    _project(other, None)
+    source = closed / "sidecar.json"  # the file saved INTO the open project happens to lie in a closed one
+    source.write_text("{}", encoding="utf-8")
+    args = Namespace(command="json-editor", action="save", project=str(other), file=str(source))
+    _run(args, "json_editor_save").assert_called_once()
+    args = Namespace(command="json-editor", action="save", project=str(closed), file=str(tmp_path / "x.json"))
+    with pytest.raises(SystemExit):
+        dispatch_prism_tools(
+            args,
+            parsers={"root": MagicMock(), "json-editor": MagicMock()},
+            handlers={"json_editor_save": MagicMock()},
+        )
+
+
 def test_guard_finds_the_project_from_a_path_inside_it(tmp_path):
     _project(tmp_path, "closed")
     with pytest.raises(RawDataClosedError):

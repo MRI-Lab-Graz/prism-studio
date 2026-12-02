@@ -31,8 +31,8 @@ GATE_EXEMPT_COMMANDS = {
 
 # Commands that change rawdata, as (command, action): refused while the project's rawdata is closed.
 # Every other command is listed with a reason in tests/test_rawdata_guard_cli.py (NOT_WRITERS), so a new
-# command cannot be forgotten. What a writer writes to is its --project, --output or --file (never
-# --dataset/--input, which are read).
+# command cannot be forgotten. What a writer writes to is its --project or --output (its --file for the
+# in-place editors below); --dataset, --input and other --file values are read.
 RAWDATA_WRITERS = {
     ("convert", "physio"),
     ("wide-to-long", None),
@@ -62,14 +62,15 @@ RAWDATA_WRITERS = {
     ("file-management", "rename-physio"),
     ("json-editor", "save"),
 }
-_WRITE_TARGET_ARGS = ("project", "output", "file")
+_IN_PLACE_FILE_WRITERS = {("participants", "fix-bids")}  # edit their --file in place; elsewhere --file is a source
 
 
 def _refuse_if_rawdata_closed(args: Namespace) -> None:
     action = getattr(args, "action", None) or getattr(args, "modality", None)
-    if (args.command, action) not in RAWDATA_WRITERS:
+    key = (args.command, action)
+    if key not in RAWDATA_WRITERS:
         return
-    for name in _WRITE_TARGET_ARGS:
+    for name in ("file",) if key in _IN_PLACE_FILE_WRITERS else ("project", "output"):
         value = getattr(args, name, None)
         if not value:
             continue

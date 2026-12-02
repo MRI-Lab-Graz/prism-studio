@@ -33,6 +33,13 @@ class CloseResult:
     warnings: list[str] = field(default_factory=list)
     marker: dict = field(default_factory=dict)
 
+    @property
+    def message(self) -> str:
+        """What the CLI prints and Studio shows after a close."""
+        if self.already_closed:
+            return "The rawdata is already closed."
+        return f"Rawdata closed (version {self.marker['Version']}). Methods summary: code/methods.md"
+
 
 def _root(project_path) -> Path:
     path = Path(project_path).expanduser()
@@ -59,7 +66,14 @@ def _marker(data: dict | None) -> dict:
 
 
 def rawdata_status(project_path) -> str:
-    return "closed" if _marker(_read(_root(project_path))).get("Status") == "closed" else "open"
+    return "closed" if rawdata_state(project_path)["closed"] else "open"
+
+
+def describe_exclusion(entry) -> str:
+    """One line for an exclusion, for methods.md and `rawdata status`; tolerates a hand-edited entry."""
+    entry = entry if isinstance(entry, dict) else {}
+    session = f" (session {entry['Session']})" if entry.get("Session") else ""
+    return f"{entry.get('Participant', '?')}{session}: {entry.get('Category', '?')}, {entry.get('Reason', '?')}"
 
 
 def rawdata_state(project_path) -> dict:
@@ -104,24 +118,35 @@ def _participants(root: Path) -> set[str]:
     return {p.name for p in root.glob("sub-*") if p.is_dir()}
 
 
+_ENTRY_KEYS = {"Participant", "Category", "Reason", "Session"}  # what the project schema allows
+
+
 def _entry_problems(index: int, entry) -> list[str]:
+    n = index + 1
     if not isinstance(entry, dict):
-        return [f"exclusion {index + 1} is not an entry"]
+        return [f"exclusion {n} is not an entry"]
     problems = []
-    if not str(entry.get("Participant", "")).strip():
-        problems.append(f"exclusion {index + 1} has no participant")
+    unknown = sorted(set(entry) - _ENTRY_KEYS)
+    if unknown:
+        problems.append(f"exclusion {n} has unknown fields: {', '.join(unknown)}")
+    for key in _ENTRY_KEYS & set(entry):
+        if not isinstance(entry[key], str):
+            problems.append(f"exclusion {n}: {key} must be text")
+    if not isinstance(entry.get("Participant"), str) or not entry["Participant"].strip():
+        problems.append(f"exclusion {n} has no participant")
     if entry.get("Category") not in CATEGORIES:
-        problems.append(f"exclusion {index + 1}: category must be one of {', '.join(CATEGORIES)}")
-    if not str(entry.get("Reason", "")).strip():
-        problems.append(f"exclusion {index + 1} has no reason")
+        problems.append(f"exclusion {n}: category must be one of {', '.join(CATEGORIES)}")
+    if not isinstance(entry.get("Reason"), str) or not entry["Reason"].strip():
+        problems.append(f"exclusion {n} has no reason")
     return problems
 
 
 def _default_validate(root: Path) -> list[tuple[str, str]]:
+    """(level, message) of every validator issue; the validator's issues carry a path as a third part."""
     from src.runner import validate_dataset
 
     issues, _stats = validate_dataset(str(root), project_path=str(root))
-    return [(str(level), str(message)) for level, message in issues]
+    return [(str(issue[0]), str(issue[1])) for issue in issues]
 
 
 def close_rawdata(
@@ -137,10 +162,13 @@ def close_rawdata(
 ) -> CloseResult:
     """Run the gate and write the marker. Raises RawDataGateError listing every problem."""
     root = _root(project_path)
-    data = _read(root)
+    try:
+        data = _read(root)
+    except ValueError as exc:
+        raise RawDataGateError([f"project.json could not be read: {exc}"]) from exc
     if data is None:
         raise RawDataGateError(["there is no project.json"])
-    if rawdata_status(root) == "closed":
+    if _marker(data).get("Status") == "closed":
         return CloseResult(already_closed=True, marker=_marker(data))
 
     from src.project_ready import missing_required_fields
@@ -188,11 +216,16 @@ def close_rawdata(
         "Deviations": (deviations or "").strip(),
         "ReopenLog": list(old.get("ReopenLog", [])),
     }
+    original = (root / "project.json").read_text(encoding="utf-8")
     data["RawData"] = marker
     _write(root, data)
     result.marker = marker
     if write_methods:
-        write_methods_summary(root)
+        try:
+            write_methods_summary(root)
+        except Exception as exc:  # closed means closed with its methods summary, or not closed at all
+            (root / "project.json").write_text(original, encoding="utf-8")
+            raise RawDataGateError([f"could not write the methods summary: {exc}"]) from exc
     return result
 
 
@@ -212,13 +245,11 @@ def write_methods_summary(project_path) -> Path:
         "",
     ]
     entries = marker.get("Exclusions") or []
-    for e in entries:
-        session = f" (session {e['Session']})" if e.get("Session") else ""
-        lines.append(f"- {e['Participant']}{session}: {e['Category']}, {e['Reason']}")
+    lines += [f"- {describe_exclusion(e)}" for e in entries]
     if not entries:
         lines.append("No participant dropped out or was excluded.")
     else:
-        remaining = len(_participants(root) - {e["Participant"] for e in entries})
+        remaining = len(_participants(root) - {e.get("Participant") for e in entries if isinstance(e, dict)})
         lines += ["", f"{remaining} participants remain after the exclusions."]
     deviations = marker.get("Deviations")
     lines += ["", "## Deviations", "", deviations or "No deviations were reported.", ""]

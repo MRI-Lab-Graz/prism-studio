@@ -1,3 +1,4 @@
+import { isSameProjectPath } from '../../shared/project-state.js';
 import { mountChipList } from './chip-list.js';
 
 // Project page: close or reopen the project's rawdata. Closing and reopening are the CLI's
@@ -107,10 +108,22 @@ export function initRawdataCard({ fetchWithApiFallback }) {
         }
     };
 
-    async function load(path) {
-        projectPath = String(path || '').trim();
-        card.classList.add('d-none');
+    // Another project must not inherit what was typed for the previous one.
+    const resetForm = () => {
+        if (exclusionList) exclusionList.setValues([]);
+        byId('rawdataNoExclusions').checked = false;
+        byId('rawdataNoDeviations').checked = false;
+        byId('rawdataDeviations').value = '';
+        byId('rawdataReopenReason').value = '';
+        showProblems([], false);
         feedback.textContent = '';
+    };
+
+    async function load(path) {
+        const next = String(path || '').trim();
+        if (!isSameProjectPath(next, projectPath)) resetForm();
+        projectPath = next;
+        card.classList.add('d-none');
         if (!projectPath) return;
         try {
             const response = await fetchWithApiFallback(`/api/rawdata?project_path=${encodeURIComponent(projectPath)}`);
@@ -145,8 +158,8 @@ export function initRawdataCard({ fetchWithApiFallback }) {
                 show(false, 'The rawdata was not closed.');
                 return;
             }
-            show(true, body.already_closed ? 'The rawdata is already closed.' : 'Rawdata closed. Methods summary: code/methods.md.');
             await load(projectPath);
+            show(true, [body.message, ...body.warnings.map((warning) => `Warning: ${warning}.`)].join(' '));
         } catch (error) {
             show(false, error.message || 'Could not close.');
         }
@@ -161,8 +174,8 @@ export function initRawdataCard({ fetchWithApiFallback }) {
             });
             if (!response.ok) throw new Error(body.error || 'Could not reopen.');
             byId('rawdataReopenReason').value = '';
-            show(true, 'Rawdata reopened.');
             await load(projectPath);
+            show(true, 'Rawdata reopened.');
         } catch (error) {
             show(false, error.message || 'Could not reopen.');
         }

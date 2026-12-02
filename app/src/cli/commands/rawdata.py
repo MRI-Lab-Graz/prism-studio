@@ -7,6 +7,7 @@ import sys
 
 from src.rawdata_state import (
     close_rawdata,
+    describe_exclusion,
     rawdata_state,
     reopen_rawdata,
     write_methods_summary,
@@ -46,12 +47,9 @@ def cmd_rawdata_close(args) -> None:
         if getattr(exc, "needs_confirmation", False):
             print("Run again with --yes to close despite these warnings.")
         sys.exit(2)
-    if result.already_closed:
-        print("The rawdata is already closed.")
-        return
     for warning in result.warnings:
         print(f"Warning: {warning}", file=sys.stderr)
-    print(f"Rawdata closed (version {result.marker['Version']}). Methods summary: code/methods.md")
+    print(result.message)
 
 
 def cmd_rawdata_reopen(args) -> None:
@@ -73,8 +71,7 @@ def cmd_rawdata_status(args) -> None:
         return
     print(f"Rawdata is closed (version {state['version']}, {state['closed_at']}).")
     for entry in state["exclusions"]:
-        session = f" (session {entry['Session']})" if entry.get("Session") else ""
-        print(f"  {entry['Participant']}{session}: {entry['Category']}, {entry['Reason']}")
+        print(f"  {describe_exclusion(entry)}")
     print(f"Deviations: {state['deviations'] or 'none'}")
 
 

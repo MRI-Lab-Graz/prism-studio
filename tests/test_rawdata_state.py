@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+import src.rawdata_state as rs
+
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "app"))
@@ -174,3 +176,65 @@ def test_guard_refuses_writers_when_closed(project):
 
 def test_guard_ignores_folder_without_project_json(tmp_path):
     require_rawdata_open(tmp_path)
+
+
+# ---- found in review ------------------------------------------------------------------
+
+
+def test_the_real_validators_three_part_issues_are_understood(project, monkeypatch):
+    import src.runner as runner
+    from src.rawdata_state import _default_validate
+
+    monkeypatch.setattr(
+        runner, "validate_dataset", lambda *a, **k: ([("WARNING", "odd file", "/p/x"), ("INFO", "fyi", "/p")], None)
+    )
+    assert _default_validate(project) == [("WARNING", "odd file"), ("INFO", "fyi")]
+
+
+def test_closing_runs_the_real_validator_without_crashing(project, monkeypatch):
+    monkeypatch.setattr(rs, "write_methods_summary", lambda root: None)
+    try:
+        close_rawdata(project, no_exclusions=True, no_deviations=True, confirm_warnings=True)
+    except RawDataGateError:
+        pass  # a refusal is fine; only a crash (an exception that is not a refusal) is the bug
+
+
+def test_a_failing_methods_summary_leaves_the_project_open(project, monkeypatch):
+    def boom(root):
+        raise RuntimeError("no methods today")
+
+    monkeypatch.setattr(rs, "_default_validate", lambda root: [])
+    monkeypatch.setattr(rs, "write_methods_summary", boom)
+    before = (project / "project.json").read_text(encoding="utf-8")
+    with pytest.raises(RawDataGateError) as exc:
+        close_rawdata(project, no_exclusions=True, no_deviations=True)
+    assert "no methods today" in str(exc.value)
+    assert (project / "project.json").read_text(encoding="utf-8") == before
+    assert rawdata_status(project) == "open"
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"Participant": 12, "Category": "dropout", "Reason": "x"},
+        {"Participant": "sub-001", "Category": "dropout", "Reason": ["x"]},
+        {"Participant": "sub-001", "Category": "dropout", "Reason": "x", "Session": 1},
+        {"Participant": "sub-001", "Category": "dropout", "Reason": "x", "Foo": "bar"},
+    ],
+)
+def test_an_exclusion_entry_must_match_the_schema(project, entry):
+    with pytest.raises(RawDataGateError):
+        _close(project, no_exclusions=False, exclusions=[entry])
+
+
+def test_a_hand_edited_marker_does_not_crash_status_or_methods(project):
+    data = json.loads((project / "project.json").read_text(encoding="utf-8"))
+    data["RawData"] = {"Status": "closed", "Version": 1, "Exclusions": [{"Participant": "sub-001"}]}
+    (project / "project.json").write_text(json.dumps(data), encoding="utf-8")
+    assert rs.rawdata_state(project)["closed"]
+    rs.write_methods_summary(project)  # must not raise KeyError
+
+
+def test_an_unreadable_project_json_does_not_crash_the_guard(tmp_path):
+    (tmp_path / "project.json").write_text("{not json", encoding="utf-8")
+    require_rawdata_open(tmp_path)  # unreadable counts as open, like rawdata_state
