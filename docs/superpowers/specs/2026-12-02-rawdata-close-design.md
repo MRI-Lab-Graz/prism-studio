@@ -33,7 +33,6 @@ Studio and the CLI have no push path (see CLAUDE.md); closing never pushes. A pa
   "Version": 1,
   "ClosedAt": "2026-12-02T10:15:00Z",
   "PrismVersion": "1.27.0",
-  "SpecificationVersion": "1.5.28",
   "Exclusions": [
     {"Participant": "sub-012", "Category": "dropout", "Reason": "Withdrew after session 1", "Session": "1"}
   ],

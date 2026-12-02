@@ -1,0 +1,85 @@
+# Handoff to Worldline: the rawdata "close" marker
+
+Branch: `worktree-feat-rawdata-close` in prism-studio (not merged, not pushed when this was written).
+Design: `docs/superpowers/specs/2026-12-02-rawdata-close-design.md`.
+
+## What PRISM now does
+
+A PRISM project has two phases. While the rawdata is **open**, data is added or changed (and pulled and pushed by
+Worldline). When all data is in, the user **closes** the rawdata. From then on only derivatives are worked on, WITH the
+rawdata. PRISM records the decision in `project.json`; Worldline reads it and acts. PRISM never pushes, tags or locks files.
+
+## The contract: `RawData` in `project.json`
+
+```json
+"RawData": {
+  "Status": "closed",
+  "Version": 1,
+  "ClosedAt": "2026-12-02T10:15:00Z",
+  "PrismVersion": "1.27.0",
+  "Exclusions": [{"Participant": "sub-012", "Category": "dropout", "Reason": "Withdrew after session 1", "Session": "1"}],
+  "Deviations": "Scanner upgrade between sub-020 and sub-021.",
+  "ReopenLog": [{"At": "...", "Reason": "late participant", "FromVersion": 1}]
+}
+```
+
+| Field | Worldline needs it for |
+|---|---|
+| `Status` `"closed"` | **The switch.** Make the rawdata read-only; offer only the derivatives workflow. |
+| `Status` `"open"` or no `RawData` key | Rawdata edit, pull and push workflow, as before. |
+| `Version` | Starts at 1, raised by every reopen. Suggested tag: `rawdata-v<Version>`, created when `Status` becomes `closed`. Derivatives should record the version they were built from. |
+| `Exclusions` | Participants who dropped out or were excluded. Their files stay in the rawdata; derivatives must skip them. `Session` is an exact string, never normalized. |
+| `Deviations`, `ClosedAt`, `ReopenLog` | Information for display and provenance. |
+
+Rules for reading:
+- A missing key, a missing `project.json` or an unreadable one all mean **open**. Only the exact value `"closed"` closes.
+- `Status` goes `open` -> `closed` -> (`reopen`) `open` with `Version` + 1, then `closed` again keeping that version.
+- The block is written by PRISM only; the schema (`app/schemas/stable/project.schema.json`, `RawData`) forbids other keys.
+- Other `project.json` writers keep the block (tested for the study-metadata save, `modality-version pin` and
+  `dataset cleanup-project-metadata`).
+
+## How to read it without parsing project.json yourself
+
+```
+python prism_tools.py rawdata status --project <path> --json
+```
+prints `{closed, version, exclusions, deviations, closed_at, categories}`. Same function Studio uses. Exit code 0.
+
+## How the user closes and reopens
+
+- Studio: Projects page, card **Rawdata** (close, reopen). The converter, file-management and JSON-editor pages are
+  greyed out while closed.
+- CLI: `rawdata close | reopen | methods | status` (see `docs/CLI_REFERENCE.md`, "Close the rawdata").
+- Closing is refused until exclusions and deviations are *declared* ("none" is an answer), the validator reports no errors,
+  the required project fields are filled and at least one participant has data. It also writes `code/methods.md`
+  (generated, plain git).
+
+## What PRISM enforces, and what it does not
+
+- **CLI:** the 27 commands that change rawdata refuse on a closed project (exit code 2, message names `rawdata reopen`).
+  The list is `RAWDATA_WRITERS` in `app/src/cli/dispatch.py`; a test fails when a new command is not classified.
+- **Studio:** greys out the three writer pages. Studio routes are **not** guarded: a tab opened before the close, or a
+  direct call, can still write. This is why the read-only flag on the files is Worldline's job.
+- **Not enforced anywhere:** a user who edits files by hand or with other tools.
+
+## What Worldline should build (suggestions, your call)
+
+1. On pull/open of a project: read `RawData.Status`; `closed` -> files read-only, derivatives workflow only.
+2. On the transition to `closed`: tag the commit `rawdata-v<Version>` and push the tag.
+3. Guard against pushing rawdata changes while `closed` (next to the sourcedata guard). A reopen changes `Status`
+   in `project.json`, so the push of that change is the legitimate way out.
+4. Decide what happens when a pulled `project.json` says `closed` but local rawdata files differ (someone edited by hand).
+5. Show `Exclusions` and `Version` somewhere visible; derivatives tooling should read `Exclusions`.
+
+## Open questions for Worldline
+
+- Read-only mechanism (file permissions, annex lock, both)? The text policy keeps `project.json` and TSV/JSON in plain git.
+- Should a derivatives dataset store `RawData.Version` itself, and who writes it?
+- `sourcedata/` is plain git (internal server only, see the DataLad policy in prism-studio CLAUDE.md): does closing apply to it?
+  PRISM's CLI guard treats it as part of the project.
+
+## Tests that pin the contract (prism-studio)
+
+`tests/test_rawdata_state.py` (gate, marker, reopen), `tests/test_cli_rawdata.py`, `tests/test_rawdata_guard_cli.py`,
+`tests/test_rawdata_api.py` (CLI and Studio write the same files), `tests/test_rawdata_lock_studio.py`,
+`tests/test_rawdata_schema_and_save.py`, `app/static/js/modules/projects/rawdata-card.test.js`.

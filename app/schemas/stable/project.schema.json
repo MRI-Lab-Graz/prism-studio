@@ -399,6 +399,64 @@
         }
       }
     },
+    "RawData": {
+      "type": "object",
+      "description": "Whether the project's rawdata is still being collected (open) or all data is in and work continues in derivatives (closed). Written by `prism_tools rawdata close|reopen` (and the Rawdata card of Studio); Worldline reads Status to make the rawdata read-only. Do not edit by hand.",
+      "properties": {
+        "Status": {
+          "enum": ["open", "closed"],
+          "description": "closed: no command changes the rawdata until it is reopened"
+        },
+        "Version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Starts at 1 and is raised by every reopen, so derivatives can record which rawdata they used"
+        },
+        "ClosedAt": {
+          "type": "string",
+          "description": "UTC time of the last close (YYYY-MM-DDTHH:MM:SSZ)"
+        },
+        "PrismVersion": {
+          "type": "string",
+          "description": "PRISM version that closed the rawdata"
+        },
+        "Exclusions": {
+          "type": "array",
+          "description": "Participants who dropped out, withdrew or were excluded. An empty list is the declaration that there were none. Their data stays in the rawdata; derivatives use this list.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Participant": {"type": "string", "minLength": 1, "description": "Participant label, e.g. sub-012 (need not exist in the dataset)"},
+              "Category": {"enum": ["dropout", "withdrew", "excluded-criteria", "excluded-quality", "other"]},
+              "Reason": {"type": "string", "minLength": 1, "description": "Why, in the researcher's words"},
+              "Session": {"type": "string", "description": "Session label exactly as in the data (optional; never normalized)"}
+            },
+            "required": ["Participant", "Category", "Reason"],
+            "additionalProperties": false
+          }
+        },
+        "Deviations": {
+          "type": "string",
+          "description": "Deviations from the planned protocol (scanner upgrade, interrupted sessions, ...); an empty string is the declaration that there were none"
+        },
+        "ReopenLog": {
+          "type": "array",
+          "description": "One entry per reopen",
+          "items": {
+            "type": "object",
+            "properties": {
+              "At": {"type": "string"},
+              "Reason": {"type": "string", "minLength": 1},
+              "FromVersion": {"type": "integer", "minimum": 1}
+            },
+            "required": ["At", "Reason", "FromVersion"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["Status"],
+      "additionalProperties": false
+    },
     "Preregistration": {
       "type": "object",
       "description": "Optional preregistration preparation: the parts of a preregistration (e.g. AsPredicted, OSF) not covered by the sections above. A draft only - register it at a registry; put the registration link in governance.preregistration.",
