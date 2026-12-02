@@ -92,6 +92,12 @@ from src.cli.commands.sessions import (
     cmd_sessions_unset,
 )
 from src.cli.commands.methods import cmd_methods_generate
+from src.cli.commands.rawdata import (
+    cmd_rawdata_close,
+    cmd_rawdata_methods,
+    cmd_rawdata_reopen,
+    cmd_rawdata_status,
+)
 from src.cli.commands.project import (
     cmd_project_delete,
     cmd_project_fix,
@@ -290,6 +296,10 @@ def main() -> None:
             "datalad_doctor": cmd_datalad_doctor,
             "preregistration_draft": cmd_preregistration_draft,
             "methods_generate": cmd_methods_generate,
+            "rawdata_close": cmd_rawdata_close,
+            "rawdata_reopen": cmd_rawdata_reopen,
+            "rawdata_methods": cmd_rawdata_methods,
+            "rawdata_status": cmd_rawdata_status,
             "project_generate_readme": cmd_project_generate_readme,
             "project_regenerate_citation": cmd_project_regenerate_citation,
             "project_fixable": cmd_project_fixable,

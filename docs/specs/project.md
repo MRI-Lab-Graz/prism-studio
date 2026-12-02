@@ -14,6 +14,7 @@ and drives the methods text, the eligibility checks and the procedure checks.
 | `Sessions`, `TaskDefinitions` | The declared procedure. The validator compares it with what is on disk (`PRISM701`-`PRISM706`) |
 | `Conditions`, `Procedure` | Experimental groups and extra procedural detail |
 | `Preregistration` | Optional data status, hypotheses, outcomes and analysis plan for the AsPredicted-style draft |
+| `RawData` | Whether the rawdata is open or closed (all data in, work continues in derivatives), with the declared dropouts, exclusions and deviations. Written by `prism_tools rawdata close` and `reopen`, never by hand |
 | `SchemaVersions`, `SchemaVersionsAcknowledged` | The schema version each modality is validated against in this project (see [Schema versioning](../SCHEMA_VERSIONING.md)) |
 
 Session labels are free-form strings: `pre`, `1` and `01` are three different sessions.
@@ -108,6 +109,21 @@ Generated from [`app/schemas/stable/project.schema.json`](../../app/schemas/stab
 | `Procedure.Debriefing` | string | no | Debriefing procedure (if applicable) |
 | `Procedure.QualityControl` | array | no | Quality control measures (e.g., 'Attention checks', 'Minimum completion time') |
 | `Procedure.MissingDataHandling` | string | no | How missing data was handled |
+| `RawData` | object | no | Whether the project's rawdata is still being collected (open) or all data is in and work continues in derivatives (closed). Written by `prism_tools rawdata clo… |
+| `RawData.Status` |  | yes | closed: no command changes the rawdata until it is reopened Allowed: `open`, `closed`. |
+| `RawData.Version` | integer | no | Starts at 1 and is raised by every reopen, so derivatives can record which rawdata they used |
+| `RawData.ClosedAt` | string | no | UTC time of the last close (YYYY-MM-DDTHH:MM:SSZ) |
+| `RawData.PrismVersion` | string | no | PRISM version that closed the rawdata |
+| `RawData.Exclusions` | array | no | Participants who dropped out, withdrew or were excluded. An empty list is the declaration that there were none. Their data stays in the rawdata; derivatives us… |
+| `RawData.Exclusions[].Participant` | string | yes | Participant label, e.g. sub-012 (need not exist in the dataset) |
+| `RawData.Exclusions[].Category` |  | yes | Allowed: `dropout`, `withdrew`, `excluded-criteria`, `excluded-quality`, `other`. |
+| `RawData.Exclusions[].Reason` | string | yes | Why, in the researcher's words |
+| `RawData.Exclusions[].Session` | string | no | Session label exactly as in the data (optional; never normalized) |
+| `RawData.Deviations` | string | no | Deviations from the planned protocol (scanner upgrade, interrupted sessions, ...); an empty string is the declaration that there were none |
+| `RawData.ReopenLog` | array | no | One entry per reopen |
+| `RawData.ReopenLog[].At` | string | yes |  |
+| `RawData.ReopenLog[].Reason` | string | yes |  |
+| `RawData.ReopenLog[].FromVersion` | integer | yes |  |
 | `Preregistration` | object | no | Optional preregistration preparation: the parts of a preregistration (e.g. AsPredicted, OSF) not covered by the sections above. A draft only - register it at a… |
 | `Preregistration.DataStatus` |  | no | Have data been collected and/or looked at before registering? Allowed: `not-collected`, `collected-not-accessed`, `accessed`. |
 | `Preregistration.Hypotheses` | array | no | Hypotheses, one per entry (e.g., 'H1: Mindfulness training lowers perceived stress') |

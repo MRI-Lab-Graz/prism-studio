@@ -84,6 +84,8 @@
  "projects_rsync_server.rsync_server_save_config": "cli: rsync config",
  "projects_rsync_server.rsync_server_sync_cancel": "exempt: job control of a running GUI task, no data effect",
  "projects_rsync_server.rsync_server_sync_start": "cli: rsync sync",
+ "rawdata.api_rawdata_close": "cli: rawdata close",
+ "rawdata.api_rawdata_reopen": "cli: rawdata reopen",
  "session_assignments.api_review_session_assignments": "cli: sessions review",
  "session_assignments.api_set_session_assignment": "cli: sessions set",
  "session_map.api_set_session_map": "cli: session-map set",
