@@ -62,6 +62,15 @@ def rawdata_status(project_path) -> str:
     return "closed" if _marker(_read(_root(project_path))).get("Status") == "closed" else "open"
 
 
+def rawdata_info(project_path) -> dict:
+    """{"closed": bool, "version": int} for display; an unreadable project.json counts as open."""
+    try:
+        marker = _marker(_read(_root(project_path)))
+    except (OSError, ValueError):
+        marker = {}
+    return {"closed": marker.get("Status") == "closed", "version": int(marker.get("Version") or 1)}
+
+
 def _enclosing_project(path) -> Path | None:
     """The nearest folder at or above `path` that holds a project.json (a file path starts at its folder)."""
     start = Path(path).expanduser().resolve()

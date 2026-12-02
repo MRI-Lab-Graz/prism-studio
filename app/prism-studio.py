@@ -559,6 +559,7 @@ from src.dedicated_terminal import (
 from src.project_manager import ProjectManager
 from src.project_session_logging import close_project_session, get_active_project_session_root
 from src.version_utils import is_newer_release_available
+from src.web.rawdata_lock import rawdata_lock_context
 
 try:
     from src.web.utils import (
@@ -1053,6 +1054,7 @@ def inject_utilities():
             "datalad": current_project_datalad,
             "has_data": _project_has_subjects(project_path),
         },
+        "rawdata_lock": rawdata_lock_context(project_path, request.endpoint),
         "prism_studio_version": current_version,
         "latest_prism_studio_version": latest_version,
         "latest_prism_studio_release_url": latest_release_url,

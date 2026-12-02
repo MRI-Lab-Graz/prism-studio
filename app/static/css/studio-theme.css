@@ -926,3 +926,14 @@ html[data-wcag] .studio-theme :is(p, li, small) a:not(.btn, .badge, .nav-link, .
 html[data-wcag] {
     scroll-padding-top: 6rem;
 }
+
+/* Rawdata is closed: the page that writes rawdata is shown greyed out and cannot be used (fieldset[disabled] covers form controls, pointer-events the rest). */
+fieldset.rawdata-locked {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    opacity: 0.5;
+    pointer-events: none;
+    user-select: none;
+}
