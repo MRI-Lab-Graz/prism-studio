@@ -37,8 +37,7 @@ def api_rawdata_close():
     try:
         result = close_rawdata(
             root,
-            exclusions=payload.get("exclusions") or None,
-            no_exclusions=bool(payload.get("no_exclusions")),
+            no_missing_data=bool(payload.get("no_missing_data")),
             deviations=payload.get("deviations"),
             no_deviations=bool(payload.get("no_deviations")),
             confirm_warnings=bool(payload.get("confirm_warnings")),

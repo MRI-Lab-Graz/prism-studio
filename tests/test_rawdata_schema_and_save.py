@@ -26,15 +26,15 @@ PROJECT = {
     "Sessions": [],
     "TaskDefinitions": {},
 }
-EXCLUSION = {"Participant": "sub-001", "Category": "dropout", "Reason": "left", "Session": "1"}
+MISSING_FILES = "sub-001 | ses-1 | survey | participant_withdrew | left\nsub-001 | | | excluded_quality |"
 
 
 def _closed_project(root):
     (root / "sub-001").mkdir()
-    (root / "project.json").write_text(json.dumps(PROJECT), encoding="utf-8")
-    rs.close_rawdata(
-        root, exclusions=[EXCLUSION], deviations="Scanner upgrade", validate=lambda r: [], write_methods=False
+    (root / "project.json").write_text(
+        json.dumps({**PROJECT, "MissingData": {"MissingFiles": MISSING_FILES}}), encoding="utf-8"
     )
+    rs.close_rawdata(root, deviations="Scanner upgrade", validate=lambda r: [], write_methods=False)
     return json.loads((root / "project.json").read_text(encoding="utf-8"))
 
 
@@ -57,9 +57,13 @@ def test_the_block_is_optional():
     assert "RawData" not in SCHEMA.get("required", [])
 
 
-def test_the_categories_are_the_backends():
-    entry = _block_schema()["properties"]["Exclusions"]["items"]
-    assert entry["properties"]["Category"]["enum"] == list(rs.CATEGORIES)
+def test_the_copied_rows_keep_what_the_project_page_wrote(tmp_path):
+    block = _closed_project(tmp_path)["RawData"]
+    assert block["Exclusions"][0] == {
+        "Participant": "sub-001", "Session": "ses-1", "Modality": "survey",
+        "Category": "participant_withdrew", "Reason": "left",
+    }
+    assert block["Exclusions"][1] == {"Participant": "sub-001", "Category": "excluded_quality"}  # detail is optional
 
 
 @pytest.mark.parametrize(
@@ -67,8 +71,9 @@ def test_the_categories_are_the_backends():
     [
         lambda b: b.update(Status="sealed"),
         lambda b: b.update(Version=0),
-        lambda b: b["Exclusions"][0].update(Category="nope"),
-        lambda b: b["Exclusions"][0].pop("Reason"),
+        lambda b: b["Exclusions"][0].pop("Participant"),
+        lambda b: b["Exclusions"][0].pop("Category"),
+        lambda b: b["Exclusions"][0].update(Foo="bar"),
         lambda b: b.update(Surprise=1),
     ],
 )

@@ -34,7 +34,7 @@ Studio and the CLI have no push path (see CLAUDE.md); closing never pushes. A pa
   "ClosedAt": "2026-12-02T10:15:00Z",
   "PrismVersion": "1.27.0",
   "Exclusions": [
-    {"Participant": "sub-012", "Category": "dropout", "Reason": "Withdrew after session 1", "Session": "1"}
+    {"Participant": "sub-012", "Session": "1", "Category": "participant_withdrew", "Reason": "Withdrew after session 1"}
   ],
   "Deviations": "Scanner upgrade between sub-020 and sub-021.",
   "ReopenLog": []
@@ -51,13 +51,15 @@ Studio and the CLI have no push path (see CLAUDE.md); closing never pushes. A pa
 
 Closing is refused until each item below is answered. **An explicit "none" is a valid answer; silence is not.**
 
-1. **Exclusions and dropouts are declared.** The key `RawData.Exclusions` must exist.
-   - `[]` means "no participant dropped out or was excluded". CLI: `--no-exclusions`; Studio: a checkbox.
-   - An entry needs `Participant`, `Category` and `Reason` (non-empty text). `Session` is optional and an
-     exact string (never normalized). `Category` is one of `dropout`, `withdrew`, `excluded-criteria`,
-     `excluded-quality`, `other`.
-   - `Participant` need not exist in the dataset (a dropout may have no data); a participant that is not found is
-     a warning, not an error.
+1. **Missing data and dropouts are declared, once, in Missing Files.** (Revised: they are no longer typed into the
+   Rawdata card; the project page's Missing Files table, `MissingData.MissingFiles`, is the one place.)
+   - Missing Files has entries, **or** "nothing is missing" is stated. CLI: `--no-missing-data`; Studio: a checkbox.
+     Both at once is refused.
+   - An entry (`subject | session | modality | reason | detail`) needs a subject and a reason. The reasons include
+     `participant_withdrew`, `excluded_criteria` and `excluded_quality`, which take a participant out of the sample.
+   - A subject that is not in the dataset (a dropout may have no data) is a warning, not an error.
+   - At close the entries are copied into `RawData.Exclusions` (`Participant`, `Session`, `Modality`, `Category` =
+     the reason code, `Reason` = the detail), so derivatives get a list that no longer changes.
    - Excluding is metadata only: the participant's rawdata stays untouched. Derivatives read `Exclusions`.
 2. **The validator has no errors.** Warnings are listed and need confirmation (`--yes`).
 3. **Deviations are declared.** The key `RawData.Deviations` must exist: a text (scanner change, protocol
@@ -83,7 +85,7 @@ Nothing in it is typed by the user. It is overwritten on regeneration, so it car
 ## Commands
 
 ```
-prism_tools rawdata close  [--exclusion sub-012:dropout:"reason"]... [--no-exclusions] [--deviations TEXT | --no-deviations] [--yes]
+prism_tools rawdata close  [--no-missing-data] [--deviations TEXT | --no-deviations] [--yes]
 prism_tools rawdata reopen --reason TEXT
 prism_tools rawdata methods
 ```
@@ -97,8 +99,8 @@ prism_tools rawdata methods
 
 ## Studio
 
-- A "Close rawdata" card (project page area or its own page): exclusions table (chip/list helpers of the
-  project page, theme macros), "no exclusions" checkbox, deviations field, the gate result, the Close button.
+- A "Close rawdata" card on the project page: the number of Missing Files entries (with Refresh), a "nothing is
+  missing" checkbox, a deviations field, the gate result, the Close button. It does not repeat the Missing Files table.
 - Closed: badge "Rawdata closed (v1)", import and edit pages disabled, a Reopen button with a reason field.
 - Only UI state lives in the page; the gate and the write are the CLI function.
 
@@ -113,7 +115,7 @@ Per-session or per-participant closing; expected-sample-size targets; locking in
 
 ## Tests (TDD)
 
-- Gate: each required item missing refuses with its own message; `--no-exclusions` passes item 1; `--no-deviations` passes item 3; entry without Reason refused.
+- Gate: each required item missing refuses with its own message; `--no-missing-data` passes item 1; `--no-deviations` passes item 3; an entry without subject or reason is refused.
 - Marker round trip; `reopen` increments `Version` and logs.
 - Writers refuse when closed (one test per writer family, plus the "every writer is listed" test).
 - Methods summary: counts per modality for a fixture project with two modalities, and with a local modality from `code/specification/`.

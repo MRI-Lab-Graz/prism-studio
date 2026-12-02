@@ -17,7 +17,7 @@ rawdata. PRISM records the decision in `project.json`; Worldline reads it and ac
   "Version": 1,
   "ClosedAt": "2026-12-02T10:15:00Z",
   "PrismVersion": "1.27.0",
-  "Exclusions": [{"Participant": "sub-012", "Category": "dropout", "Reason": "Withdrew after session 1", "Session": "1"}],
+  "Exclusions": [{"Participant": "sub-012", "Session": "1", "Category": "participant_withdrew", "Reason": "Withdrew after session 1"}],
   "Deviations": "Scanner upgrade between sub-020 and sub-021.",
   "ReopenLog": [{"At": "...", "Reason": "late participant", "FromVersion": 1}]
 }
@@ -28,7 +28,7 @@ rawdata. PRISM records the decision in `project.json`; Worldline reads it and ac
 | `Status` `"closed"` | **The switch.** Make the rawdata read-only; offer only the derivatives workflow. |
 | `Status` `"open"` or no `RawData` key | Rawdata edit, pull and push workflow, as before. |
 | `Version` | Starts at 1, raised by every reopen. Suggested tag: `rawdata-v<Version>`, created when `Status` becomes `closed`. Derivatives should record the version they were built from. |
-| `Exclusions` | Participants who dropped out or were excluded. Their files stay in the rawdata; derivatives must skip them. `Session` is an exact string, never normalized. |
+| `Exclusions` | A copy, taken at close, of the project page's **Missing Files** table: missing files and dropouts. Entry: `Participant`, optional `Session` (exact string, never normalized) and `Modality`, `Category` (the reason code), optional `Reason` (detail). A participant is out of the sample when an entry **without `Modality`** has `Category` `participant_withdrew`, `excluded_criteria` or `excluded_quality`; their files stay in the rawdata, derivatives must skip them. An entry with a `Modality` is about that one file only, and so are other categories (e.g. `motion_artifact`). |
 | `Deviations`, `ClosedAt`, `ReopenLog` | Information for display and provenance. |
 
 Rules for reading:
@@ -43,14 +43,15 @@ Rules for reading:
 ```
 python prism_tools.py rawdata status --project <path> --json
 ```
-prints `{closed, version, exclusions, deviations, closed_at, categories}`. Same function Studio uses. Exit code 0.
+prints `{closed, version, missing_files, exclusions, exclusion_lines, deviations, closed_at}`. Same function Studio uses. Exit code 0.
 
 ## How the user closes and reopens
 
 - Studio: Projects page, card **Rawdata** (close, reopen). The converter, file-management and JSON-editor pages are
   greyed out while closed.
 - CLI: `rawdata close | reopen | methods | status` (see `docs/CLI_REFERENCE.md`, "Close the rawdata").
-- Closing is refused until exclusions and deviations are *declared* ("none" is an answer), the validator reports no errors,
+- Closing is refused until the missing data and the deviations are *declared* (Missing Files has entries, or "nothing
+  is missing" is stated; "none" is an answer), the validator reports no errors,
   the required project fields are filled and at least one participant has data. It also writes `code/methods.md`
   (generated, plain git).
 

@@ -13,28 +13,12 @@ from src.rawdata_state import (
     write_methods_summary,
 )
 
-_EXCLUSION_FORMAT = "PARTICIPANT[@SESSION]:CATEGORY:REASON"
-
-
-def parse_exclusion(text: str) -> dict:
-    parts = text.split(":", 2)
-    if len(parts) != 3:
-        raise ValueError(f"Exclusion {text!r} must look like {_EXCLUSION_FORMAT}")
-    who, category, reason = (p.strip() for p in parts)
-    participant, _, session = who.partition("@")
-    entry = {"Participant": participant, "Category": category, "Reason": reason}
-    if session:
-        entry["Session"] = session
-    return entry
-
 
 def cmd_rawdata_close(args) -> None:
     try:
-        entries = [parse_exclusion(t) for t in args.exclusion] or None
         result = close_rawdata(
             args.project,
-            exclusions=entries,
-            no_exclusions=args.no_exclusions,
+            no_missing_data=args.no_missing_data,
             deviations=args.deviations,
             no_deviations=args.no_deviations,
             confirm_warnings=args.yes,

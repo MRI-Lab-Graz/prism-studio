@@ -23,8 +23,8 @@ from src.web.blueprints.rawdata_blueprint import rawdata_bp  # noqa: E402
 PROJECT = {
     "Basics": {"Name": "Demo", "Authors": ["A. Author"], "Keywords": ["stress"]},
     "StudyDesign": {"Type": "cross-sectional", "Timepoints": "single"},
+    "MissingData": {"MissingFiles": "sub-001 | ses-1 | survey | participant_withdrew | left early"},
 }
-EXCLUSION = {"Participant": "sub-001", "Category": "dropout", "Reason": "left early", "Session": "1"}
 
 
 @pytest.fixture(autouse=True)
@@ -53,8 +53,7 @@ def _close(http, root, **body):
 def test_get_state_of_an_open_project(client):
     http, root = client
     body = http.get("/api/rawdata", query_string={"project_path": str(root)}).get_json()
-    assert body["ok"] and body["closed"] is False and body["version"] == 1
-    assert body["categories"] == list(rs.CATEGORIES)  # the pull-down comes from the backend
+    assert body["ok"] and body["closed"] is False and body["version"] == 1 and body["missing_files"] == 1
 
 
 def test_close_refused_lists_every_problem(client):
@@ -62,35 +61,39 @@ def test_close_refused_lists_every_problem(client):
     resp = _close(http, root)
     body = resp.get_json()
     assert resp.status_code == 400 and not body["ok"]
-    assert any("exclusion" in p for p in body["problems"]) and any("deviation" in p for p in body["problems"])
+    assert any("deviation" in p for p in body["problems"])
     assert _marker(root) == {}
 
 
 def test_close_with_declarations_then_state_shows_it(client):
     http, root = client
-    resp = _close(http, root, exclusions=[EXCLUSION], deviations="Scanner upgrade")
+    resp = _close(http, root, deviations="Scanner upgrade")
     assert resp.status_code == 200 and resp.get_json()["ok"]
     state = http.get("/api/rawdata", query_string={"project_path": str(root)}).get_json()
-    assert state["closed"] and state["exclusions"] == [EXCLUSION] and state["deviations"] == "Scanner upgrade"
+    assert state["closed"] and state["deviations"] == "Scanner upgrade"
+    assert state["exclusion_lines"] == ["sub-001 (session ses-1, survey): participant withdrew, left early"]
 
 
-def test_explicit_nones_close(client):
+def test_explicit_none_closes_a_project_without_missing_files(client):
     http, root = client
-    assert _close(http, root, no_exclusions=True, no_deviations=True).status_code == 200
+    data = json.loads((root / "project.json").read_text(encoding="utf-8"))
+    data.pop("MissingData")
+    (root / "project.json").write_text(json.dumps(data), encoding="utf-8")
+    assert _close(http, root, no_missing_data=True, no_deviations=True).status_code == 200
     assert _marker(root)["Exclusions"] == []
 
 
 def test_warnings_need_confirmation(client, monkeypatch):
     http, root = client
     monkeypatch.setattr(rs, "_default_validate", lambda r: [("WARNING", "odd file")])
-    resp = _close(http, root, no_exclusions=True, no_deviations=True)
+    resp = _close(http, root, no_deviations=True)
     assert resp.status_code == 400 and resp.get_json()["needs_confirmation"]
-    assert _close(http, root, no_exclusions=True, no_deviations=True, confirm_warnings=True).status_code == 200
+    assert _close(http, root, no_deviations=True, confirm_warnings=True).status_code == 200
 
 
 def test_reopen(client):
     http, root = client
-    _close(http, root, no_exclusions=True, no_deviations=True)
+    _close(http, root, no_deviations=True)
     assert http.post("/api/rawdata/reopen", json={"project_path": str(root), "reason": " "}).status_code == 400
     resp = http.post("/api/rawdata/reopen", json={"project_path": str(root), "reason": "late participant"})
     assert resp.status_code == 200 and _marker(root)["Status"] == "open"
@@ -132,11 +135,8 @@ def _written(root):
 def test_close_writes_the_same_files_as_the_cli(client, tmp_path):
     http, studio_root = client
     cli_root = _twin(tmp_path, studio_root)
-    _run_cli([
-        "rawdata", "close", "--project", str(cli_root),
-        "--exclusion", "sub-001@1:dropout:left early", "--deviations", "Scanner upgrade",
-    ])
-    assert _close(http, studio_root, exclusions=[EXCLUSION], deviations="Scanner upgrade").status_code == 200
+    _run_cli(["rawdata", "close", "--project", str(cli_root), "--deviations", "Scanner upgrade"])
+    assert _close(http, studio_root, deviations="Scanner upgrade").status_code == 200
     studio_data, studio_methods = _written(studio_root)
     cli_data, cli_methods = _written(cli_root)
     assert studio_data == cli_data
@@ -156,11 +156,14 @@ def test_refusal_says_the_same_as_the_cli(client, tmp_path, capsys):
 
 def test_success_message_and_warnings_are_the_clis(client, tmp_path, capsys):
     http, studio_root = client
+    ghost = {"MissingFiles": "sub-099 | | | participant_withdrew | typo?"}
+    data = json.loads((studio_root / "project.json").read_text(encoding="utf-8"))
+    data["MissingData"] = ghost
+    (studio_root / "project.json").write_text(json.dumps(data), encoding="utf-8")
     cli_root = _twin(tmp_path, studio_root)
-    ghost = [{"Participant": "sub-099", "Category": "dropout", "Reason": "typo?"}]
-    _run_cli(["rawdata", "close", "--project", str(cli_root), "--exclusion", "sub-099:dropout:typo?", "--no-deviations"])
+    _run_cli(["rawdata", "close", "--project", str(cli_root), "--no-deviations"])
     captured = capsys.readouterr()
-    body = _close(http, studio_root, exclusions=ghost, no_deviations=True).get_json()
+    body = _close(http, studio_root, no_deviations=True).get_json()
     assert captured.out.strip() == body["message"]
     assert [line.removeprefix("Warning: ") for line in captured.err.splitlines()] == body["warnings"]
     assert body["warnings"] == ["sub-099 is not in the dataset"]
@@ -168,7 +171,7 @@ def test_success_message_and_warnings_are_the_clis(client, tmp_path, capsys):
 
 def test_reopen_writes_the_same_as_the_cli(client, tmp_path):
     http, studio_root = client
-    _close(http, studio_root, no_exclusions=True, no_deviations=True)
+    _close(http, studio_root, no_deviations=True)
     cli_root = _twin(tmp_path, studio_root)
     _run_cli(["rawdata", "reopen", "--project", str(cli_root), "--reason", "late participant"])
     http.post("/api/rawdata/reopen", json={"project_path": str(studio_root), "reason": "late participant"})

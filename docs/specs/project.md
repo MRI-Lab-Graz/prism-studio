@@ -114,11 +114,12 @@ Generated from [`app/schemas/stable/project.schema.json`](../../app/schemas/stab
 | `RawData.Version` | integer | no | Starts at 1 and is raised by every reopen, so derivatives can record which rawdata they used |
 | `RawData.ClosedAt` | string | no | UTC time of the last close (YYYY-MM-DDTHH:MM:SSZ) |
 | `RawData.PrismVersion` | string | no | PRISM version that closed the rawdata |
-| `RawData.Exclusions` | array | no | Participants who dropped out, withdrew or were excluded. An empty list is the declaration that there were none. Their data stays in the rawdata; derivatives us… |
+| `RawData.Exclusions` | array | no | A copy, taken when the rawdata was closed, of the Missing Files table of the project page (MissingData.MissingFiles): files that are missing and participants w… |
 | `RawData.Exclusions[].Participant` | string | yes | Participant label, e.g. sub-012 (need not exist in the dataset) |
-| `RawData.Exclusions[].Category` |  | yes | Allowed: `dropout`, `withdrew`, `excluded-criteria`, `excluded-quality`, `other`. |
-| `RawData.Exclusions[].Reason` | string | yes | Why, in the researcher's words |
 | `RawData.Exclusions[].Session` | string | no | Session label exactly as in the data (optional; never normalized) |
+| `RawData.Exclusions[].Modality` | string | no | Modality of the missing file (optional; no modality means the participant as a whole) |
+| `RawData.Exclusions[].Category` | string | yes | The reason code of the table, e.g. participant_withdrew, excluded_criteria, excluded_quality, motion_artifact. participant_withdrew, excluded_criteria and excl… |
+| `RawData.Exclusions[].Reason` | string | no | Detail, in the researcher's words (optional) |
 | `RawData.Deviations` | string | no | Deviations from the planned protocol (scanner upgrade, interrupted sessions, ...); an empty string is the declaration that there were none |
 | `RawData.ReopenLog` | array | no | One entry per reopen |
 | `RawData.ReopenLog[].At` | string | yes |  |

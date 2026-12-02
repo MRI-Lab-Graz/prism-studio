@@ -101,9 +101,10 @@ def test_the_rawdata_routes_are_registered(studio):
 
 def test_projects_page_carries_the_rawdata_card(studio, tmp_path):
     html = _get(studio, _project(tmp_path, False), "/projects").get_data(as_text=True)
-    for element in ("rawdataCard", "rawdataExclusions", "rawdataNoExclusions", "rawdataDeviations",
-                    "rawdataNoDeviations", "rawdataClose", "rawdataReopen"):
+    for element in ("rawdataCard", "rawdataMissingSummary", "rawdataNoMissingData", "rawdataRefresh",
+                    "rawdataDeviations", "rawdataNoDeviations", "rawdataClose", "rawdataReopen"):
         assert f'id="{element}"' in html
+    assert 'id="rawdataExclusions"' not in html  # dropouts are entered once, in Missing Files
 
 
 def test_other_pages_stay_usable_when_closed(studio, tmp_path):
