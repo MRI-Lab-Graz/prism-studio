@@ -1,0 +1,192 @@
+"""Closing the rawdata of a project: the gate, the marker in project.json, reopen, the writer guard.
+
+One implementation for the CLI (`prism_tools rawdata ...`) and Studio. Worldline reads `RawData.Status`.
+Spec: docs/superpowers/specs/2026-12-02-rawdata-close-design.md
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+CATEGORIES = ("dropout", "withdrew", "excluded-criteria", "excluded-quality", "other")
+
+
+class RawDataClosedError(ValueError):
+    """A command tried to change rawdata of a closed project."""
+
+
+class RawDataGateError(ValueError):
+    """Closing is refused; `problems` says why. `needs_confirmation`: only warnings are left."""
+
+    def __init__(self, problems: list[str], needs_confirmation: bool = False) -> None:
+        self.problems = problems
+        self.needs_confirmation = needs_confirmation
+        super().__init__("Cannot close the rawdata: " + "; ".join(problems))
+
+
+@dataclass
+class CloseResult:
+    already_closed: bool = False
+    warnings: list[str] = field(default_factory=list)
+    marker: dict = field(default_factory=dict)
+
+
+def _root(project_path) -> Path:
+    path = Path(project_path).expanduser()
+    return path.parent if path.is_file() else path
+
+
+def _read(root: Path) -> dict | None:
+    pj = root / "project.json"
+    if not pj.is_file():
+        return None
+    data = json.loads(pj.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def _write(root: Path, data: dict) -> None:
+    (root / "project.json").write_text(
+        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+def _marker(data: dict | None) -> dict:
+    marker = (data or {}).get("RawData")
+    return marker if isinstance(marker, dict) else {}
+
+
+def rawdata_status(project_path) -> str:
+    return "closed" if _marker(_read(_root(project_path))).get("Status") == "closed" else "open"
+
+
+def require_rawdata_open(project_path) -> None:
+    """Call at the start of every command that writes rawdata. A folder without project.json is never gated."""
+    if rawdata_status(project_path) == "closed":
+        raise RawDataClosedError(
+            "The rawdata of this project is closed. Reopen it with "
+            "`prism_tools rawdata reopen --project <path> --reason <text>` to change it."
+        )
+
+
+def _participants(root: Path) -> set[str]:
+    return {p.name for p in root.glob("sub-*") if p.is_dir()}
+
+
+def _entry_problems(index: int, entry) -> list[str]:
+    if not isinstance(entry, dict):
+        return [f"exclusion {index + 1} is not an entry"]
+    problems = []
+    if not str(entry.get("Participant", "")).strip():
+        problems.append(f"exclusion {index + 1} has no participant")
+    if entry.get("Category") not in CATEGORIES:
+        problems.append(f"exclusion {index + 1}: category must be one of {', '.join(CATEGORIES)}")
+    if not str(entry.get("Reason", "")).strip():
+        problems.append(f"exclusion {index + 1} has no reason")
+    return problems
+
+
+def _default_validate(root: Path) -> list[tuple[str, str]]:
+    from src.runner import validate_dataset
+
+    issues, _stats = validate_dataset(str(root), project_path=str(root))
+    return [(str(level), str(message)) for level, message in issues]
+
+
+def close_rawdata(
+    project_path,
+    *,
+    exclusions: list[dict] | None = None,
+    no_exclusions: bool = False,
+    deviations: str | None = None,
+    no_deviations: bool = False,
+    confirm_warnings: bool = False,
+    validate=_default_validate,
+    write_methods: bool = True,
+) -> CloseResult:
+    """Run the gate and write the marker. Raises RawDataGateError listing every problem."""
+    root = _root(project_path)
+    data = _read(root)
+    if data is None:
+        raise RawDataGateError(["there is no project.json"])
+    if rawdata_status(root) == "closed":
+        return CloseResult(already_closed=True, marker=_marker(data))
+
+    from src.project_ready import missing_required_fields
+
+    problems: list[str] = []
+    if exclusions is None and not no_exclusions:
+        problems.append("declare the exclusions and dropouts (add them, or state that there are none)")
+    entries = list(exclusions or [])
+    for i, entry in enumerate(entries):
+        problems += _entry_problems(i, entry)
+    if not (deviations or "").strip() and not no_deviations:
+        problems.append("declare the deviations (describe them, or state that there are none)")
+    missing = missing_required_fields(root)
+    if missing:
+        problems.append("required project fields are missing: " + ", ".join(missing))
+    present = _participants(root)
+    if not present:
+        problems.append("the project has no participant with data")
+
+    issues = validate(root)
+    errors = [m for level, m in issues if level.upper().endswith("ERROR")]
+    warnings = [m for level, m in issues if level.upper().endswith("WARNING")]
+    problems += [f"validator error: {m}" for m in errors]
+    if problems:
+        raise RawDataGateError(problems)
+    if warnings and not confirm_warnings:
+        raise RawDataGateError([f"validator warning: {m}" for m in warnings], needs_confirmation=True)
+
+    result = CloseResult(
+        warnings=[
+            f"{e['Participant']} is not in the dataset"
+            for e in entries
+            if e["Participant"] not in present
+        ]
+    )
+    from src import __version__
+
+    old = _marker(data)
+    marker = {
+        "Status": "closed",
+        "Version": int(old.get("Version", 1)),
+        "ClosedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "PrismVersion": __version__,
+        "Exclusions": entries,
+        "Deviations": (deviations or "").strip(),
+        "ReopenLog": list(old.get("ReopenLog", [])),
+    }
+    data["RawData"] = marker
+    _write(root, data)
+    result.marker = marker
+    return result
+
+
+def reopen_rawdata(project_path, *, reason: str) -> dict:
+    root = _root(project_path)
+    data = _read(root)
+    old = _marker(data)
+    if old.get("Status") != "closed":
+        raise ValueError("The rawdata is not closed.")
+    if not (reason or "").strip():
+        raise ValueError("A reason is required to reopen the rawdata.")
+    version = int(old.get("Version", 1))
+    marker = {
+        **old,
+        "Status": "open",
+        "Version": version + 1,
+        "ReopenLog": [
+            *old.get("ReopenLog", []),
+            {
+                "At": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "Reason": reason.strip(),
+                "FromVersion": version,
+            },
+        ],
+    }
+    data["RawData"] = marker
+    _write(root, data)
+    return marker
