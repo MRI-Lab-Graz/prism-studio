@@ -59,9 +59,14 @@ prints `{closed, version, missing_files, exclusions, exclusion_lines, deviations
 
 - **CLI:** the 27 commands that change rawdata refuse on a closed project (exit code 2, message names `rawdata reopen`).
   The list is `RAWDATA_WRITERS` in `app/src/cli/dispatch.py`; a test fails when a new command is not classified.
-- **Studio:** greys out the three writer pages. Studio routes are **not** guarded: a tab opened before the close, or a
-  direct call, can still write. This is why the read-only flag on the files is Worldline's job.
-- **Not enforced anywhere:** a user who edits files by hand or with other tools.
+- **Studio:** greys out the three writer pages, and refuses (HTTP 409, `code: "rawdata_closed"`) the 34 routes that run
+  a writer command, so an old tab or a direct call cannot write either. The list is `RAWDATA_WRITER_ENDPOINTS` in
+  `app/src/web/rawdata_lock.py`; a test derives it from `tests/route_cli_map.json` and fails when they differ.
+  The target is every `project_path`, `dataset_path`, `path` or `file_path` the request names (a path inside a closed
+  project counts), else the open project.
+- **Not enforced anywhere:** a user who edits files by hand or with other tools, or a Studio route that names its
+  target with a key other than the four above. A `project.json` that is unreadable at that moment (for example while
+  Studio is saving it) counts as open. This is why the read-only flag on the files is still Worldline's job.
 
 ## What Worldline should build (suggestions, your call)
 

@@ -559,7 +559,7 @@ from src.dedicated_terminal import (
 from src.project_manager import ProjectManager
 from src.project_session_logging import close_project_session, get_active_project_session_root
 from src.version_utils import is_newer_release_available
-from src.web.rawdata_lock import rawdata_lock_context
+from src.web.rawdata_lock import install_rawdata_guard, rawdata_lock_context
 
 try:
     from src.web.utils import (
@@ -1263,6 +1263,7 @@ def ensure_project_selected_first():
 
 # After ensure_project_selected_first: a stale session project is cleared first.
 install_project_ready_guard(app)
+install_rawdata_guard(app)
 
 
 @app.route("/")
