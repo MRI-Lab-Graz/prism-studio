@@ -28,7 +28,7 @@ rawdata. PRISM records the decision in `project.json`; Worldline reads it and ac
 | `Status` `"closed"` | **The switch.** Make the rawdata read-only; offer only the derivatives workflow. |
 | `Status` `"open"` or no `RawData` key | Rawdata edit, pull and push workflow, as before. |
 | `Version` | Starts at 1, raised by every reopen. Suggested tag: `rawdata-v<Version>`, created when `Status` becomes `closed`. Derivatives should record the version they were built from. |
-| `Exclusions` | A copy, taken at close, of the project page's **Missing Files** table: missing files and dropouts. Entry: `Participant`, optional `Session` (exact string, never normalized) and `Modality`, `Category` (the reason code), optional `Reason` (detail). A participant is out of the sample when a `Category` is `participant_withdrew`, `excluded_criteria` or `excluded_quality`; their files stay in the rawdata, derivatives must skip them. Other categories (e.g. `motion_artifact`) only say that a file is missing or unusable. |
+| `Exclusions` | A copy, taken at close, of the project page's **Missing Files** table: missing files and dropouts. Entry: `Participant`, optional `Session` (exact string, never normalized) and `Modality`, `Category` (the reason code), optional `Reason` (detail). A participant is out of the sample when an entry **without `Modality`** has `Category` `participant_withdrew`, `excluded_criteria` or `excluded_quality`; their files stay in the rawdata, derivatives must skip them. An entry with a `Modality` is about that one file only, and so are other categories (e.g. `motion_artifact`). |
 | `Deviations`, `ClosedAt`, `ReopenLog` | Information for display and provenance. |
 
 Rules for reading:

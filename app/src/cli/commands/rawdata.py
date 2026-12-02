@@ -13,6 +13,7 @@ from src.rawdata_state import (
     write_methods_summary,
 )
 
+
 def cmd_rawdata_close(args) -> None:
     try:
         result = close_rawdata(

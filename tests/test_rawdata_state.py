@@ -224,6 +224,34 @@ def test_guard_ignores_folder_without_project_json(tmp_path):
     require_rawdata_open(tmp_path)
 
 
+# ---- found in review of the Missing Files change -----------------------------------------
+
+
+def test_only_a_row_for_the_whole_participant_takes_them_out_of_the_sample(project, tmp_path):
+    (project / "sub-003").mkdir()
+    _write_project(
+        project,
+        "sub-003 | ses-2 | eeg | excluded_quality | noisy\nsub-002 | | | participant_withdrew | left",
+    )
+    _close(project, write_methods=True, no_missing_data=False)
+    text = (project / "code" / "methods.md").read_text(encoding="utf-8")
+    assert "2 participants remain" in text  # sub-001 and sub-003; only sub-002 is out as a whole
+
+
+def test_a_null_exclusions_value_does_not_crash_the_state(project):
+    data = json.loads((project / "project.json").read_text(encoding="utf-8"))
+    data["RawData"] = {"Status": "closed", "Version": 1, "Exclusions": None}
+    (project / "project.json").write_text(json.dumps(data), encoding="utf-8")
+    state = rs.rawdata_state(project)
+    assert state["closed"] and state["exclusions"] == [] and state["exclusion_lines"] == []
+
+
+def test_every_reason_that_excludes_is_offered_by_the_project_page():
+    options = (REPO / "app/static/js/modules/projects/missing-files-row.js").read_text(encoding="utf-8")
+    for code in rs.EXCLUDING_REASONS:
+        assert f"value: '{code}'" in options, f"{code} is not a reason of the Missing Files table"
+
+
 # ---- found in review -----------------------------------------------------------------
 
 

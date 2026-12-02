@@ -86,13 +86,12 @@ def rawdata_status(project_path) -> str:
 def describe_exclusion(entry) -> str:
     """One line for a Missing Files entry, for methods.md, `rawdata status` and Studio; tolerates a hand-edited entry."""
     entry = entry if isinstance(entry, dict) else {}
-    where = ", ".join(
-        part for part in (f"session {entry['Session']}" if entry.get("Session") else "", entry.get("Modality", "")) if part
-    )
-    why = ", ".join(
-        part for part in (str(entry.get("Category", "")).replace("_", " "), entry.get("Reason", "")) if part
-    )
-    return f"{entry.get('Participant', '?')}{f' ({where})' if where else ''}{f': {why}' if why else ''}"
+    where = [f"session {entry['Session']}"] if entry.get("Session") else []
+    where += [entry["Modality"]] if entry.get("Modality") else []
+    why = [str(entry.get("Category", "")).replace("_", " "), entry.get("Reason", "")]
+    line = entry.get("Participant", "?")
+    line += f" ({', '.join(where)})" if where else ""
+    return line + (f": {', '.join(p for p in why if p)}" if any(why) else "")
 
 
 def rawdata_state(project_path) -> dict:
@@ -103,7 +102,8 @@ def rawdata_state(project_path) -> dict:
         data = {}
     marker = _marker(data)
     missing = data.get("MissingData")
-    exclusions = marker.get("Exclusions", [])
+    exclusions = marker.get("Exclusions")
+    exclusions = exclusions if isinstance(exclusions, list) else []
     return {
         "closed": marker.get("Status") == "closed",
         "version": int(marker.get("Version") or 1),
@@ -252,13 +252,16 @@ def write_methods_summary(project_path) -> Path:
         "## Missing data and dropouts",
         "",
     ]
-    entries = marker.get("Exclusions") or []
+    entries = rawdata_state(root)["exclusions"]
     lines += [f"- {describe_exclusion(e)}" for e in entries]
     if not entries:
         lines.append("Nothing is missing and no participant dropped out or was excluded.")
     else:
+        # a row with a modality is about one file; only a row for the participant as a whole takes them out
         out_of_sample = {
-            e.get("Participant") for e in entries if isinstance(e, dict) and e.get("Category") in EXCLUDING_REASONS
+            e.get("Participant")
+            for e in entries
+            if isinstance(e, dict) and e.get("Category") in EXCLUDING_REASONS and not e.get("Modality")
         }
         lines += ["", f"{len(_participants(root) - out_of_sample)} participants remain after those who withdrew or were excluded."]
     deviations = marker.get("Deviations")

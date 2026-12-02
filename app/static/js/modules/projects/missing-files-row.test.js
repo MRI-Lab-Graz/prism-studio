@@ -104,6 +104,13 @@ describe('combineMissingFilesRow', () => {
     });
 });
 
+describe('parseMissingFilesValue keeps a detail that contains the separator', () => {
+    it('reads everything after the fourth separator as the detail, like the backend', () => {
+        const [row] = parseMissingFilesValue('sub-001 | ses-1 | eeg | other | cap | loose');
+        expect(row.detail).toBe('cap | loose');
+    });
+});
+
 describe('MISSING_FILE_REASON_OPTIONS for the rawdata close', () => {
     it('names the reasons that take a participant out of the sample, with labels', () => {
         const byValue = Object.fromEntries(MISSING_FILE_REASON_OPTIONS.map(o => [o.value, o.label]));

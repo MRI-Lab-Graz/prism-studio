@@ -429,7 +429,7 @@
               "Participant": {"type": "string", "minLength": 1, "description": "Participant label, e.g. sub-012 (need not exist in the dataset)"},
               "Session": {"type": "string", "description": "Session label exactly as in the data (optional; never normalized)"},
               "Modality": {"type": "string", "description": "Modality of the missing file (optional; no modality means the participant as a whole)"},
-              "Category": {"type": "string", "minLength": 1, "description": "The reason code of the table, e.g. participant_withdrew, excluded_criteria, excluded_quality, motion_artifact. participant_withdrew, excluded_criteria and excluded_quality take the participant out of the sample."},
+              "Category": {"type": "string", "minLength": 1, "description": "The reason code of the table, e.g. participant_withdrew, excluded_criteria, excluded_quality, motion_artifact. participant_withdrew, excluded_criteria and excluded_quality take the participant out of the sample when the entry has no Modality (an entry with a modality is about one file)."},
               "Reason": {"type": "string", "description": "Detail, in the researcher's words (optional)"}
             },
             "required": ["Participant", "Category"],
