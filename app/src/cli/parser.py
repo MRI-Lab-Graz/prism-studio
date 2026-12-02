@@ -630,14 +630,10 @@ def build_prism_tools_parsers(
     )
     parser_rawdata_close.add_argument("--project", required=True, help="Project root or project.json path")
     parser_rawdata_close.add_argument(
-        "--exclusion",
-        action="append",
-        default=[],
-        metavar="PARTICIPANT[@SESSION]:CATEGORY:REASON",
-        help="A dropout or exclusion (repeatable). Categories: dropout, withdrew, excluded-criteria, excluded-quality, other",
-    )
-    parser_rawdata_close.add_argument(
-        "--no-exclusions", action="store_true", help="Declare that nobody dropped out or was excluded"
+        "--no-missing-data",
+        action="store_true",
+        help="Declare that nothing is missing and nobody dropped out or was excluded "
+        "(otherwise Missing Files of the project page is the declaration)",
     )
     parser_rawdata_close.add_argument("--deviations", help="Deviations from the protocol (text)")
     parser_rawdata_close.add_argument(
@@ -653,7 +649,7 @@ def build_prism_tools_parsers(
     parser_rawdata_status.add_argument("--project", required=True, help="Project root or project.json path")
     parser_rawdata_status.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     parser_rawdata_methods = rawdata_subparsers.add_parser(
-        "methods", help="Regenerate code/methods.md from the data and the declared exclusions"
+        "methods", help="Regenerate code/methods.md from the data and the declared missing data"
     )
     parser_rawdata_methods.add_argument("--project", required=True, help="Project root or project.json path")
 

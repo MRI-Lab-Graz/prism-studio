@@ -671,7 +671,7 @@ Projects page offers the same downloads (Word, TeX, BibTeX).
 
 ```bash
 python prism_tools.py rawdata close --project /path/to/project \
-    (--exclusion sub-012@1:dropout:"Withdrew after session 1" ... | --no-exclusions) \
+    [--no-missing-data] \
     (--deviations "Scanner upgrade after sub-020" | --no-deviations) [--yes]
 python prism_tools.py rawdata reopen --project /path/to/project --reason "late participant"
 python prism_tools.py rawdata methods --project /path/to/project
@@ -681,11 +681,13 @@ python prism_tools.py rawdata status --project /path/to/project [--json]
 Ends the rawdata phase: all data is in, work continues in derivatives. `close` writes the
 `RawData` block of `project.json` (`Status`, `Version`, `ClosedAt`, `Exclusions`, `Deviations`,
 `ReopenLog`), which Worldline reads to make the rawdata read-only, and writes `code/methods.md`.
-Closing is refused (exit code 2) until exclusions and deviations are declared; "none" is an answer
-(`--no-exclusions`, `--no-deviations`), silence is not. An exclusion is
-`PARTICIPANT[@SESSION]:CATEGORY:REASON` with a category of `dropout`, `withdrew`,
-`excluded-criteria`, `excluded-quality` or `other`; a participant not in the dataset is a warning.
-Validator errors, missing required project fields and an empty dataset also refuse; validator
+Dropouts and missing data are entered once, in **Missing Files** of the study metadata
+(`MissingData.MissingFiles`, one `subject | session | modality | reason | detail` line each; reasons
+include `participant_withdrew`, `excluded_criteria` and `excluded_quality`). Closing is refused (exit
+code 2) until the missing data and the deviations are declared: Missing Files has entries, or
+`--no-missing-data` says that nothing is missing; `--deviations` or `--no-deviations` for the
+deviations. "None" is an answer, silence is not. Each entry needs a subject and a reason; a subject
+not in the dataset is a warning. The entries are copied into `RawData.Exclusions`. Validator errors, missing required project fields and an empty dataset also refuse; validator
 warnings need `--yes`. `reopen` increments `Version` and logs the reason. `methods` regenerates
 `code/methods.md` (overwritten each time).
 

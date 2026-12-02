@@ -422,16 +422,17 @@
         },
         "Exclusions": {
           "type": "array",
-          "description": "Participants who dropped out, withdrew or were excluded. An empty list is the declaration that there were none. Their data stays in the rawdata; derivatives use this list.",
+          "description": "A copy, taken when the rawdata was closed, of the Missing Files table of the project page (MissingData.MissingFiles): files that are missing and participants who dropped out, withdrew or were excluded. An empty list is the declaration that nothing is missing. The data of these participants stays in the rawdata; derivatives use this list.",
           "items": {
             "type": "object",
             "properties": {
               "Participant": {"type": "string", "minLength": 1, "description": "Participant label, e.g. sub-012 (need not exist in the dataset)"},
-              "Category": {"enum": ["dropout", "withdrew", "excluded-criteria", "excluded-quality", "other"]},
-              "Reason": {"type": "string", "minLength": 1, "description": "Why, in the researcher's words"},
-              "Session": {"type": "string", "description": "Session label exactly as in the data (optional; never normalized)"}
+              "Session": {"type": "string", "description": "Session label exactly as in the data (optional; never normalized)"},
+              "Modality": {"type": "string", "description": "Modality of the missing file (optional; no modality means the participant as a whole)"},
+              "Category": {"type": "string", "minLength": 1, "description": "The reason code of the table, e.g. participant_withdrew, excluded_criteria, excluded_quality, motion_artifact. participant_withdrew, excluded_criteria and excluded_quality take the participant out of the sample."},
+              "Reason": {"type": "string", "description": "Detail, in the researcher's words (optional)"}
             },
-            "required": ["Participant", "Category", "Reason"],
+            "required": ["Participant", "Category"],
             "additionalProperties": false
           }
         },

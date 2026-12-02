@@ -11,7 +11,21 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-CATEGORIES = ("dropout", "withdrew", "excluded-criteria", "excluded-quality", "other")
+# Missing Files reasons (the project page's table) that take a participant out of the sample.
+EXCLUDING_REASONS = {"participant_withdrew", "excluded_criteria", "excluded_quality"}
+_ROW_FIELDS = ("Participant", "Session", "Modality", "Category", "Reason")  # subject | session | modality | reason | detail
+
+
+def parse_missing_files(text) -> list[dict]:
+    """The rows of MissingData.MissingFiles ("subject | session | modality | reason | detail" per line); empty parts are left out."""
+    rows = []
+    for line in str(text or "").splitlines():
+        if not line.strip():
+            continue
+        parts = [p.strip() for p in line.split("|", len(_ROW_FIELDS) - 1)]
+        parts += [""] * (len(_ROW_FIELDS) - len(parts))
+        rows.append({key: value for key, value in zip(_ROW_FIELDS, parts) if value or key == "Participant"})
+    return rows
 
 
 class RawDataClosedError(ValueError):
@@ -70,25 +84,34 @@ def rawdata_status(project_path) -> str:
 
 
 def describe_exclusion(entry) -> str:
-    """One line for an exclusion, for methods.md and `rawdata status`; tolerates a hand-edited entry."""
+    """One line for a Missing Files entry, for methods.md, `rawdata status` and Studio; tolerates a hand-edited entry."""
     entry = entry if isinstance(entry, dict) else {}
-    session = f" (session {entry['Session']})" if entry.get("Session") else ""
-    return f"{entry.get('Participant', '?')}{session}: {entry.get('Category', '?')}, {entry.get('Reason', '?')}"
+    where = ", ".join(
+        part for part in (f"session {entry['Session']}" if entry.get("Session") else "", entry.get("Modality", "")) if part
+    )
+    why = ", ".join(
+        part for part in (str(entry.get("Category", "")).replace("_", " "), entry.get("Reason", "")) if part
+    )
+    return f"{entry.get('Participant', '?')}{f' ({where})' if where else ''}{f': {why}' if why else ''}"
 
 
 def rawdata_state(project_path) -> dict:
     """What `prism_tools rawdata status` prints and Studio shows; an unreadable project.json counts as open."""
     try:
-        marker = _marker(_read(_root(project_path)))
+        data = _read(_root(project_path)) or {}
     except (OSError, ValueError):
-        marker = {}
+        data = {}
+    marker = _marker(data)
+    missing = data.get("MissingData")
+    exclusions = marker.get("Exclusions", [])
     return {
         "closed": marker.get("Status") == "closed",
         "version": int(marker.get("Version") or 1),
-        "exclusions": marker.get("Exclusions", []),
+        "missing_files": len(parse_missing_files(missing.get("MissingFiles") if isinstance(missing, dict) else "")),
+        "exclusions": exclusions,
+        "exclusion_lines": [describe_exclusion(e) for e in exclusions],
         "deviations": marker.get("Deviations", ""),
         "closed_at": marker.get("ClosedAt", ""),
-        "categories": list(CATEGORIES),
     }
 
 
@@ -118,29 +141,6 @@ def _participants(root: Path) -> set[str]:
     return {p.name for p in root.glob("sub-*") if p.is_dir()}
 
 
-_ENTRY_KEYS = {"Participant", "Category", "Reason", "Session"}  # what the project schema allows
-
-
-def _entry_problems(index: int, entry) -> list[str]:
-    n = index + 1
-    if not isinstance(entry, dict):
-        return [f"exclusion {n} is not an entry"]
-    problems = []
-    unknown = sorted(set(entry) - _ENTRY_KEYS)
-    if unknown:
-        problems.append(f"exclusion {n} has unknown fields: {', '.join(unknown)}")
-    for key in _ENTRY_KEYS & set(entry):
-        if not isinstance(entry[key], str):
-            problems.append(f"exclusion {n}: {key} must be text")
-    if not isinstance(entry.get("Participant"), str) or not entry["Participant"].strip():
-        problems.append(f"exclusion {n} has no participant")
-    if entry.get("Category") not in CATEGORIES:
-        problems.append(f"exclusion {n}: category must be one of {', '.join(CATEGORIES)}")
-    if not isinstance(entry.get("Reason"), str) or not entry["Reason"].strip():
-        problems.append(f"exclusion {n} has no reason")
-    return problems
-
-
 def _default_validate(root: Path) -> list[tuple[str, str]]:
     """(level, message) of every validator issue; the validator's issues carry a path as a third part."""
     from src.runner import validate_dataset
@@ -152,8 +152,7 @@ def _default_validate(root: Path) -> list[tuple[str, str]]:
 def close_rawdata(
     project_path,
     *,
-    exclusions: list[dict] | None = None,
-    no_exclusions: bool = False,
+    no_missing_data: bool = False,
     deviations: str | None = None,
     no_deviations: bool = False,
     confirm_warnings: bool = False,
@@ -174,11 +173,20 @@ def close_rawdata(
     from src.project_ready import missing_required_fields
 
     problems: list[str] = []
-    if exclusions is None and not no_exclusions:
-        problems.append("declare the exclusions and dropouts (add them, or state that there are none)")
-    entries = list(exclusions or [])
-    for i, entry in enumerate(entries):
-        problems += _entry_problems(i, entry)
+    missing_data = data.get("MissingData")
+    entries = parse_missing_files(missing_data.get("MissingFiles") if isinstance(missing_data, dict) else "")
+    if not entries and not no_missing_data:
+        problems.append(
+            "declare the missing data and dropouts (fill in Missing Files on the project page, "
+            "or state that nothing is missing)"
+        )
+    if entries and no_missing_data:
+        problems.append(f"nothing is missing was declared, but Missing Files has {len(entries)} entries")
+    for i, entry in enumerate(entries, 1):
+        if not entry["Participant"]:
+            problems.append(f"Missing Files entry {i} has no subject")
+        if not entry.get("Category"):
+            problems.append(f"Missing Files entry {i} has no reason")
     if not (deviations or "").strip() and not no_deviations:
         problems.append("declare the deviations (describe them, or state that there are none)")
     missing = missing_required_fields(root)
@@ -241,16 +249,18 @@ def write_methods_summary(project_path) -> Path:
         "",
         build_methods(root).md.rstrip(),
         "",
-        "## Exclusions and dropouts",
+        "## Missing data and dropouts",
         "",
     ]
     entries = marker.get("Exclusions") or []
     lines += [f"- {describe_exclusion(e)}" for e in entries]
     if not entries:
-        lines.append("No participant dropped out or was excluded.")
+        lines.append("Nothing is missing and no participant dropped out or was excluded.")
     else:
-        remaining = len(_participants(root) - {e.get("Participant") for e in entries if isinstance(e, dict)})
-        lines += ["", f"{remaining} participants remain after the exclusions."]
+        out_of_sample = {
+            e.get("Participant") for e in entries if isinstance(e, dict) and e.get("Category") in EXCLUDING_REASONS
+        }
+        lines += ["", f"{len(_participants(root) - out_of_sample)} participants remain after those who withdrew or were excluded."]
     deviations = marker.get("Deviations")
     lines += ["", "## Deviations", "", deviations or "No deviations were reported.", ""]
     out = root / "code" / "methods.md"

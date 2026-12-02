@@ -1,37 +1,18 @@
 import { isSameProjectPath } from '../../shared/project-state.js';
-import { mountChipList } from './chip-list.js';
 
 // Project page: close or reopen the project's rawdata. Closing and reopening are the CLI's
 // `rawdata close` / `rawdata reopen`, through /api/rawdata; the gate (what must be declared, what refuses)
 // is the backend's, so this page only collects the declarations and shows what the backend answers.
+// Dropouts and missing data are entered once, in Missing Files of the study metadata above.
 
-/** One chip = one exclusion, stored as the JSON of the entry; '' (no chip) until a participant is typed. */
-export function composeExclusion([participant, session, category, reason]) {
-    const who = String(participant || '').trim();
-    if (!who) return '';
-    const entry = { Participant: who, Category: String(category || ''), Reason: String(reason || '').trim() };
-    const sessionLabel = String(session || '').trim();
-    if (sessionLabel) entry.Session = sessionLabel;
-    return JSON.stringify(entry);
-}
-
-export function exclusionChipText(stored) {
-    try {
-        const entry = JSON.parse(stored);
-        const session = entry.Session ? ` (session ${entry.Session})` : '';
-        return `${entry.Participant}${session}: ${entry.Category}, ${entry.Reason}`;
-    } catch (error) {
-        return String(stored);
-    }
-}
+export const missingFilesSummary = (count) =>
+    count === 0 ? 'No entries in Missing Files yet.' : `${count} ${count === 1 ? 'entry' : 'entries'} in Missing Files.`;
 
 /** The request body of `rawdata close`: the declarations as typed; nothing is decided here. */
-export function closePayload({ projectPath, exclusions, noExclusions, deviations, noDeviations, confirm }) {
-    const entries = exclusions.map((stored) => JSON.parse(stored));
+export function closePayload({ projectPath, noMissingData, deviations, noDeviations, confirm }) {
     return {
         project_path: projectPath,
-        exclusions: entries.length ? entries : null,
-        no_exclusions: Boolean(noExclusions),
+        no_missing_data: Boolean(noMissingData),
         deviations: String(deviations || '').trim() || null,
         no_deviations: Boolean(noDeviations),
         confirm_warnings: Boolean(confirm),
@@ -39,12 +20,12 @@ export function closePayload({ projectPath, exclusions, noExclusions, deviations
 }
 
 const byId = (id) => document.getElementById(id);
+const listItems = (lines) => lines.map((text) => Object.assign(document.createElement('li'), { textContent: text }));
 
 export function initRawdataCard({ fetchWithApiFallback }) {
     const card = byId('rawdataCard');
     if (!card) return;
     let projectPath = '';
-    let exclusionList = null;
 
     const statusBadge = byId('rawdataStatus');
     const openView = byId('rawdataOpenView');
@@ -58,33 +39,9 @@ export function initRawdataCard({ fetchWithApiFallback }) {
         feedback.textContent = text;
     };
     const showProblems = (list, needsConfirmation) => {
-        problems.replaceChildren(...list.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+        problems.replaceChildren(...listItems(list));
         problems.classList.toggle('d-none', list.length === 0);
         confirmButton.classList.toggle('d-none', !needsConfirmation);
-    };
-
-    const mountExclusions = (categories) => {
-        const participant = Object.assign(document.createElement('input'), {
-            type: 'text', className: 'form-control', placeholder: 'sub-012',
-        });
-        participant.setAttribute('aria-label', 'Participant');
-        const session = Object.assign(document.createElement('input'), {
-            type: 'text', className: 'form-control', placeholder: 'session (optional)',
-        });
-        session.setAttribute('aria-label', 'Session');
-        const category = document.createElement('select');
-        category.className = 'form-select';
-        category.setAttribute('aria-label', 'Category');
-        categories.forEach((name) => category.append(Object.assign(document.createElement('option'), { value: name, textContent: name })));
-        const reason = Object.assign(document.createElement('input'), {
-            type: 'text', className: 'form-control', placeholder: 'reason',
-        });
-        reason.setAttribute('aria-label', 'Reason');
-        exclusionList = mountChipList(byId('rawdataExclusions'), {
-            fields: [participant, session, category, reason],
-            compose: composeExclusion,
-            chipText: exclusionChipText,
-        });
     };
 
     const render = (state) => {
@@ -95,23 +52,20 @@ export function initRawdataCard({ fetchWithApiFallback }) {
         openView.classList.toggle('d-none', closed);
         closedView.classList.toggle('d-none', !closed);
         showProblems([], false);
+        byId('rawdataMissingSummary').textContent = missingFilesSummary(state.missing_files);
         if (closed) {
-            const lines = state.exclusions.map(exclusionChipText);
-            byId('rawdataClosedExclusions').replaceChildren(
-                ...(lines.length ? lines : ['No participant dropped out or was excluded.']).map((text) =>
-                    Object.assign(document.createElement('li'), { textContent: text }))
-            );
+            const lines = state.exclusion_lines.length
+                ? state.exclusion_lines
+                : ['Nothing is missing and nobody dropped out or was excluded.'];
+            byId('rawdataClosedExclusions').replaceChildren(...listItems(lines));
             byId('rawdataClosedDeviations').textContent = state.deviations || 'No deviations were reported.';
             byId('rawdataClosedAt').textContent = state.closed_at ? `Closed ${state.closed_at}.` : '';
-        } else if (!exclusionList) {
-            mountExclusions(state.categories);
         }
     };
 
     // Another project must not inherit what was typed for the previous one.
     const resetForm = () => {
-        if (exclusionList) exclusionList.setValues([]);
-        byId('rawdataNoExclusions').checked = false;
+        byId('rawdataNoMissingData').checked = false;
         byId('rawdataNoDeviations').checked = false;
         byId('rawdataDeviations').value = '';
         byId('rawdataReopenReason').value = '';
@@ -147,8 +101,7 @@ export function initRawdataCard({ fetchWithApiFallback }) {
         try {
             const { response, body } = await post('/api/rawdata/close', closePayload({
                 projectPath,
-                exclusions: exclusionList ? exclusionList.getValues() : [],
-                noExclusions: byId('rawdataNoExclusions').checked,
+                noMissingData: byId('rawdataNoMissingData').checked,
                 deviations: byId('rawdataDeviations').value,
                 noDeviations: byId('rawdataNoDeviations').checked,
                 confirm,
@@ -167,6 +120,7 @@ export function initRawdataCard({ fetchWithApiFallback }) {
 
     byId('rawdataClose').addEventListener('click', () => close(false));
     confirmButton.addEventListener('click', () => close(true));
+    byId('rawdataRefresh').addEventListener('click', () => load(projectPath));
     byId('rawdataReopen').addEventListener('click', async () => {
         try {
             const { response, body } = await post('/api/rawdata/reopen', {

@@ -10,6 +10,8 @@ export const MISSING_FILE_REASON_OPTIONS = [
     { value: 'task_not_understood', label: 'Task not understood' },
     { value: 'equipment_failure', label: 'Equipment failure' },
     { value: 'participant_withdrew', label: 'Participant withdrew' },
+    { value: 'excluded_criteria', label: 'Excluded (criteria)' },
+    { value: 'excluded_quality', label: 'Excluded (data quality)' },
     { value: 'other', label: 'Other' },
 ];
 

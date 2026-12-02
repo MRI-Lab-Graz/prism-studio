@@ -104,6 +104,15 @@ describe('combineMissingFilesRow', () => {
     });
 });
 
+describe('MISSING_FILE_REASON_OPTIONS for the rawdata close', () => {
+    it('names the reasons that take a participant out of the sample, with labels', () => {
+        const byValue = Object.fromEntries(MISSING_FILE_REASON_OPTIONS.map(o => [o.value, o.label]));
+        expect(byValue.participant_withdrew).toBe('Participant withdrew');
+        expect(byValue.excluded_criteria).toBe('Excluded (criteria)');
+        expect(byValue.excluded_quality).toBe('Excluded (data quality)');
+    });
+});
+
 describe('MISSING_FILE_REASON_OPTIONS', () => {
     it('includes the common missing-data causes', () => {
         const values = MISSING_FILE_REASON_OPTIONS.map(o => o.value);

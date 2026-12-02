@@ -17,11 +17,14 @@
                         A methods summary is written to <code>code/methods.md</code>.
                     </p>
                     <div class="mb-3">
-                        {{ field_label('Dropouts and exclusions', 'required', 'Every participant who dropped out, withdrew or was excluded, with the reason. Their data stays in the rawdata; derivatives use this list.') }}
-                        <div id="rawdataExclusions"></div>
+                        {{ field_label('Missing data and dropouts', 'required', 'Enter missing files, withdrawals and exclusions once, in Missing Files under Missing Data & Known Issues in the study metadata above (save it first). Their data stays in the rawdata; derivatives use this list.') }}
+                        <div class="d-flex align-items-center gap-2">
+                            <span id="rawdataMissingSummary" class="small"></span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="rawdataRefresh">Refresh</button>
+                        </div>
                         <div class="form-check mt-2">
-                            <input class="form-check-input" type="checkbox" id="rawdataNoExclusions">
-                            <label class="form-check-label" for="rawdataNoExclusions">Nobody dropped out or was excluded</label>
+                            <input class="form-check-input" type="checkbox" id="rawdataNoMissingData">
+                            <label class="form-check-label" for="rawdataNoMissingData">Nothing is missing and nobody dropped out or was excluded</label>
                         </div>
                     </div>
                     <div class="mb-3">
