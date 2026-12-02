@@ -1,6 +1,6 @@
 # Handoff to Worldline: the rawdata "close" marker
 
-Branch: `worktree-feat-rawdata-close` in prism-studio (not merged, not pushed when this was written).
+Merged into `main` of prism-studio in PR #343.
 Design: `docs/superpowers/specs/2026-12-02-rawdata-close-design.md`.
 
 ## What PRISM now does
