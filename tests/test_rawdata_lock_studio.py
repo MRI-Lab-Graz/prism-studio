@@ -94,6 +94,18 @@ def test_writer_pages_are_normal_when_open(studio, tmp_path, path):
     assert "rawdataLockBanner" not in html and "rawdata-locked" not in html
 
 
+def test_the_rawdata_routes_are_registered(studio):
+    rules = {r.rule for r in studio.url_map.iter_rules()}
+    assert {"/api/rawdata", "/api/rawdata/close", "/api/rawdata/reopen"} <= rules
+
+
+def test_projects_page_carries_the_rawdata_card(studio, tmp_path):
+    html = _get(studio, _project(tmp_path, False), "/projects").get_data(as_text=True)
+    for element in ("rawdataCard", "rawdataExclusions", "rawdataNoExclusions", "rawdataDeviations",
+                    "rawdataNoDeviations", "rawdataClose", "rawdataReopen"):
+        assert f'id="{element}"' in html
+
+
 def test_other_pages_stay_usable_when_closed(studio, tmp_path):
     html = _get(studio, _project(tmp_path, True), "/projects").get_data(as_text=True)
     assert "rawdata-locked" not in html

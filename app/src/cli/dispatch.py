@@ -193,7 +193,7 @@ def dispatch_prism_tools(
         else:
             parsers["settings"].print_help()
     elif args.command == "rawdata":
-        if args.action in ("close", "reopen", "methods"):
+        if args.action in ("close", "reopen", "methods", "status"):
             handlers[f"rawdata_{args.action}"](args)
         else:
             parsers["rawdata"].print_help()

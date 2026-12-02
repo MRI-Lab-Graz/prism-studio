@@ -55,6 +55,23 @@ def test_status_is_open_without_marker(project):
     assert rawdata_status(project) == "open"
 
 
+def test_state_of_open_closed_and_unreadable_projects(project):
+    from src.rawdata_state import CATEGORIES, rawdata_state
+
+    state = rawdata_state(project)
+    assert state == {
+        "closed": False, "version": 1, "exclusions": [], "deviations": "", "closed_at": "",
+        "categories": list(CATEGORIES),
+    }
+    ex = [{"Participant": "sub-001", "Category": "dropout", "Reason": "left"}]
+    _close(project, no_exclusions=False, exclusions=ex, no_deviations=False, deviations="Scanner upgrade")
+    state = rawdata_state(project)
+    assert state["closed"] and state["exclusions"] == ex and state["deviations"] == "Scanner upgrade"
+    assert state["closed_at"]
+    (project / "project.json").write_text("{not json", encoding="utf-8")
+    assert rawdata_state(project)["closed"] is False
+
+
 def test_close_writes_marker(project):
     _close(project)
     m = _marker(project)

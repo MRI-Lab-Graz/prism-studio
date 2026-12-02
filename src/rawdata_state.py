@@ -62,13 +62,20 @@ def rawdata_status(project_path) -> str:
     return "closed" if _marker(_read(_root(project_path))).get("Status") == "closed" else "open"
 
 
-def rawdata_info(project_path) -> dict:
-    """{"closed": bool, "version": int} for display; an unreadable project.json counts as open."""
+def rawdata_state(project_path) -> dict:
+    """What `prism_tools rawdata status` prints and Studio shows; an unreadable project.json counts as open."""
     try:
         marker = _marker(_read(_root(project_path)))
     except (OSError, ValueError):
         marker = {}
-    return {"closed": marker.get("Status") == "closed", "version": int(marker.get("Version") or 1)}
+    return {
+        "closed": marker.get("Status") == "closed",
+        "version": int(marker.get("Version") or 1),
+        "exclusions": marker.get("Exclusions", []),
+        "deviations": marker.get("Deviations", ""),
+        "closed_at": marker.get("ClosedAt", ""),
+        "categories": list(CATEGORIES),
+    }
 
 
 def _enclosing_project(path) -> Path | None:

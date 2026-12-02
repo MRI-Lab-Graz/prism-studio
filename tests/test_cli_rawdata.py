@@ -105,6 +105,19 @@ def test_methods_regenerates(project):
     assert (project / "code" / "methods.md").is_file()
 
 
+def test_status_prints_the_state_studio_shows(project, capsys):
+    _run_cli(["rawdata", "status", "--project", str(project), "--json"])
+    assert json.loads(capsys.readouterr().out)["closed"] is False
+    _close(project, "--exclusion", "sub-001:dropout:left", "--no-deviations")
+    capsys.readouterr()
+    _run_cli(["rawdata", "status", "--project", str(project), "--json"])
+    state = json.loads(capsys.readouterr().out)
+    assert state["closed"] is True and state["version"] == 1
+    assert state["exclusions"][0]["Participant"] == "sub-001"
+    _run_cli(["rawdata", "status", "--project", str(project)])
+    assert "closed" in capsys.readouterr().out.lower()
+
+
 def test_reopen(project, capsys):
     _close(project, "--no-exclusions", "--no-deviations")
     _run_cli(["rawdata", "reopen", "--project", str(project), "--reason", "late participant"])

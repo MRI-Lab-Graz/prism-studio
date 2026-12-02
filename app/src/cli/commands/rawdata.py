@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import sys
 
 from src.rawdata_state import (
-    RawDataGateError,
     close_rawdata,
+    rawdata_state,
     reopen_rawdata,
     write_methods_summary,
 )
@@ -60,6 +61,21 @@ def cmd_rawdata_reopen(args) -> None:
         print(f"Error: {exc}")
         sys.exit(2)
     print(f"Rawdata reopened (version {marker['Version']}).")
+
+
+def cmd_rawdata_status(args) -> None:
+    state = rawdata_state(args.project)
+    if args.json:
+        print(json.dumps(state, indent=2, ensure_ascii=False))
+        return
+    if not state["closed"]:
+        print("Rawdata is open.")
+        return
+    print(f"Rawdata is closed (version {state['version']}, {state['closed_at']}).")
+    for entry in state["exclusions"]:
+        session = f" (session {entry['Session']})" if entry.get("Session") else ""
+        print(f"  {entry['Participant']}{session}: {entry['Category']}, {entry['Reason']}")
+    print(f"Deviations: {state['deviations'] or 'none'}")
 
 
 def cmd_rawdata_methods(args) -> None:

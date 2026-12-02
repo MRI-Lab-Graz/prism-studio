@@ -649,6 +649,9 @@ def build_prism_tools_parsers(
     parser_rawdata_reopen = rawdata_subparsers.add_parser("reopen", help="Reopen closed rawdata")
     parser_rawdata_reopen.add_argument("--project", required=True, help="Project root or project.json path")
     parser_rawdata_reopen.add_argument("--reason", required=True, help="Why the rawdata is reopened")
+    parser_rawdata_status = rawdata_subparsers.add_parser("status", help="Show whether the rawdata is open or closed")
+    parser_rawdata_status.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_rawdata_status.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     parser_rawdata_methods = rawdata_subparsers.add_parser(
         "methods", help="Regenerate code/methods.md from the data and the declared exclusions"
     )

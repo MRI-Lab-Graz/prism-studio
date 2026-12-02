@@ -675,6 +675,7 @@ python prism_tools.py rawdata close --project /path/to/project \
     (--deviations "Scanner upgrade after sub-020" | --no-deviations) [--yes]
 python prism_tools.py rawdata reopen --project /path/to/project --reason "late participant"
 python prism_tools.py rawdata methods --project /path/to/project
+python prism_tools.py rawdata status --project /path/to/project [--json]
 ```
 
 Ends the rawdata phase: all data is in, work continues in derivatives. `close` writes the

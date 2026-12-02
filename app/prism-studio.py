@@ -739,6 +739,11 @@ modular_blueprints = [
         "session_map",
     ),
     (
+        "src.web.blueprints.rawdata_blueprint",
+        "rawdata_bp",
+        "rawdata",
+    ),
+    (
         "src.web.blueprints.item_map_blueprint",
         "item_map_bp",
         "item_map",
