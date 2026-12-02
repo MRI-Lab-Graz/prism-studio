@@ -65,13 +65,26 @@ def rawdata_lock_context(project_path, endpoint) -> dict:
     }
 
 
-def _target_project():
-    """The project a writer route works on: the one it names (query, JSON or form), else the open project."""
-    named = request.args.get("project_path")
-    if not named:
-        body = request.get_json(silent=True)
-        named = body.get("project_path") if isinstance(body, dict) else None
-    return named or request.form.get("project_path") or session.get("current_project_path")
+# What the writer routes call the folder or file they write to (a source or a library is never one of these).
+_TARGET_KEYS = ("project_path", "dataset_path", "path", "file_path")
+
+
+def _named_targets() -> list[str]:
+    """Every project, folder or file the request names as its target (query, JSON or form)."""
+    body = request.get_json(silent=True)
+    sources = [request.args, request.form, body if isinstance(body, dict) else {}]
+    return [v for source in sources for key in _TARGET_KEYS if isinstance(v := source.get(key), str) and v.strip()]
+
+
+def _refusal(path) -> str | None:
+    """Why `path` may not be written ('' when it may); None when it cannot be read as a path (the route rejects it)."""
+    try:
+        require_rawdata_open(path)
+    except RawDataClosedError as exc:
+        return str(exc)
+    except (ValueError, OSError):
+        return None
+    return ""
 
 
 def install_rawdata_guard(app: Flask) -> None:
@@ -79,11 +92,11 @@ def install_rawdata_guard(app: Flask) -> None:
     def _refuse_writes_on_closed_rawdata():
         if request.endpoint not in RAWDATA_WRITER_ENDPOINTS or request.method not in _WRITING_METHODS:
             return None
-        project = _target_project()
-        if not project:
-            return None
-        try:
-            require_rawdata_open(project)
-        except RawDataClosedError as exc:
-            return jsonify({"success": False, "ok": False, "error": str(exc), "code": "rawdata_closed"}), 409
+        answers = [_refusal(target) for target in _named_targets()]
+        open_project = session.get("current_project_path")
+        if open_project and all(answer is None for answer in answers):  # nothing named that can be read: the open project
+            answers.append(_refusal(open_project))
+        message = next((answer for answer in answers if answer), "")
+        if message:
+            return jsonify({"success": False, "ok": False, "error": message, "code": "rawdata_closed"}), 409
         return None

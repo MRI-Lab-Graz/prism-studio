@@ -116,6 +116,34 @@ def test_an_explicit_project_path_is_the_target_not_the_session_project(bare):
     assert client.post("/writer", data={"project_path": closed}).status_code == 409  # form upload
 
 
+@pytest.mark.parametrize("key", ["project_path", "dataset_path", "path", "file_path"])
+def test_every_key_a_route_names_its_target_with_is_checked(bare, key):
+    client, tmp = bare
+    closed = _project(tmp / "closed", closed=True)
+    other = _project(tmp / "open", closed=False)
+    _session(client, other)  # the open project is open; the request names another one
+    assert client.post("/writer", json={key: closed}).status_code == 409
+    assert client.post("/writer", json={key: str(Path(closed) / "sub-001" / "x.tsv")}).status_code == 409  # inside it
+    _session(client, closed)
+    assert client.post("/writer", json={key: other}).status_code == 200
+
+
+def test_every_named_target_is_checked_not_only_the_first(bare):
+    client, tmp = bare
+    closed = _project(tmp / "closed", closed=True)
+    other = _project(tmp / "open", closed=False)
+    assert client.post("/writer", json={"project_path": other, "path": closed}).status_code == 409
+
+
+def test_a_malformed_target_is_ignored_not_a_crash(bare):
+    client, tmp = bare
+    _session(client, _project(tmp / "p", closed=True))
+    for bad in (123, ["x"], {"a": 1}, "\0", ""):
+        response = client.post("/writer", json={"project_path": bad})
+        assert response.status_code == 409  # falls back to the open (closed) project; never a 500
+    assert client.post("/writer?project_path=%00").status_code == 409
+
+
 def test_a_reopened_project_is_writable_again(bare):
     client, tmp = bare
     path = _project(tmp / "p", closed=True)
