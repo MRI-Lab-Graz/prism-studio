@@ -1,6 +1,6 @@
 {
   "title": "PRISM: an extensible data-and-sidecar model for describing and validating research data",
-  "description": "PRISM (Principled Research Information & Sidecar Model) is a BIDS-compatible validator and toolkit for research data. It pairs every data file with a JSON sidecar of the same name using extensible, lab-definable schemas, so an instrument PRISM has never encountered can be fully described and validated without modifying the software. PRISM ships a validator, format converters, and PRISM Studio, a local graphical interface paired with a matching command-line interface. Its current modalities and template library are oriented toward psychological research, but the underlying mechanism is domain-agnostic.",
+  "description": "<p>PRISM (Principled Research Information & Sidecar Model) is a BIDS-compatible validator and toolkit for research data. It pairs every data file with a JSON sidecar of the same name using extensible, lab-definable schemas, so an instrument PRISM has never encountered can be fully described and validated without modifying the software. PRISM ships a validator, format converters, and PRISM Studio, a local graphical interface paired with a matching command-line interface. Its current modalities and template library are oriented toward psychological research, but the underlying mechanism is domain-agnostic.</p><p>Install: <code>pip install prism-validator</code> (<a href=\"https://pypi.org/project/prism-validator/\">PyPI</a>), container image <code>ghcr.io/mri-lab-graz/prism-validator</code>. Documentation: <a href=\"https://prism-studio.readthedocs.io/en/latest/\">ReadTheDocs</a>. Source and issues: <a href=\"https://github.com/MRI-Lab-Graz/prism-studio\">GitHub</a>.</p>",
   "creators": [
     {
       "name": "Koschutnig, Karl",
@@ -27,7 +27,10 @@
     "validation",
     "JSON schema",
     "BIDS",
-    "psychology"
+    "psychology",
+    "PRISM Studio",
+    "command-line tool",
+    "FAIR data"
   ],
   "related_identifiers": [
     {
@@ -38,6 +41,21 @@
     {
       "identifier": "https://prism-studio.readthedocs.io/en/latest/",
       "relation": "isDocumentedBy",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://pypi.org/project/prism-validator/",
+      "relation": "isAlternateIdentifier",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://ghcr.io/mri-lab-graz/prism-validator",
+      "relation": "isAlternateIdentifier",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/MRI-Lab-Graz/prism-studio/issues",
+      "relation": "isSupplementTo",
       "scheme": "url"
     }
   ]
