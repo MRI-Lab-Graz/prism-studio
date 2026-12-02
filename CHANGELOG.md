@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Neurobagel:** `gender` is no longer treated as biological sex, and the sex value `O` has its term (`snomed:32570681000036106`).
 
 ### Added
+- **Close the rawdata of a project.** When all data is in and work continues in derivatives, `prism_tools rawdata close` (Studio: the **Rawdata** card on the Projects page) ends the rawdata phase; `rawdata reopen --reason`, `rawdata methods` and `rawdata status [--json]` complete it. Closing needs the missing data and dropouts declared (the **Missing Files** table of the project page has entries, or `--no-missing-data`), the deviations declared (`--deviations` or `--no-deviations`), no validator errors, the required project fields, and at least one participant. It writes the `RawData` block of `project.json` (`Status`, `Version`, `Exclusions`, `Deviations`, `ReopenLog`), which Worldline reads to make the rawdata read-only, and `code/methods.md`. While closed, the commands and the Studio routes that change rawdata refuse, and the converter, file-management and JSON-editor pages are greyed out. Missing Files has two new reasons: **Excluded (criteria)** and **Excluded (data quality)**. See `docs/CLI_REFERENCE.md`.
 - Validation now says when a newer schema exists than the one a project pins. You decide: `modality-version update` or `freeze`, or the Update and Keep buttons on the Validate page.
 
 ### Fixed
