@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from src.project_ready import ProjectNotReadyError, require_project_ready
+from src.rawdata_state import RawDataClosedError, require_rawdata_open
 
 CommandHandler = Callable[[Namespace], None]
 
@@ -26,6 +27,57 @@ GATE_EXEMPT_COMMANDS = {
     "preregistration",  # a draft is prepared before the project is complete
     "methods",  # like the GUI routes: gaps are reported as warnings, not blocked
 }
+
+
+# Commands that change rawdata, as (command, action): refused while the project's rawdata is closed.
+# Every other command is listed with a reason in tests/test_rawdata_guard_cli.py (NOT_WRITERS), so a new
+# command cannot be forgotten. What a writer writes to is its --project, --output or --file (never
+# --dataset/--input, which are read).
+RAWDATA_WRITERS = {
+    ("convert", "physio"),
+    ("wide-to-long", None),
+    ("anonymize", None),
+    ("participants", "convert"),
+    ("participants", "merge"),
+    ("participants", "fix-bids"),
+    ("participants", "save-schema"),
+    ("project", "delete"),
+    ("project", "fix"),
+    ("survey", "convert"),
+    ("survey", "import-limesurvey"),
+    ("survey", "import-codebook"),
+    ("survey", "import-pavlovia"),
+    ("biometrics", "convert"),
+    ("physio", "batch-convert"),
+    ("biosample", "import"),
+    ("biosample", "migrate-wide"),
+    ("environment", "convert"),
+    ("dataset", "rename-subjects"),
+    ("dataset", "rewrite-entities"),
+    ("dataset", "rename-sessions"),
+    ("dataset", "renumber-runs"),
+    ("dataset", "undo"),
+    ("file-management", "delete-files"),
+    ("file-management", "remove-scans-tsv"),
+    ("file-management", "rename-physio"),
+    ("json-editor", "save"),
+}
+_WRITE_TARGET_ARGS = ("project", "output", "file")
+
+
+def _refuse_if_rawdata_closed(args: Namespace) -> None:
+    action = getattr(args, "action", None) or getattr(args, "modality", None)
+    if (args.command, action) not in RAWDATA_WRITERS:
+        return
+    for name in _WRITE_TARGET_ARGS:
+        value = getattr(args, name, None)
+        if not value:
+            continue
+        try:
+            require_rawdata_open(value)
+        except RawDataClosedError as exc:
+            print(f"Error: {exc}")
+            sys.exit(2)
 
 
 def project_path_from_args(args: Namespace) -> str | None:
@@ -62,6 +114,8 @@ def dispatch_prism_tools(
                     "StudyDesign.Timepoints (single or multiple)."
                 )
                 sys.exit(2)
+
+    _refuse_if_rawdata_closed(args)
 
     if args.command == "anonymize":
         handlers["anonymize"](args)

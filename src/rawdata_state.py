@@ -62,9 +62,22 @@ def rawdata_status(project_path) -> str:
     return "closed" if _marker(_read(_root(project_path))).get("Status") == "closed" else "open"
 
 
-def require_rawdata_open(project_path) -> None:
-    """Call at the start of every command that writes rawdata. A folder without project.json is never gated."""
-    if rawdata_status(project_path) == "closed":
+def _enclosing_project(path) -> Path | None:
+    """The nearest folder at or above `path` that holds a project.json (a file path starts at its folder)."""
+    start = Path(path).expanduser().resolve()
+    for folder in (start, *start.parents):
+        if (folder / "project.json").is_file():
+            return folder
+    return None
+
+
+def require_rawdata_open(path) -> None:
+    """Call before every command that writes rawdata; `path` is the project or anything inside it.
+
+    A path that is not in a project is never gated.
+    """
+    project = _enclosing_project(path)
+    if project is not None and rawdata_status(project) == "closed":
         raise RawDataClosedError(
             "The rawdata of this project is closed. Reopen it with "
             "`prism_tools rawdata reopen --project <path> --reason <text>` to change it."
