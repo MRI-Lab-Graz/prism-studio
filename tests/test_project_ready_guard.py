@@ -142,3 +142,9 @@ def test_the_409_body_says_success_false_like_the_other_error_responses(client):
     (root / "project.json").write_text(json.dumps({}), encoding="utf-8")
     _set_project(c, root)
     assert c.post("/api/tool").get_json()["success"] is False
+
+
+def test_reading_the_rawdata_state_stays_open_like_rawdata_status():
+    assert is_gate_exempt("/api/rawdata", "GET")
+    assert not is_gate_exempt("/api/rawdata/close", "POST")
+    assert not is_gate_exempt("/api/rawdata/reopen", "POST")

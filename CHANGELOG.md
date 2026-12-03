@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Reading the rawdata state works on an unfinished project** (`rawdata status` and the project page). Closing, reopening and `rawdata methods` still need the required project fields.
 - **Negative answer codes were exported to LimeSurvey without their minus sign.** On a scale from -3 to 3 (e.g. `febo`), an answer of -3 was read back as 3 without any message, and positive answers were rejected. -3 is now exported as `N3` and read back as -3. **A survey exported before this fix still has the old codes: check data already converted from it, and export it again before collecting more.**
 - **Survey conversion writes the template's code** when a response holds LimeSurvey's short form of it (`nonry` → `nonbinary`); before, the short form was accepted and written as it was.
 - **LimeSurvey archives made from the sociodemographics template import with the template's codes again.** LimeSurvey answer codes have 5 characters, so `nonbinary`, `trans_man`, `trans_woman` and `n/a` came back as `nonry`, `traan`, `tran1` and `na` (`trans_woman` could not be translated back at all). The participants import now restores them, says so, and lists every template option with its label in the annotation panel and in `participants.json`. This applies only when the archive's answer codes and labels are the template's.
