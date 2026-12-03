@@ -103,7 +103,8 @@ def dispatch_prism_tools(
     root_parser = parsers["root"]
 
     diagnostic = args.command == "datalad" and getattr(args, "action", None) == "doctor"
-    if args.command not in GATE_EXEMPT_COMMANDS and not diagnostic:
+    read_only = args.command == "rawdata" and getattr(args, "action", None) == "status"
+    if args.command not in GATE_EXEMPT_COMMANDS and not (diagnostic or read_only):
         project = project_path_from_args(args)
         if project:
             try:
