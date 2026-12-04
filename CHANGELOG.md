@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **New logo** (brain, test tube, survey and eye icons) in the README, the documentation and Studio. The light splitting into its colours is animated: it loops in the README and on the documentation front page and plays once on the Studio home page (a still image with reduced motion). The logo in the terminal at Studio startup is animated too, in a colour terminal that is wide enough.
+
 ### Fixed
 - **Windows: a request naming a path with a null byte no longer passes the closed-rawdata lock** in Studio; as on macOS and Linux, the open project is checked instead.
 - **Reading the rawdata state works on an unfinished project** (`rawdata status` and the project page). Closing, reopening and `rawdata methods` still need the required project fields.

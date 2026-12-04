@@ -257,13 +257,15 @@ def _startup_colorize(text: str, tone: str) -> str:
 _RAINBOW = ("red", "orange", "yellow", "green", "blue", "violet")
 
 
-def _startup_logo() -> str:
+def _startup_logo(columns: Optional[int] = None) -> str:
     """The PRISM logo: a beam enters the prism on the left and fans out as a rainbow. The name sits on the
-    prism's base and the version in the white beam."""
+    prism's base and the version in the white beam. `columns` is how far the light has travelled (animation);
+    None is the finished logo."""
     from src import __version__
 
     version = f" v{__version__} "
     base = max(13, len(version) + 11)  # columns left of the apex; wide enough for the version in the beam
+    beam_width = base - 5  # the beam row's length: how far the light travels before it splits
     rows = []
     for r in range(9):
         left = base - r
@@ -272,12 +274,45 @@ def _startup_logo() -> str:
         row = " " * left
         if r == 5:
             pad = left - len(version)
-            row = _startup_colorize("=" * (pad // 2) + version + "=" * (pad - pad // 2), "beam")
+            beam = "=" * (pad // 2) + version + "=" * (pad - pad // 2)
+            row = _startup_colorize(beam[:columns].ljust(left), "beam")
         row += _startup_colorize(face, "prism")
         if r >= 3:
-            row += _startup_colorize("=" * (4 + 2 * (r - 3)), _RAINBOW[r - 3])
+            ray = 4 + 2 * (r - 3)
+            if columns is not None:  # each colour leaves the prism two steps after the one above it
+                ray = max(0, min(ray, columns - beam_width - 2 * (r - 3)))
+            row += _startup_colorize("=" * ray, _RAINBOW[r - 3])
         rows.append(row)
     return "\n".join(rows)
+
+
+def _startup_logo_frames() -> list[str]:
+    """The logo column by column, until it is the finished one."""
+    finished = _startup_logo()
+    frames = [_startup_logo(0)]
+    while frames[-1] != finished:
+        frames.append(_startup_logo(len(frames)))
+    return frames
+
+
+def _print_startup_logo() -> None:
+    """Print the logo, drawn in place once if this is a colour terminal wide enough that no row wraps."""
+    import re
+    import shutil
+    import time
+
+    from src.cross_platform import supports_ansi_color
+
+    logo = _startup_logo()
+    widest = len(re.sub(r"\x1b\[[0-9;]*m", "", logo.splitlines()[-1]))
+    if not supports_ansi_color() or shutil.get_terminal_size().columns <= widest:
+        print(logo)
+        return
+    for number, frame in enumerate(_startup_logo_frames()):
+        if number:
+            sys.stdout.write("\033[9F")  # back to the first of the 9 rows; rows only ever grow
+        print(frame, flush=True)
+        time.sleep(0.025)
 
 
 # Answer -v/--help at once: before the banner, pre-flight checks and app setup below.
@@ -377,7 +412,7 @@ def _print_startup_intro() -> None:
     print(_startup_colorize("MRI-LAB Graz", "accent"))
     print(_startup_colorize("Structured research data, without the friction.", "muted"))
     print()
-    print(_startup_logo())
+    _print_startup_logo()
     print()
     print(_startup_colorize("You need friction to walk. Not to work.", "muted"))
     print()

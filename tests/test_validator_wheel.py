@@ -228,7 +228,7 @@ def test_wheel_long_description_has_absolute_urls(wheel):
     version = re.search(r'__version__ = "([^"]+)"', src).group(1)
     z = zipfile.ZipFile(wheel)
     meta = z.read(next(n for n in z.namelist() if n.endswith("METADATA"))).decode()
-    assert f"raw.githubusercontent.com/MRI-Lab-Graz/prism-studio/v{version}/docs/img/prism_logo.png" in meta
+    assert f"raw.githubusercontent.com/MRI-Lab-Graz/prism-studio/v{version}/docs/img/prism_logo_animated.webp" in meta
     assert 'src="docs/' not in meta
     assert "](docs/" not in meta
     assert "](ROADMAP.md)" not in meta

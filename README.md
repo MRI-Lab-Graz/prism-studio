@@ -1,5 +1,5 @@
 <p align="center">
-	<img src="docs/img/prism_logo.png" alt="PRISM Logo" width="560">
+	<img src="docs/img/prism_logo_animated.webp" alt="PRISM Logo" width="560">
 </p>
 
 <h1 align="center">PRISM Studio</h1>
