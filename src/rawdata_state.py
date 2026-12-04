@@ -117,6 +117,8 @@ def rawdata_state(project_path) -> dict:
 
 def _enclosing_project(path) -> Path | None:
     """The nearest folder at or above `path` that holds a project.json (a file path starts at its folder)."""
+    if "\0" in str(path):  # Windows' resolve() would accept it, as a path outside every project
+        raise ValueError("embedded null character in path")
     start = Path(path).expanduser().resolve()
     for folder in (start, *start.parents):
         if (folder / "project.json").is_file():

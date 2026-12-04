@@ -206,3 +206,15 @@ def test_the_real_app_still_lets_a_closed_project_be_reopened(studio, tmp_path):
         s["current_project_path"] = project
     response = client.post("/api/rawdata/reopen", json={"project_path": project, "reason": "late participant"})
     assert response.status_code == 200
+
+
+def test_a_null_byte_target_is_ignored_where_resolve_accepts_it(bare, monkeypatch):
+    """Windows' resolve() returns a path with a null byte as it is instead of raising (the nightly Windows failure)."""
+    resolve = Path.resolve
+    monkeypatch.setattr(
+        Path, "resolve", lambda self, strict=False: self.absolute() if "\0" in str(self) else resolve(self, strict)
+    )
+    client, tmp = bare
+    _session(client, _project(tmp / "p", closed=True))
+    assert client.post("/writer", json={"project_path": "\0"}).status_code == 409
+    assert client.post("/writer?project_path=%00").status_code == 409
