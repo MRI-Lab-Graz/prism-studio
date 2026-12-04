@@ -66,7 +66,11 @@ def written_files(project):
 @pytest.mark.usefixtures("longitudinal")
 @pytest.mark.usefixtures("project_with_demo")
 def test_survey_convert_writes_prism_files_in_the_session_exactly_as_typed(app_page, studio_url, tmp_path, project, session):
+    app_page.allowed_http[400] = "/api/survey-detect-version-contexts"  # it may run before the session is typed
     open_survey_tab(app_page, studio_url)
+
+    with app_page.expect_response("**/api/survey-detect-version-contexts"):  # force that order (seen on macOS)
+        select_survey_file(app_page, tmp_path)
 
     convert_survey(app_page, tmp_path, session)
 
