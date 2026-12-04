@@ -19,6 +19,12 @@ export function closePayload({ projectPath, noMissingData, deviations, noDeviati
     };
 }
 
+/** Which of the two required declarations are made, matching what `rawdata close` accepts (badge colour only). */
+export const declared = ({ missingFiles, noMissingData, deviations, noDeviations }) => ({
+    missing: (missingFiles > 0) !== Boolean(noMissingData),
+    deviations: Boolean(String(deviations || '').trim() || noDeviations),
+});
+
 const byId = (id) => document.getElementById(id);
 const listItems = (lines) => lines.map((text) => Object.assign(document.createElement('li'), { textContent: text }));
 
@@ -26,6 +32,7 @@ export function initRawdataCard({ fetchWithApiFallback }) {
     const card = byId('rawdataCard');
     if (!card) return;
     let projectPath = '';
+    let missingFiles = 0;
 
     const statusBadge = byId('rawdataStatus');
     const openView = byId('rawdataOpenView');
@@ -44,6 +51,18 @@ export function initRawdataCard({ fetchWithApiFallback }) {
         confirmButton.classList.toggle('d-none', !needsConfirmation);
     };
 
+    const paintBadges = () => {
+        const done = declared({
+            missingFiles,
+            noMissingData: byId('rawdataNoMissingData').checked,
+            deviations: byId('rawdataDeviations').value,
+            noDeviations: byId('rawdataNoDeviations').checked,
+        });
+        const paint = (inputId, ok) => window.StudioTheme.paintRequired(byId(inputId).closest('.mb-3'), ok ? 'declared' : '');
+        paint('rawdataNoMissingData', done.missing);
+        paint('rawdataDeviations', done.deviations);
+    };
+
     const render = (state) => {
         card.classList.remove('d-none');
         const closed = state.closed;
@@ -53,6 +72,8 @@ export function initRawdataCard({ fetchWithApiFallback }) {
         closedView.classList.toggle('d-none', !closed);
         showProblems([], false);
         byId('rawdataMissingSummary').textContent = missingFilesSummary(state.missing_files);
+        missingFiles = state.missing_files;
+        paintBadges();
         if (closed) {
             const lines = state.exclusion_lines.length
                 ? state.exclusion_lines
@@ -118,6 +139,8 @@ export function initRawdataCard({ fetchWithApiFallback }) {
         }
     }
 
+    openView.addEventListener('input', paintBadges);
+    openView.addEventListener('change', paintBadges);
     byId('rawdataClose').addEventListener('click', () => close(false));
     confirmButton.addEventListener('click', () => close(true));
     byId('rawdataRefresh').addEventListener('click', () => load(projectPath));
