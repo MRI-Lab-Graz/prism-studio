@@ -211,12 +211,15 @@ class _Terminal(__import__("io").StringIO):
         return True
 
 
-@pytest.mark.parametrize("columns, animated", [(120, True), (30, False)])
-def test_the_logo_is_animated_only_where_it_fits(prism_studio_module, monkeypatch, columns, animated):
+@pytest.mark.parametrize("columns, lines, animated", [(120, 40, True), (30, 40, False), (120, 6, False)])
+def test_the_logo_is_animated_only_where_it_fits(prism_studio_module, monkeypatch, columns, lines, animated):
     out = _Terminal()
     monkeypatch.setattr(sys, "stdout", out)
     monkeypatch.setenv("TERM", "xterm")
     monkeypatch.setenv("COLUMNS", str(columns))
+    monkeypatch.setenv("LINES", str(lines))
+    # on Windows the real console is asked, which is a pipe in CI
+    monkeypatch.setattr("src.cross_platform._enable_windows_vt", lambda: True)
     monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.setattr("time.sleep", lambda seconds: None)
 

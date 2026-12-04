@@ -193,6 +193,7 @@ def _pypi_readme(text):
     "src, want",
     [
         ('<img src="docs/img/prism_logo.png" width="5">', f'<img src="{RAW}docs/img/prism_logo.png" width="5">'),
+        ('<source srcset="docs/img/a.png">', f'<source srcset="{RAW}docs/img/a.png">'),
         ("![x](docs/img/a.png)", f"![x]({RAW}docs/img/a.png)"),
         ("[t](docs/specs/entities.md)", f"[t]({BLOB}docs/specs/entities.md)"),
         ('<a href="ROADMAP.md">r</a>', f'<a href="{BLOB}ROADMAP.md">r</a>'),

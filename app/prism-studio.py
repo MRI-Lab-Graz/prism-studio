@@ -296,7 +296,8 @@ def _startup_logo_frames() -> list[str]:
 
 
 def _print_startup_logo() -> None:
-    """Print the logo, drawn in place once if this is a colour terminal wide enough that no row wraps."""
+    """Print the logo, drawn in place once if this is a colour terminal in which no row wraps and
+    all 9 rows fit above the cursor."""
     import re
     import shutil
     import time
@@ -305,7 +306,8 @@ def _print_startup_logo() -> None:
 
     logo = _startup_logo()
     widest = len(re.sub(r"\x1b\[[0-9;]*m", "", logo.splitlines()[-1]))
-    if not supports_ansi_color() or shutil.get_terminal_size().columns <= widest:
+    size = shutil.get_terminal_size()
+    if not supports_ansi_color() or size.columns <= widest or size.lines < 10:
         print(logo)
         return
     for number, frame in enumerate(_startup_logo_frames()):
