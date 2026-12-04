@@ -78,6 +78,8 @@ def _named_targets() -> list[str]:
 
 def _refusal(path) -> str | None:
     """Why `path` may not be written ('' when it may); None when it cannot be read as a path (the route rejects it)."""
+    if "\0" in str(path):  # not a path anywhere, but Windows resolves it without complaint
+        return None
     try:
         require_rawdata_open(path)
     except RawDataClosedError as exc:

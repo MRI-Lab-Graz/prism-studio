@@ -144,6 +144,14 @@ def test_a_malformed_target_is_ignored_not_a_crash(bare):
     assert client.post("/writer?project_path=%00").status_code == 409
 
 
+def test_a_nul_in_a_target_does_not_pass_where_resolving_it_does_not_raise(bare, monkeypatch):
+    """Windows resolves such a path without an error: it then looked like a writable folder outside any project."""
+    client, tmp = bare
+    _session(client, _project(tmp / "p", closed=True))
+    monkeypatch.setattr(Path, "resolve", lambda self, strict=False: self.absolute())
+    assert client.post("/writer", json={"project_path": "\0"}).status_code == 409
+
+
 def test_a_reopened_project_is_writable_again(bare):
     client, tmp = bare
     path = _project(tmp / "p", closed=True)
