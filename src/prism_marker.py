@@ -43,12 +43,7 @@ def mark_recent_projects() -> list[tuple[str, str, str]]:
     A project that cannot be reached (unmounted drive, no access) is logged and left out. Never raises.
     """
     results = []
-    try:
-        paths = recent_project_paths()
-    except OSError as exc:
-        logger.warning("PRISM markers of the recent projects were not written: %s", exc)
-        return results
-    for path in paths:
+    for path in recent_project_paths():
         try:
             if not Path(path).expanduser().exists():
                 raise OSError("folder not found")

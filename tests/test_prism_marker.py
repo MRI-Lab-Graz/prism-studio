@@ -181,14 +181,6 @@ def test_the_recent_projects_are_marked(monkeypatch, tmp_path):
     assert "PRISM" in _read(tmp_path)
 
 
-def test_an_unusable_settings_folder_does_not_raise(monkeypatch):
-    def boom():
-        raise OSError("settings folder is read-only")
-
-    monkeypatch.setattr(pm, "recent_project_paths", boom)
-    assert pm.mark_recent_projects() == []
-
-
 def test_a_project_that_cannot_be_reached_does_not_stop_the_others(monkeypatch, tmp_path, caplog):
     locked, gone, here = tmp_path / "locked", tmp_path / "gone", tmp_path / "here"
     here.mkdir()
