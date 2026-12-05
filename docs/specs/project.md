@@ -14,6 +14,7 @@ and drives the methods text, the eligibility checks and the procedure checks.
 | `Sessions`, `TaskDefinitions` | The declared procedure. The validator compares it with what is on disk (`PRISM701`-`PRISM706`) |
 | `Conditions`, `Procedure` | Experimental groups and extra procedural detail |
 | `Preregistration` | Optional data status, hypotheses, outcomes and analysis plan for the AsPredicted-style draft |
+| `PRISM` | Says that the folder is a PRISM project, with the PRISM version that added the statement. Written by PRISM, never by hand |
 | `RawData` | Whether the rawdata is open or closed (all data in, work continues in derivatives), with the declared dropouts, exclusions and deviations. Written by `prism_tools rawdata close` and `reopen`, never by hand |
 | `SchemaVersions`, `SchemaVersionsAcknowledged` | The schema version each modality is validated against in this project (see [Schema versioning](../SCHEMA_VERSIONING.md)) |
 
@@ -109,6 +110,8 @@ Generated from [`app/schemas/stable/project.schema.json`](../../app/schemas/stab
 | `Procedure.Debriefing` | string | no | Debriefing procedure (if applicable) |
 | `Procedure.QualityControl` | array | no | Quality control measures (e.g., 'Attention checks', 'Minimum completion time') |
 | `Procedure.MissingDataHandling` | string | no | How missing data was handled |
+| `PRISM` | object | no | Says this folder is a PRISM project; Version is the PRISM that added the marker. Written by PRISM, never edited. Worldline reads it. |
+| `PRISM.Version` | string | yes |  |
 | `RawData` | object | no | Whether the project's rawdata is still being collected (open) or all data is in and work continues in derivatives (closed). Written by `prism_tools rawdata clo… |
 | `RawData.Status` |  | yes | closed: no command changes the rawdata until it is reopened Allowed: `open`, `closed`. |
 | `RawData.Version` | integer | no | Starts at 1 and is raised by every reopen, so derivatives can record which rawdata they used |

@@ -399,6 +399,15 @@
         }
       }
     },
+    "PRISM": {
+      "type": "object",
+      "description": "Says this folder is a PRISM project; Version is the PRISM that added the marker. Written by PRISM, never edited. Worldline reads it.",
+      "required": ["Version"],
+      "additionalProperties": false,
+      "properties": {
+        "Version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" }
+      }
+    },
     "RawData": {
       "type": "object",
       "description": "Whether the project's rawdata is still being collected (open) or all data is in and work continues in derivatives (closed). Written by `prism_tools rawdata close|reopen` (and the Rawdata card of Studio); Worldline reads Status to make the rawdata read-only. Do not edit by hand.",
