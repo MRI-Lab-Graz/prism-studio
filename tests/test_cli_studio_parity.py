@@ -724,3 +724,28 @@ def test_a_vocabulary_given_twice_is_refused_in_the_cli_and_in_studio(capsys):
     with Flask(__name__).test_request_context("/", method="POST", json=body):
         response = propose_metric()
     assert "twice" in str(response[0].get_json())
+
+
+def test_marking_a_prism_project_writes_the_same_file_in_the_cli_and_in_studio(tmp_path):
+    import os
+
+    from flask import Flask
+
+    from src.cli.commands.project import cmd_project_mark
+    from src.web.blueprints.projects import set_current_project
+
+    cli_project, studio_project = tmp_path / "cli", tmp_path / "studio"
+    cli_project.mkdir()
+    (cli_project / "project.json").write_text(json.dumps({**READY_PROJECT, "TaskDefinitions": {}}), encoding="utf-8")
+    (cli_project / "dataset_description.json").write_text('{"BIDSVersion": "1.10.1"}', encoding="utf-8")
+    shutil.copytree(cli_project, studio_project)
+    app = Flask(__name__)
+    app.secret_key = os.urandom(32)
+
+    cmd_project_mark(SimpleNamespace(project=str(cli_project), recent=False))
+    with app.test_request_context("/api/projects/current", method="POST"):
+        set_current_project(str(studio_project), "x")
+
+    marked = (cli_project / "project.json").read_bytes()
+    assert b'"PRISM"' in marked
+    assert (studio_project / "project.json").read_bytes() == marked

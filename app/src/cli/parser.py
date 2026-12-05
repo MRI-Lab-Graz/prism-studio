@@ -791,6 +791,12 @@ def build_prism_tools_parsers(
     parser_project_fixable = project_subparsers.add_parser(
         "fixable", help="List what 'project fix' can repair (missing dataset_description, .bidsignore, sidecar stubs)"
     )
+    parser_project_mark = project_subparsers.add_parser(
+        "mark", help="Add the PRISM marker to older projects (project.json says: this is PRISM)"
+    )
+    mark_target = parser_project_mark.add_mutually_exclusive_group(required=True)
+    mark_target.add_argument("--project", help="Project root or project.json path")
+    mark_target.add_argument("--recent", action="store_true", help="Every reachable project of the recent list")
     parser_project_delete = project_subparsers.add_parser(
         "delete", help="Delete a project folder from disk (irreversible; the name must be echoed)"
     )

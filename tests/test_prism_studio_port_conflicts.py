@@ -18,7 +18,9 @@ def _load_module_from_path(module_name: str, file_path: Path):
 
 
 @pytest.fixture
-def prism_studio_module():
+def prism_studio_module(monkeypatch):
+    # main() marks the recent projects in a thread that can outlive the test's redirected settings folder.
+    monkeypatch.setattr("src.prism_marker.mark_recent_projects", lambda: [])
     return _load_module_from_path("prism_studio_port_conflicts", PRISM_STUDIO_FILE)
 
 

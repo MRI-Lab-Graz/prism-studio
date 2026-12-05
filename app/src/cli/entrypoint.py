@@ -103,6 +103,7 @@ from src.cli.commands.project import (
     cmd_project_fix,
     cmd_project_fixable,
     cmd_project_generate_readme,
+    cmd_project_mark,
     cmd_project_regenerate_citation,
     cmd_project_set_schema_version,
 )
@@ -303,6 +304,7 @@ def main() -> None:
             "project_generate_readme": cmd_project_generate_readme,
             "project_regenerate_citation": cmd_project_regenerate_citation,
             "project_fixable": cmd_project_fixable,
+            "project_mark": cmd_project_mark,
             "project_fix": cmd_project_fix,
             "project_delete": cmd_project_delete,
             "datalad_enable": cmd_datalad_enable,

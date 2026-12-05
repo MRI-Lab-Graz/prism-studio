@@ -203,6 +203,7 @@ NOT_WRITERS = {
     ("environment", "preview"): "read",
     ("file-management", "raw-peek"): "read",
     ("json-editor", "validate"): "read",
+    ("project", "mark"): "the PRISM marker in project.json, not rawdata",
 }
 
 
