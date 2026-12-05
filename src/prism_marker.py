@@ -30,25 +30,33 @@ def mark_project(path: str | Path) -> tuple[str, str]:
     """
     try:
         status, reason = _mark(path)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:  # the files are shared data: anything can be in them
         status, reason = "failed", str(exc)
     if status == "failed":
         logger.warning("PRISM marker not written to %s: %s", path, reason)
     return status, reason
 
 
-def mark_projects(paths: list[str]) -> list[tuple[str, str, str]]:
-    """``(path, status, reason)`` for each project; a folder that is not there (unmounted drive) is left out."""
-    return [(path, *mark_project(path)) for path in paths if Path(path).expanduser().exists()]
-
-
 def mark_recent_projects() -> list[tuple[str, str, str]]:
-    """`mark_projects` for the recent list: `project mark --recent`, and Studio at start-up. Never raises."""
+    """``(path, status, reason)`` for each recent project: `project mark --recent`, and Studio at start-up.
+
+    A project that cannot be reached (unmounted drive, no access) is logged and left out. Never raises.
+    """
+    results = []
     try:
-        return mark_projects(recent_project_paths())
+        paths = recent_project_paths()
     except OSError as exc:
         logger.warning("PRISM markers of the recent projects were not written: %s", exc)
-        return []
+        return results
+    for path in paths:
+        try:
+            if not Path(path).expanduser().exists():
+                raise OSError("folder not found")
+        except (OSError, RuntimeError) as exc:  # RuntimeError: "~nobody"
+            logger.warning("PRISM marker not written to %s: %s", path, exc)
+            continue
+        results.append((path, *mark_project(path)))
+    return results
 
 
 def _mark(path: str | Path) -> tuple[str, str]:
@@ -81,17 +89,20 @@ def _mark(path: str | Path) -> tuple[str, str]:
         text += "\n"
     if b"\r\n" in raw:
         text = text.replace("\n", "\r\n")
-    _replace(project_json, text.encode("utf-8"))
+    _replace(project_json, text.encode("utf-8"), expected=raw)
     return "marked", ""
 
 
-def _replace(target: Path, content: bytes) -> None:
+def _replace(target: Path, content: bytes, *, expected: bytes) -> None:
     """Write beside the target and swap: a failed write leaves the original."""
-    handle, temp = tempfile.mkstemp(dir=target.parent, prefix=".project-", suffix=".tmp")
+    # .json: a file left behind by a quit mid-write falls under the plain-git rule of the DataLad policy.
+    handle, temp = tempfile.mkstemp(dir=target.parent, prefix=".project-", suffix=".json")
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(content)
         shutil.copymode(target, temp)
+        if target.read_bytes() != expected:  # someone saved meanwhile: theirs stays, the next opening marks it
+            raise OSError("project.json changed while it was being marked")
         os.replace(temp, target)
     finally:
         if os.path.exists(temp):

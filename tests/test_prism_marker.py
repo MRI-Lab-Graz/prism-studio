@@ -189,6 +189,54 @@ def test_an_unusable_settings_folder_does_not_raise(monkeypatch):
     assert pm.mark_recent_projects() == []
 
 
+def test_a_project_that_cannot_be_reached_does_not_stop_the_others(monkeypatch, tmp_path, caplog):
+    locked, gone, here = tmp_path / "locked", tmp_path / "gone", tmp_path / "here"
+    here.mkdir()
+    _project(here)
+    exists = Path.exists
+
+    def deny(self, *args, **kwargs):
+        if self == locked:
+            raise PermissionError("no access")
+        return exists(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "exists", deny)
+    monkeypatch.setattr(pm, "recent_project_paths", lambda: [str(locked), str(gone), str(here)])
+    assert pm.mark_recent_projects() == [(str(here), "marked", "")]
+    assert str(locked) in caplog.text and str(gone) in caplog.text  # one log line for each skipped project
+
+
+def test_absurdly_nested_json_is_skipped(tmp_path):
+    _project(tmp_path)
+    (tmp_path / "project.json").write_text("[" * 200000, encoding="utf-8")
+    assert pm.mark_project(tmp_path)[0] == "failed"
+
+
+def test_a_leftover_temp_file_would_stay_in_plain_git(tmp_path, monkeypatch):
+    """Studio may be quit mid-write; the DataLad policy keeps *.json out of the annex."""
+    _project(tmp_path)
+    names = []
+    monkeypatch.setattr(pm.os, "replace", lambda temp, target: names.append(Path(temp).name))
+    pm.mark_project(tmp_path)
+    assert names[0].endswith(".json")
+
+
+def test_a_save_made_while_marking_is_not_overwritten(tmp_path, monkeypatch):
+    _project(tmp_path)
+    pj = tmp_path / "project.json"
+    saved = b'{"TaskDefinitions": {}, "name": "saved meanwhile"}'
+    marker = pm.new_marker
+
+    def save_meanwhile():
+        pj.write_bytes(saved)
+        return marker()
+
+    monkeypatch.setattr(pm, "new_marker", save_meanwhile)
+    assert pm.mark_project(tmp_path)[0] == "failed"
+    assert pj.read_bytes() == saved
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["dataset_description.json", "project.json"]
+
+
 def test_studio_marks_them_at_start_up_without_waiting():
     source = (REPO / "app/prism-studio.py").read_text(encoding="utf-8")
     assert "threading.Thread(target=mark_recent_projects, daemon=True).start()" in source
