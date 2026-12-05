@@ -667,6 +667,20 @@ invented. `--format bib` writes the instrument references as BibTeX; the `.tex` 
 needs `--output` and the `python-docx` package (exit code 2 otherwise); the Studio
 Projects page offers the same downloads (Word, TeX, BibTeX).
 
+### Mark a PRISM project
+
+```bash
+python prism_tools.py project mark --project <path>   # one project
+python prism_tools.py project mark --recent           # every reachable project of the recent list
+```
+
+Adds `"PRISM": {"Version": "..."}` to `project.json`, so other tools (Worldline) can tell a PRISM project from a
+plain BIDS dataset. New projects carry it from the start; Studio runs this for the recent projects at start-up and for
+each project you open. An older project is marked only if its `project.json` has `TaskDefinitions` and
+`dataset_description.json` has a `BIDSVersion`. An existing marker is never changed, and a read-only or linked
+`project.json` is left alone. Each project is reported as `marked`, `present`, `not_prism` or `failed`; with
+`--project` the last two exit with code 1.
+
 ### Close the rawdata
 
 ```bash

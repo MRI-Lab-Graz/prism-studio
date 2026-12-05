@@ -104,7 +104,8 @@ def dispatch_prism_tools(
 
     diagnostic = args.command == "datalad" and getattr(args, "action", None) == "doctor"
     read_only = args.command == "rawdata" and getattr(args, "action", None) == "status"
-    if args.command not in GATE_EXEMPT_COMMANDS and not (diagnostic or read_only):
+    marking = args.command == "project" and getattr(args, "action", None) == "mark"  # for unfinished projects too
+    if args.command not in GATE_EXEMPT_COMMANDS and not (diagnostic or read_only or marking):
         project = project_path_from_args(args)
         if project:
             try:
@@ -221,7 +222,7 @@ def dispatch_prism_tools(
         else:
             parsers["preregistration"].print_help()
     elif args.command == "project":
-        if args.action in ("generate-readme", "regenerate-citation", "fixable", "fix", "delete", "set-schema-version"):
+        if args.action in ("generate-readme", "regenerate-citation", "fixable", "fix", "delete", "set-schema-version", "mark"):
             handlers[f"project_{args.action.replace('-', '_')}"](args)
         else:
             parsers["project"].print_help()

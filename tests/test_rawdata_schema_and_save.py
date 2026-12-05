@@ -25,6 +25,7 @@ PROJECT = {
     "Metadata": {"SchemaVersion": "1.0.0"},
     "Sessions": [],
     "TaskDefinitions": {},
+    "PRISM": {"Version": "1.0.0"},
 }
 MISSING_FILES = "sub-001 | ses-1 | survey | participant_withdrew | left\nsub-001 | | | excluded_quality |"
 
@@ -107,6 +108,7 @@ def test_commands_that_edit_project_json_keep_the_marker(tmp_path, argv):
     saved = json.loads((tmp_path / "project.json").read_text(encoding="utf-8"))
     assert saved != document, "the command must really have edited project.json, or this test proves nothing"
     assert saved["RawData"] == document["RawData"]
+    assert saved["PRISM"] == document["PRISM"]
 
 
 @pytest.fixture(scope="module")
@@ -132,3 +134,4 @@ def test_saving_study_metadata_keeps_the_marker(studio, tmp_path):
     saved = json.loads((tmp_path / "project.json").read_text(encoding="utf-8"))
     assert saved["Basics"]["Name"] == "Renamed"
     assert saved["RawData"] == before
+    assert saved["PRISM"] == PROJECT["PRISM"]

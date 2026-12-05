@@ -13,6 +13,8 @@ sys.path[:0] = [str(REPO), str(REPO / "app")]
 import src.prism_marker as pm  # noqa: E402
 from src import __version__  # noqa: E402
 
+os.environ.setdefault("PRISM_SKIP_VENV_CHECK", "1")
+
 
 def _project(root, project=None, description=None):
     (root / "project.json").write_text(json.dumps({"TaskDefinitions": {}} if project is None else project), encoding="utf-8")
@@ -131,3 +133,42 @@ def test_new_and_adopted_projects_carry_a_schema_valid_marker(tmp_path):
         marker = _read(root)["PRISM"]
         assert marker == {"Version": __version__}
         jsonschema.validate(marker, schema["properties"]["PRISM"])
+
+
+def _cli(*argv):
+    from src.cli.entrypoint import main
+
+    old, sys.argv = sys.argv, ["prism_tools.py", *map(str, argv)]
+    try:
+        main()
+    finally:
+        sys.argv = old
+
+
+def test_project_mark_works_on_an_unfinished_and_a_closed_project(tmp_path):
+    _project(tmp_path, {"TaskDefinitions": {}, "RawData": {"Status": "closed"}})
+    _cli("project", "mark", "--project", tmp_path)
+    assert "PRISM" in _read(tmp_path)
+
+
+def test_project_mark_exits_1_for_a_folder_that_is_not_prism(tmp_path, capsys):
+    with pytest.raises(SystemExit) as stop:
+        _cli("project", "mark", "--project", tmp_path)
+    assert stop.value.code == 1
+    assert "not_prism" in capsys.readouterr().out
+
+
+def test_project_mark_recent_skips_a_missing_drive(tmp_path, capsys):
+    import src.recent_projects as recent
+
+    here = tmp_path / "here"
+    here.mkdir()
+    _project(here)
+    recent.recent_projects_file().write_text(
+        json.dumps([{"path": str(tmp_path / "unmounted")}, {"path": str(here)}]), encoding="utf-8")
+    try:
+        _cli("project", "mark", "--recent")
+    finally:
+        recent.recent_projects_file().unlink()
+    out = capsys.readouterr().out
+    assert f"marked: {here}" in out and "unmounted" not in out

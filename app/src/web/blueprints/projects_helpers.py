@@ -3,6 +3,7 @@ import threading
 from pathlib import Path
 
 from src.recent_projects import RECENT_MAX, record_recent
+from src.recent_projects import recent_projects_file as _recent_projects_file
 from src.project_icons import (
     normalize_project_icon,
     resolve_project_icon,
@@ -11,8 +12,6 @@ from src.project_icons import (
 from src.project_root import (  # noqa: F401 - re-exported for blueprints
     resolve_project_root_path as _resolve_project_root_path,
 )
-
-_RECENT_PROJECTS_FILENAME = "prism_recent_projects.json"
 
 
 def _resolve_project_json_path(project_path_value: str) -> Path | None:
@@ -104,14 +103,6 @@ def _looks_like_wrong_delimiter(df, used_delimiter: str | None) -> bool:
 # The page reads the list while recording a project: without this a read can meet a half-written
 # (empty) file, and the next record then drops the history. Re-entrant: recording reads and saves.
 _RECENT_LOCK = threading.RLock()
-
-
-def _recent_projects_file() -> Path:
-    import src.config  # the settings folder tests redirect
-
-    cfg_dir = src.config._get_user_app_settings_dir()
-    cfg_dir.mkdir(parents=True, exist_ok=True)
-    return cfg_dir / _RECENT_PROJECTS_FILENAME
 
 
 def _resolve_recent_project_icon(canonical_path: str, raw_icon: object) -> str:

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from src import __version__
 from src.project_root import resolve_project_root_path
+from src.recent_projects import recent_project_paths
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,11 @@ def mark_project(path: str | Path) -> tuple[str, str]:
     if status == "failed":
         logger.warning("PRISM marker not written to %s: %s", path, reason)
     return status, reason
+
+
+def mark_projects(paths: list[str]) -> list[tuple[str, str, str]]:
+    """``(path, status, reason)`` for each project; a folder that is not there (unmounted drive) is left out."""
+    return [(path, *mark_project(path)) for path in paths if Path(path).expanduser().exists()]
 
 
 def _mark(path: str | Path) -> tuple[str, str]:
