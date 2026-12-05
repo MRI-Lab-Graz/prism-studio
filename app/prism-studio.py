@@ -1948,6 +1948,11 @@ def main():
         if args.public:
             url += f"?token={token}"
 
+    from src.prism_marker import mark_recent_projects
+
+    # In the background: a recent project on a slow network drive must not hold up the start.
+    threading.Thread(target=mark_recent_projects, daemon=True).start()
+
     startup_log_file = Path.home() / "prism_studio.log" if getattr(sys, "frozen", False) else None
     _print_startup_welcome(url, public=bool(args.public), log_file=startup_log_file)
 

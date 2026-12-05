@@ -42,6 +42,15 @@ def mark_projects(paths: list[str]) -> list[tuple[str, str, str]]:
     return [(path, *mark_project(path)) for path in paths if Path(path).expanduser().exists()]
 
 
+def mark_recent_projects() -> list[tuple[str, str, str]]:
+    """`mark_projects` for the recent list: `project mark --recent`, and Studio at start-up. Never raises."""
+    try:
+        return mark_projects(recent_project_paths())
+    except OSError as exc:
+        logger.warning("PRISM markers of the recent projects were not written: %s", exc)
+        return []
+
+
 def _mark(path: str | Path) -> tuple[str, str]:
     root = resolve_project_root_path(str(path))
     if root is None:

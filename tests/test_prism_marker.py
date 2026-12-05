@@ -172,3 +172,23 @@ def test_project_mark_recent_skips_a_missing_drive(tmp_path, capsys):
         recent.recent_projects_file().unlink()
     out = capsys.readouterr().out
     assert f"marked: {here}" in out and "unmounted" not in out
+
+
+def test_the_recent_projects_are_marked(monkeypatch, tmp_path):
+    _project(tmp_path)
+    monkeypatch.setattr(pm, "recent_project_paths", lambda: [str(tmp_path)])
+    assert pm.mark_recent_projects() == [(str(tmp_path), "marked", "")]
+    assert "PRISM" in _read(tmp_path)
+
+
+def test_an_unusable_settings_folder_does_not_raise(monkeypatch):
+    def boom():
+        raise OSError("settings folder is read-only")
+
+    monkeypatch.setattr(pm, "recent_project_paths", boom)
+    assert pm.mark_recent_projects() == []
+
+
+def test_studio_marks_them_at_start_up_without_waiting():
+    source = (REPO / "app/prism-studio.py").read_text(encoding="utf-8")
+    assert "threading.Thread(target=mark_recent_projects, daemon=True).start()" in source

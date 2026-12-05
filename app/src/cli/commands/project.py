@@ -53,10 +53,9 @@ def cmd_project_set_schema_version(args) -> None:
 
 def cmd_project_mark(args) -> None:
     """Add the PRISM marker: the same function Studio calls at start-up and when a project is opened."""
-    from src.prism_marker import mark_project, mark_projects
-    from src.recent_projects import recent_project_paths
+    from src.prism_marker import mark_project, mark_recent_projects
 
-    results = mark_projects(recent_project_paths()) if args.recent else [(args.project, *mark_project(args.project))]
+    results = mark_recent_projects() if args.recent else [(args.project, *mark_project(args.project))]
     for path, status, reason in results:
         print(f"{status}: {path}" + (f" ({reason})" if reason else ""))
     if not args.recent and results[0][1] in ("not_prism", "failed"):

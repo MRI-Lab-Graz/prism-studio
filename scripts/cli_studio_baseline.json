@@ -91,6 +91,7 @@
  "src.recent_projects:recent_project_listing": "UI state: launcher list for -rp without a name",
  "src.recent_projects:recent_project_notice": "UI state: launcher banner for -rp",
  "src.recent_projects:record_recent": "UI state: which project is open (recent-projects list)",
+ "src.recent_projects:recent_projects_file": "UI state: Studio keeps the recent-projects list there; the CLI reads it through recent_project_paths",
  "src.remote_browse:create_remote_directory": "to review",
  "src.remote_browse:list_remote_directory": "to review",
  "src.reporting:_md_to_html": "to review",

@@ -21,6 +21,7 @@ from src.project_manager import (
     ProjectManager,
     get_available_modalities,
 )
+from src.prism_marker import mark_project
 from src.project_session_logging import activate_project_session, close_project_session
 from src.schema_manager import get_available_schema_versions
 from .projects_citation_helpers import (
@@ -193,6 +194,7 @@ def set_current_project(path: str, name: str | None = None, icon: str | None = N
             reason=f"project_switch next_project={path}",
         )
 
+    mark_project(path)
     session["current_project_path"] = path
     session["current_project_name"] = name or Path(path).name
 
