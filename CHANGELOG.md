@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **PRISM projects say that they are PRISM projects**: `project.json` carries `"PRISM": {"Version": "..."}`, so other tools (Worldline) can tell them from plain BIDS datasets. New projects have it from the start. Studio adds it to your recent projects at start-up and to each project you open; **this changes `project.json`, which a DataLad project shows as modified until the next save.** On the command line: `prism_tools.py project mark --project <path>` or `--recent`.
 
+### Fixed
+- **The project schema describes the `project.json` that Studio writes**: a new project failed `project.schema.json` (it required `Metadata` and `Sessions`, which Studio does not write, and forbade `Basics`, `Overview`, `MissingData`, `References`, `name`, `icon`, `paths`, `app` and `governance`, which it does). Only `TaskDefinitions` is required now; the other sections are declared. Nothing checked the file against the schema while running, so no project changes.
+
 ### Changed
 - **New logo** (brain, test tube, survey and eye icons) in the README, the documentation and Studio. The light splitting into its colours is animated: it loops in the README and on the documentation front page and plays once on the Studio home page; with reduced motion all three show a still image. The logo in the terminal at Studio startup is animated too, in a colour terminal that is wide enough.
 

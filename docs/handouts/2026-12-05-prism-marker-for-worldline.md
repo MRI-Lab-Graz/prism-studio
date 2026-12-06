@@ -19,7 +19,7 @@ in `project.json`. `Version` is the PRISM version that added it; it is never upd
 | `dataset_description.json` with `BIDSVersion` | BIDS |
 | Anything else (including unreadable files) | Ordinary folder |
 
-Do not require the fields of the project schema: PRISM's own `project.json` does not satisfy all of them today.
+Do not require the fields of the project schema: projects written before 2026-12-06 (the schema was corrected then) do not satisfy it. Only `TaskDefinitions` is required now.
 
 ## When it appears
 

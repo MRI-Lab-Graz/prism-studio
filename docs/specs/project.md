@@ -35,7 +35,7 @@ Generated from [`app/schemas/stable/project.schema.json`](../../app/schemas/stab
 | `SchemaVersionsAcknowledged` | object | no | Latest schema version per modality the user has already been told about (so a newer version is announced once). |
 | `SchemaVersionsAcknowledged.<^[a-z][a-z0-9]*$>` | string | no |  |
 | `SchemaVersionsAcknowledged.<^[a-z][a-z0-9]*$>` | string | no |  |
-| `Metadata` | object | yes | Administrative metadata |
+| `Metadata` | object | no | Administrative metadata |
 | `Metadata.SchemaVersion` | string | yes | Version of this schema |
 | `Metadata.CreationDate` | string | no | Date this file was created |
 | `Metadata.LastModified` | string | no | Date this file was last modified |
@@ -79,7 +79,7 @@ Generated from [`app/schemas/stable/project.schema.json`](../../app/schemas/stab
 | `DataCollection.AverageDuration.Value` | number | no |  |
 | `DataCollection.AverageDuration.Unit` | string | no | Allowed: `minutes`, `hours`. |
 | `DataCollection.SupervisionLevel` | string | no | Level of researcher supervision during data collection Allowed: `unsupervised`, `remote-supervised`, `in-person-supervised`, ``. |
-| `Sessions` | array | yes | Definition of study sessions and their task order |
+| `Sessions` | array | no | Definition of study sessions and their task order |
 | `Sessions[].id` | string | yes | Session identifier (e.g., 'ses-01', 'ses-baseline') |
 | `Sessions[].label` | string | no | Human-readable session label (e.g., 'Baseline', 'Follow-up 1') |
 | `Sessions[].description` | string | no | Description of what happens in this session |
@@ -110,6 +110,15 @@ Generated from [`app/schemas/stable/project.schema.json`](../../app/schemas/stab
 | `Procedure.Debriefing` | string | no | Debriefing procedure (if applicable) |
 | `Procedure.QualityControl` | array | no | Quality control measures (e.g., 'Attention checks', 'Minimum completion time') |
 | `Procedure.MissingDataHandling` | string | no | How missing data was handled |
+| `Basics` | object | no | The dataset's own description (Name, Authors, Keywords, License, ...). Written by PRISM Studio; mirrors dataset_description.json. |
+| `Overview` | object | no | Study overview text and variables (Main, IndependentVariables, DependentVariables, ...). Written by PRISM Studio. |
+| `MissingData` | object | no | Missing files and participants (MissingFiles). Written by PRISM Studio. |
+| `References` |  | no | References of the study. Written by PRISM Studio; a text or a list. |
+| `name` | string | no | The project's display name in PRISM Studio. |
+| `icon` | string | no | The project's icon in PRISM Studio. |
+| `paths` | object | no | Where the project keeps its folders (e.g. sourcedata). Written by PRISM Studio. |
+| `app` | object | no | PRISM Studio's own settings for this project (last opened, features). Not study metadata. |
+| `governance` | object | no | Funding, ethics approvals, contacts, preregistration and data access notes. Written by PRISM Studio. |
 | `PRISM` | object | no | Says this folder is a PRISM project; Version is the PRISM that added the marker. Written by PRISM, never edited. Worldline reads it. |
 | `PRISM.Version` | string | yes |  |
 | `RawData` | object | no | Whether the project's rawdata is still being collected (open) or all data is in and work continues in derivatives (closed). Written by `prism_tools rawdata clo… |
