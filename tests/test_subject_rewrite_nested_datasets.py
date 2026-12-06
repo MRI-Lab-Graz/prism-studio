@@ -66,3 +66,51 @@ def test_a_cancelled_batch_still_records_the_subjects_already_renamed(tmp_path):
     assert [line for line in dirty if ".prism/" not in line] == []
     gitmodules = (root / ".gitmodules").read_text()
     assert "path = sub-001" in gitmodules and "path = sub-134002" in gitmodules
+
+
+def _dirty(root):
+    lines = run("git", "status", "--porcelain", "--ignore-submodules=none", cwd=root).splitlines()
+    return [line for line in lines if ".prism/" not in line]
+
+
+def test_paths_outside_the_subject_dataset_are_saved_too(tmp_path):
+    root = build(tmp_path, ["sub-134001", "sub-134002"])
+    (root / "sourcedata" / "sub-134001").mkdir(parents=True)
+    (root / "sourcedata" / "sub-134001" / "notes.txt").write_text("raw")
+    run("datalad", "save", "-m", "sourcedata", cwd=root)
+
+    apply_subject_rewrite(
+        root, mode="last3", example_subject=None, keep_fragment=None, allow_many_to_one=False
+    )
+
+    assert _dirty(root) == []
+
+
+def test_an_error_mid_batch_still_records_the_subjects_already_renamed(tmp_path):
+    root = build(tmp_path, ["sub-134001", "sub-134002", "sub-134003"])
+    calls = iter([False])  # the second check raises
+
+    def cancelled():
+        return next(calls)
+
+    with pytest.raises(StopIteration):
+        apply_subject_rewrite(
+            root, mode="last3", example_subject=None, keep_fragment=None, allow_many_to_one=False,
+            is_cancelled=cancelled,
+        )
+
+    assert _dirty(root) == []
+    assert "path = sub-001" in (root / ".gitmodules").read_text()
+
+
+def test_a_subject_that_holds_its_own_subdataset_is_saved_completely(tmp_path):
+    root = build(tmp_path, ["sub-134001"])
+    run("datalad", "create", "-c", "text2git", "-d", "sub-134001", "sub-134001/ses-2", cwd=root)
+    (root / "sub-134001" / "ses-2" / "sub-134001_ses-2_T1w.json").write_text("{}")
+    run("datalad", "save", "-r", "-m", "session dataset", cwd=root)
+
+    apply_subject_rewrite(
+        root, mode="last3", example_subject=None, keep_fragment=None, allow_many_to_one=False
+    )
+
+    assert _dirty(root) == []

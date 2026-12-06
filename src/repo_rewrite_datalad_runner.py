@@ -266,7 +266,7 @@ def _apply_mutation_locally_with_datalad_save(
             subdataset_root,
             message=run_message,
             datalad_executable=datalad_executable,
-            recursive=False,
+            recursive=True,
         )
     else:
         save_result = run_datalad_save(
@@ -501,12 +501,15 @@ def apply_subject_rewrite(
     # Subjects that are their own datasets commit inside themselves; the superproject then records
     # all of them in ONE save (flush_deferred_save) instead of one commit per subject.
     deferred_paths: set[str] = set()
+    deferred_subjects = 0
 
     def flush_deferred_save(*, raise_on_fail: bool) -> None:
+        nonlocal deferred_subjects
         if not deferred_paths:
             return
-        paths = sorted(deferred_paths)
+        paths, subjects = sorted(deferred_paths), deferred_subjects
         deferred_paths.clear()
+        deferred_subjects = 0
         result = run_datalad_save(
             root,
             message="PRISM: Rewrite subject IDs",
@@ -515,7 +518,7 @@ def apply_subject_rewrite(
             paths=paths,
         )
         if result.get("success"):
-            add_log(f"Recorded {len(paths) // 2} renamed subject dataset(s) in the project.", "info")
+            add_log(f"Recorded {subjects} renamed subject dataset(s) in the project.", "info")
             return
         message = (
             "Subject datasets were renamed and committed, but saving the project afterwards failed, "
@@ -527,194 +530,204 @@ def apply_subject_rewrite(
             raise TrackedRewriteError(message, log)
 
     total_subject_groups = len(subject_groups)
-    for group_index, subject_group in enumerate(subject_groups):
-        if is_cancelled is not None and is_cancelled():
-            flush_deferred_save(raise_on_fail=False)
-            add_log(
-                f"Cancelled by user after {group_index} of {total_subject_groups} "
-                "subject group(s).",
-                "warning",
-            )
-            raise RewriteCancelledError(
-                f"Cancelled after {group_index} of {total_subject_groups} subject group(s)."
-            )
+    try:
+        for group_index, subject_group in enumerate(subject_groups):
+            if is_cancelled is not None and is_cancelled():
+                add_log(
+                    f"Cancelled by user after {group_index} of {total_subject_groups} "
+                    "subject group(s).",
+                    "warning",
+                )
+                raise RewriteCancelledError(
+                    f"Cancelled after {group_index} of {total_subject_groups} subject group(s)."
+                )
 
-        subjects_arg = None if subject_group == "dataset-root" else [subject_group]
-        explicit_mapping_for_group = (
-            full_mapping
-            if subject_group == "dataset-root"
-            else (
-                {subject_group: full_mapping[subject_group]}
-                if subject_group in full_mapping
-                else {}
-            )
-        )
-
-        get_paths = sorted(
-            {
-                path_text
-                for path_text in rename_sources
+            subjects_arg = None if subject_group == "dataset-root" else [subject_group]
+            explicit_mapping_for_group = (
+                full_mapping
                 if subject_group == "dataset-root"
-                or _extract_subject_from_path(path_text) == subject_group
-            }
-        )
-        if not get_paths:
-            get_paths = ["."]
-
-        content_paths = sorted(
-            {
-                path_text
-                for path_text in text_update_sources
-                if subject_group == "dataset-root"
-                or _extract_subject_from_path(path_text) == subject_group
-            }
-        )
-        # Scope the save to this subject's own paths (old + new name, plus
-        # any rewritten text files) so it doesn't re-walk every other
-        # subject's already-nested subdataset -- see
-        # _apply_mutation_locally_with_datalad_save's save_paths docstring.
-        save_paths = sorted(
-            set(get_paths)
-            | set(content_paths)
-            | (
-                {full_mapping[subject_group]}
-                if subject_group != "dataset-root" and subject_group in full_mapping
-                else set()
+                else (
+                    {subject_group: full_mapping[subject_group]}
+                    if subject_group in full_mapping
+                    else {}
+                )
             )
-        )
 
-        run_message = (
-            f"PRISM: Rewrite subject IDs ({subject_group})"
-            if subject_group != "dataset-root"
-            else "PRISM: Rewrite subject IDs"
-        )
-        new_subject = full_mapping.get(subject_group)
-        is_nested_dataset = (
-            subject_group != "dataset-root"
-            and bool(new_subject)
-            and new_subject != subject_group
-            and (root / subject_group / ".git").exists()
-            and not (root / new_subject).exists()
-        )
-        add_log(
-            f"[{subject_group}] Fetching content, unlocking annexed text "
-            "files, applying rename, and saving via DataLad...",
-            "step",
-        )
-        try:
-            payload, mutation_result = _apply_mutation_locally_with_datalad_save(
-                project_root=root,
-                run_message=run_message,
-                # The pre-flight above already ran `get -n` for this group (a group it could not fetch is
-                # skipped), so it is not repeated here.
-                get_paths=[],
-                content_paths=content_paths,
-                save_paths=save_paths,
-                apply_fn=lambda: rewriter.apply(
-                    mode=mode,
-                    allow_many_to_one=allow_many_to_one,
-                    subjects=subjects_arg,
-                    explicit_mapping=explicit_mapping_for_group,
-                ),
-                subdataset_root=(root / new_subject) if is_nested_dataset else None,
+            get_paths = sorted(
+                {
+                    path_text
+                    for path_text in rename_sources
+                    if subject_group == "dataset-root"
+                    or _extract_subject_from_path(path_text) == subject_group
+                }
             )
-        except MutationNotFullySavedError as exc:
-            flush_deferred_save(raise_on_fail=False)
-            # Unlike a precondition failure (get/unlock), this group's files
-            # were actually renamed on disk and are now uncommitted. Don't
-            # keep going and pile more unsaved renames on top of an already
-            # dirty worktree -- stop the batch here so the user sees exactly
-            # which group needs manual attention.
-            add_log(f"[{subject_group}] {exc}", "error")
-            succeeded_subjects = ", ".join(d["subject"] for d in group_details) or "(none)"
-            remaining = total_subject_groups - group_index - 1
+            preflighted = bool(get_paths)  # the pre-flight fetched exactly these paths
+            if not get_paths:
+                get_paths = ["."]
+
+            content_paths = sorted(
+                {
+                    path_text
+                    for path_text in text_update_sources
+                    if subject_group == "dataset-root"
+                    or _extract_subject_from_path(path_text) == subject_group
+                }
+            )
+            # Scope the save to this subject's own paths (old + new name, plus
+            # any rewritten text files) so it doesn't re-walk every other
+            # subject's already-nested subdataset -- see
+            # _apply_mutation_locally_with_datalad_save's save_paths docstring.
+            save_paths = sorted(
+                set(get_paths)
+                | set(content_paths)
+                | (
+                    {full_mapping[subject_group]}
+                    if subject_group != "dataset-root" and subject_group in full_mapping
+                    else set()
+                )
+            )
+
+            run_message = (
+                f"PRISM: Rewrite subject IDs ({subject_group})"
+                if subject_group != "dataset-root"
+                else "PRISM: Rewrite subject IDs"
+            )
+            new_subject = full_mapping.get(subject_group)
+            is_nested_dataset = (
+                subject_group != "dataset-root"
+                and bool(new_subject)
+                and new_subject != subject_group
+                and (root / subject_group / ".git").exists()
+                and not (root / new_subject).exists()
+            )
             add_log(
-                f"Stopping batch: {len(group_details)} of {total_subject_groups} "
-                f"subject group(s) succeeded and were saved ({succeeded_subjects}); "
-                f"[{subject_group}] was renamed on disk but NOT fully saved and "
-                f"needs manual 'datalad save'; {remaining} remaining group(s) "
-                "were not attempted.",
-                "error",
+                f"[{subject_group}] Fetching content, unlocking annexed text "
+                "files, applying rename, and saving via DataLad...",
+                "step",
             )
-            raise TrackedRewriteError(str(exc), log) from exc
-        except Exception as exc:
-            # Don't abort the whole batch on one bad subject group (e.g. a
-            # real-world dataset with inconsistently-nested DataLad
-            # subdatasets where one subject's presence check fails for
-            # reasons unrelated to the rename itself). These failures happen
-            # before any on-disk mutation, so subjects already renamed stay
-            # renamed; record this one as failed and keep going so the rest
-            # of the batch isn't held hostage by it.
-            add_log(f"[{subject_group}] {exc}", "error")
-            failed_groups.append({"subject": subject_group, "error": str(exc)})
-            continue
-
-        if is_nested_dataset:
-            deferred_paths.update({subject_group, new_subject})
-
-        for step_name in ("get", "content_get", "unlock", "save"):
-            step_info = (
-                mutation_result.get(step_name)
-                if isinstance(mutation_result, dict)
-                else None
-            )
-            if isinstance(step_info, dict) and step_info.get("message"):
-                add_log(f"[{subject_group}] {step_info['message']}", "info")
-
-        if on_subject_progress is not None:
             try:
-                on_subject_progress(group_index + 1, total_subject_groups)
-            except Exception:
-                pass
-
-        total_mapping += int(payload.get("mapping_count") or 0)
-        total_file_renames += int(payload.get("file_rename_count") or 0)
-        total_directory_renames += int(payload.get("directory_rename_count") or 0)
-        aggregate_mapping.update(dict(payload.get("mapping") or {}))
-
-        for rename in list(payload.get("file_renames") or []):
-            if not isinstance(rename, dict):
+                payload, mutation_result = _apply_mutation_locally_with_datalad_save(
+                    project_root=root,
+                    run_message=run_message,
+                    # The pre-flight above already ran `get -n` for these paths (a group it could not fetch is
+                    # skipped), so it is not repeated here.
+                    get_paths=[] if preflighted else get_paths,
+                    content_paths=content_paths,
+                    save_paths=save_paths,
+                    apply_fn=lambda: rewriter.apply(
+                        mode=mode,
+                        allow_many_to_one=allow_many_to_one,
+                        subjects=subjects_arg,
+                        explicit_mapping=explicit_mapping_for_group,
+                    ),
+                    subdataset_root=(root / new_subject) if is_nested_dataset else None,
+                )
+            except MutationNotFullySavedError as exc:
+                # Unlike a precondition failure (get/unlock), this group's files
+                # were actually renamed on disk and are now uncommitted. Don't
+                # keep going and pile more unsaved renames on top of an already
+                # dirty worktree -- stop the batch here so the user sees exactly
+                # which group needs manual attention.
+                add_log(f"[{subject_group}] {exc}", "error")
+                succeeded_subjects = ", ".join(d["subject"] for d in group_details) or "(none)"
+                remaining = total_subject_groups - group_index - 1
+                add_log(
+                    f"Stopping batch: {len(group_details)} of {total_subject_groups} "
+                    f"subject group(s) succeeded and were saved ({succeeded_subjects}); "
+                    f"[{subject_group}] was renamed on disk but NOT fully saved and "
+                    f"needs manual 'datalad save'; {remaining} remaining group(s) "
+                    "were not attempted.",
+                    "error",
+                )
+                raise TrackedRewriteError(str(exc), log) from exc
+            except Exception as exc:
+                # Don't abort the whole batch on one bad subject group (e.g. a
+                # real-world dataset with inconsistently-nested DataLad
+                # subdatasets where one subject's presence check fails for
+                # reasons unrelated to the rename itself). These failures happen
+                # before any on-disk mutation, so subjects already renamed stay
+                # renamed; record this one as failed and keep going so the rest
+                # of the batch isn't held hostage by it.
+                add_log(f"[{subject_group}] {exc}", "error")
+                failed_groups.append({"subject": subject_group, "error": str(exc)})
                 continue
-            from_path = str(rename.get("from") or "")
-            to_path = str(rename.get("to") or "")
-            key = (from_path, to_path)
-            if key in file_rename_seen:
-                continue
-            file_rename_seen.add(key)
-            aggregate_file_renames.append({"from": from_path, "to": to_path})
 
-        for rename in list(payload.get("directory_renames") or []):
-            if not isinstance(rename, dict):
-                continue
-            from_path = str(rename.get("from") or "")
-            to_path = str(rename.get("to") or "")
-            key = (from_path, to_path)
-            if key in directory_rename_seen:
-                continue
-            directory_rename_seen.add(key)
-            aggregate_directory_renames.append({"from": from_path, "to": to_path})
+            if is_nested_dataset:
+                inside = (subject_group, new_subject)
+                deferred_paths.update(
+                    {subject_group, new_subject}
+                    # what this group also changed outside its own dataset (sourcedata/, derivatives/, ...): its
+                # top folder, because the new names are not in save_paths
+                | {Path(p).parts[0] for p in save_paths if p != "." and Path(p).parts[0] not in inside}
+                )
+                deferred_subjects += 1
 
-        for text_file in list(payload.get("text_update_files") or []):
-            normalized = str(text_file)
-            if normalized in text_update_seen:
-                continue
-            text_update_seen.add(normalized)
-            aggregate_text_update_files.append(normalized)
+            for step_name in ("get", "content_get", "unlock", "save"):
+                step_info = (
+                    mutation_result.get(step_name)
+                    if isinstance(mutation_result, dict)
+                    else None
+                )
+                if isinstance(step_info, dict) and step_info.get("message"):
+                    add_log(f"[{subject_group}] {step_info['message']}", "info")
 
-        for conflict in list(payload.get("conflicts") or []):
-            normalized = str(conflict)
-            if normalized in conflict_seen:
-                continue
-            conflict_seen.add(normalized)
-            aggregate_conflicts.append(normalized)
+            if on_subject_progress is not None:
+                try:
+                    on_subject_progress(group_index + 1, total_subject_groups)
+                except Exception:
+                    pass
 
-        group_details.append(
-            {
-                "subject": subject_group,
-                "get": mutation_result.get("get") if isinstance(mutation_result, dict) else None,
-                "save": mutation_result.get("save") if isinstance(mutation_result, dict) else None,
-            }
-        )
+            total_mapping += int(payload.get("mapping_count") or 0)
+            total_file_renames += int(payload.get("file_rename_count") or 0)
+            total_directory_renames += int(payload.get("directory_rename_count") or 0)
+            aggregate_mapping.update(dict(payload.get("mapping") or {}))
+
+            for rename in list(payload.get("file_renames") or []):
+                if not isinstance(rename, dict):
+                    continue
+                from_path = str(rename.get("from") or "")
+                to_path = str(rename.get("to") or "")
+                key = (from_path, to_path)
+                if key in file_rename_seen:
+                    continue
+                file_rename_seen.add(key)
+                aggregate_file_renames.append({"from": from_path, "to": to_path})
+
+            for rename in list(payload.get("directory_renames") or []):
+                if not isinstance(rename, dict):
+                    continue
+                from_path = str(rename.get("from") or "")
+                to_path = str(rename.get("to") or "")
+                key = (from_path, to_path)
+                if key in directory_rename_seen:
+                    continue
+                directory_rename_seen.add(key)
+                aggregate_directory_renames.append({"from": from_path, "to": to_path})
+
+            for text_file in list(payload.get("text_update_files") or []):
+                normalized = str(text_file)
+                if normalized in text_update_seen:
+                    continue
+                text_update_seen.add(normalized)
+                aggregate_text_update_files.append(normalized)
+
+            for conflict in list(payload.get("conflicts") or []):
+                normalized = str(conflict)
+                if normalized in conflict_seen:
+                    continue
+                conflict_seen.add(normalized)
+                aggregate_conflicts.append(normalized)
+
+            group_details.append(
+                {
+                    "subject": subject_group,
+                    "get": mutation_result.get("get") if isinstance(mutation_result, dict) else None,
+                    "save": mutation_result.get("save") if isinstance(mutation_result, dict) else None,
+                }
+            )
+    except BaseException:  # an unexpected stop must not leave renamed subject datasets unrecorded
+        flush_deferred_save(raise_on_fail=False)
+        raise
 
     flush_deferred_save(raise_on_fail=not failed_groups)
 
