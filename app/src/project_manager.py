@@ -70,6 +70,7 @@ from src.specification import current_specification
 from src.issues import get_fix_hint, infer_code_from_message
 from src.schema_manager import load_schema
 from src.readme_generator import ReadmeGenerator
+from src.prism_marker import mark_project, new_marker
 from src.project_icons import choose_random_project_icon, normalize_project_icon
 from src.system_files import filter_system_files
 from src.citation_cff import (
@@ -651,6 +652,8 @@ class ProjectManager:
             # keywords, ...) instead of disagreeing with it; an existing project.json is left alone.
             if desc_data and (desc_sanitized or project_json_created):
                 write_dataset_description(project_path, desc_data, mirror=project_json_created)
+            # A project.json that was already there (a new one carries the marker from the start).
+            mark_project(project_path)
 
             # --- CITATION.cff -----------------------------------------------
             # Same enrichment path as create_project (see comment there): keeps
@@ -6619,6 +6622,7 @@ participants/sociodemographics import step, not at project creation.
             "Conditions": config.get("Conditions", {}),
             "Preregistration": config.get("Preregistration", {}),
             "TaskDefinitions": {},
+            "PRISM": new_marker(),
         }
 
     @staticmethod

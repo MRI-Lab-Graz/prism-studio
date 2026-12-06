@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **PRISM projects say that they are PRISM projects**: `project.json` carries `"PRISM": {"Version": "..."}`, so other tools (Worldline) can tell them from plain BIDS datasets. New projects have it from the start. Studio adds it to your recent projects at start-up and to each project you open; **this changes `project.json`, which a DataLad project shows as modified until the next save.** On the command line: `prism_tools.py project mark --project <path>` or `--recent`.
+
 ### Fixed
+- **The project schema describes the `project.json` that Studio writes**: a new project failed `project.schema.json` (it required `Metadata` and `Sessions`, which Studio does not write, and forbade `Basics`, `Overview`, `MissingData`, `References`, `name`, `icon`, `paths`, `app` and `governance`, which it does). Only `TaskDefinitions` is required now; the other sections are declared. Nothing checked the file against the schema while running, so no project changes.
+
+### Changed
+- **New logo** (brain, test tube, survey and eye icons) in the README, the documentation and Studio. The light splitting into its colours is animated: it loops in the README and on the documentation front page and plays once on the Studio home page; with reduced motion all three show a still image. The logo in the terminal at Studio startup is animated too, in a colour terminal that is wide enough.
+
+### Fixed
+- **Windows: a request naming a path with a null byte no longer passes the closed-rawdata lock** in Studio; as on macOS and Linux, the open project is checked instead.
+- **Reading the rawdata state works on an unfinished project** (`rawdata status` and the project page). Closing, reopening and `rawdata methods` still need the required project fields.
 - **Negative answer codes were exported to LimeSurvey without their minus sign.** On a scale from -3 to 3 (e.g. `febo`), an answer of -3 was read back as 3 without any message, and positive answers were rejected. -3 is now exported as `N3` and read back as -3. **A survey exported before this fix still has the old codes: check data already converted from it, and export it again before collecting more.**
 - **Survey conversion writes the template's code** when a response holds LimeSurvey's short form of it (`nonry` → `nonbinary`); before, the short form was accepted and written as it was.
 - **LimeSurvey archives made from the sociodemographics template import with the template's codes again.** LimeSurvey answer codes have 5 characters, so `nonbinary`, `trans_man`, `trans_woman` and `n/a` came back as `nonry`, `traan`, `tran1` and `na` (`trans_woman` could not be translated back at all). The participants import now restores them, says so, and lists every template option with its label in the annotation panel and in `participants.json`. This applies only when the archive's answer codes and labels are the template's.
@@ -18,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Neurobagel:** `gender` is no longer treated as biological sex, and the sex value `O` has its term (`snomed:32570681000036106`).
 
 ### Added
+- **Close the rawdata of a project.** When all data is in and work continues in derivatives, `prism_tools rawdata close` (Studio: the **Rawdata** card on the Projects page) ends the rawdata phase; `rawdata reopen --reason`, `rawdata methods` and `rawdata status [--json]` complete it. Closing needs the missing data and dropouts declared (the **Missing Files** table of the project page has entries, or `--no-missing-data`), the deviations declared (`--deviations` or `--no-deviations`), no validator errors, the required project fields, and at least one participant. It writes the `RawData` block of `project.json` (`Status`, `Version`, `Exclusions`, `Deviations`, `ReopenLog`), which Worldline reads to make the rawdata read-only, and `code/methods.md`. While closed, the commands and the Studio routes that change rawdata refuse, and the converter, file-management and JSON-editor pages are greyed out. Missing Files has two new reasons: **Excluded (criteria)** and **Excluded (data quality)**. See `docs/CLI_REFERENCE.md`.
 - Validation now says when a newer schema exists than the one a project pins. You decide: `modality-version update` or `freeze`, or the Update and Keep buttons on the Validate page.
 
 ### Fixed

@@ -621,6 +621,38 @@ def build_prism_tools_parsers(
     parser_export_openminds_tasks = export_subparsers.add_parser("openminds-tasks", help="The project's task names for the openMINDS form (JSON)")
     parser_export_openminds_tasks.add_argument("--project", required=True, help="Project root or project.json path")
 
+    parser_rawdata = subparsers.add_parser(
+        "rawdata", help="Close or reopen the rawdata of a project (RawData in project.json)"
+    )
+    rawdata_subparsers = parser_rawdata.add_subparsers(dest="action", help="Action")
+    parser_rawdata_close = rawdata_subparsers.add_parser(
+        "close", help="Close the rawdata: all data is in, work continues in derivatives"
+    )
+    parser_rawdata_close.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_rawdata_close.add_argument(
+        "--no-missing-data",
+        action="store_true",
+        help="Declare that nothing is missing and nobody dropped out or was excluded "
+        "(otherwise Missing Files of the project page is the declaration)",
+    )
+    parser_rawdata_close.add_argument("--deviations", help="Deviations from the protocol (text)")
+    parser_rawdata_close.add_argument(
+        "--no-deviations", action="store_true", help="Declare that there were no deviations"
+    )
+    parser_rawdata_close.add_argument(
+        "--yes", action="store_true", help="Close although the validator reports warnings"
+    )
+    parser_rawdata_reopen = rawdata_subparsers.add_parser("reopen", help="Reopen closed rawdata")
+    parser_rawdata_reopen.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_rawdata_reopen.add_argument("--reason", required=True, help="Why the rawdata is reopened")
+    parser_rawdata_status = rawdata_subparsers.add_parser("status", help="Show whether the rawdata is open or closed")
+    parser_rawdata_status.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_rawdata_status.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+    parser_rawdata_methods = rawdata_subparsers.add_parser(
+        "methods", help="Regenerate code/methods.md from the data and the declared missing data"
+    )
+    parser_rawdata_methods.add_argument("--project", required=True, help="Project root or project.json path")
+
     parser_session_map = subparsers.add_parser(
         "session-map",
         help="Session map for longitudinal projects (code/session_map.json)",
@@ -759,6 +791,12 @@ def build_prism_tools_parsers(
     parser_project_fixable = project_subparsers.add_parser(
         "fixable", help="List what 'project fix' can repair (missing dataset_description, .bidsignore, sidecar stubs)"
     )
+    parser_project_mark = project_subparsers.add_parser(
+        "mark", help="Add the PRISM marker to older projects (project.json says: this is PRISM)"
+    )
+    mark_target = parser_project_mark.add_mutually_exclusive_group(required=True)
+    mark_target.add_argument("--project", help="Project root or project.json path")
+    mark_target.add_argument("--recent", action="store_true", help="Every reachable project of the recent list")
     parser_project_delete = project_subparsers.add_parser(
         "delete", help="Delete a project folder from disk (irreversible; the name must be echoed)"
     )
@@ -3352,6 +3390,7 @@ def build_prism_tools_parsers(
         "settings": parser_settings,
         "export": parser_export,
         "session-map": parser_session_map,
+        "rawdata": parser_rawdata,
         "session-order": parser_session_order,
         "preregistration": parser_preregistration,
         "project": parser_project,

@@ -670,6 +670,44 @@ invented. `--format bib` writes the instrument references as BibTeX; the `.tex` 
 needs `--output` and the `python-docx` package (exit code 2 otherwise); the Studio
 Projects page offers the same downloads (Word, TeX, BibTeX).
 
+### Mark a PRISM project
+
+```bash
+python prism_tools.py project mark --project <path>   # one project
+python prism_tools.py project mark --recent           # every reachable project of the recent list
+```
+
+Adds `"PRISM": {"Version": "..."}` to `project.json`, so other tools (Worldline) can tell a PRISM project from a
+plain BIDS dataset. New projects carry it from the start; Studio runs this for the recent projects at start-up and for
+each project you open. An older project is marked only if its `project.json` has `TaskDefinitions` and
+`dataset_description.json` has a `BIDSVersion`. An existing marker is never changed, and a read-only or linked
+`project.json` is left alone. Each project is reported as `marked`, `present`, `not_prism` or `failed`; with
+`--project` the last two exit with code 1.
+
+### Close the rawdata
+
+```bash
+python prism_tools.py rawdata close --project /path/to/project \
+    [--no-missing-data] \
+    (--deviations "Scanner upgrade after sub-020" | --no-deviations) [--yes]
+python prism_tools.py rawdata reopen --project /path/to/project --reason "late participant"
+python prism_tools.py rawdata methods --project /path/to/project
+python prism_tools.py rawdata status --project /path/to/project [--json]
+```
+
+Ends the rawdata phase: all data is in, work continues in derivatives. `close` writes the
+`RawData` block of `project.json` (`Status`, `Version`, `ClosedAt`, `Exclusions`, `Deviations`,
+`ReopenLog`), which Worldline reads to make the rawdata read-only, and writes `code/methods.md`.
+Dropouts and missing data are entered once, in **Missing Files** of the study metadata
+(`MissingData.MissingFiles`, one `subject | session | modality | reason | detail` line each; reasons
+include `participant_withdrew`, `excluded_criteria` and `excluded_quality`). Closing is refused (exit
+code 2) until the missing data and the deviations are declared: Missing Files has entries, or
+`--no-missing-data` says that nothing is missing; `--deviations` or `--no-deviations` for the
+deviations. "None" is an answer, silence is not. Each entry needs a subject and a reason; a subject
+not in the dataset is a warning. The entries are copied into `RawData.Exclusions`. Validator errors, missing required project fields and an empty dataset also refuse; validator
+warnings need `--yes`. `reopen` increments `Version` and logs the reason. `methods` regenerates
+`code/methods.md` (overwritten each time).
+
 ### Save gate
 
 Refuses a `git commit` in a PRISM dataset unless the dataset validates (a git pre-commit

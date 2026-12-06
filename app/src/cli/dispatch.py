@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from src.project_ready import ProjectNotReadyError, require_project_ready
+from src.rawdata_state import RawDataClosedError, require_rawdata_open
 
 CommandHandler = Callable[[Namespace], None]
 
@@ -26,6 +27,58 @@ GATE_EXEMPT_COMMANDS = {
     "preregistration",  # a draft is prepared before the project is complete
     "methods",  # like the GUI routes: gaps are reported as warnings, not blocked
 }
+
+
+# Commands that change rawdata, as (command, action): refused while the project's rawdata is closed.
+# Every other command is listed with a reason in tests/test_rawdata_guard_cli.py (NOT_WRITERS), so a new
+# command cannot be forgotten. What a writer writes to is its --project or --output (its --file for the
+# in-place editors below); --dataset, --input and other --file values are read.
+RAWDATA_WRITERS = {
+    ("convert", "physio"),
+    ("wide-to-long", None),
+    ("anonymize", None),
+    ("participants", "convert"),
+    ("participants", "merge"),
+    ("participants", "fix-bids"),
+    ("participants", "save-schema"),
+    ("project", "delete"),
+    ("project", "fix"),
+    ("survey", "convert"),
+    ("survey", "import-limesurvey"),
+    ("survey", "import-codebook"),
+    ("survey", "import-pavlovia"),
+    ("biometrics", "convert"),
+    ("physio", "batch-convert"),
+    ("biosample", "import"),
+    ("biosample", "migrate-wide"),
+    ("environment", "convert"),
+    ("dataset", "rename-subjects"),
+    ("dataset", "rewrite-entities"),
+    ("dataset", "rename-sessions"),
+    ("dataset", "renumber-runs"),
+    ("dataset", "undo"),
+    ("file-management", "delete-files"),
+    ("file-management", "remove-scans-tsv"),
+    ("file-management", "rename-physio"),
+    ("json-editor", "save"),
+}
+_IN_PLACE_FILE_WRITERS = {("participants", "fix-bids")}  # edit their --file in place; elsewhere --file is a source
+
+
+def _refuse_if_rawdata_closed(args: Namespace) -> None:
+    action = getattr(args, "action", None) or getattr(args, "modality", None)
+    key = (args.command, action)
+    if key not in RAWDATA_WRITERS:
+        return
+    for name in ("file",) if key in _IN_PLACE_FILE_WRITERS else ("project", "output"):
+        value = getattr(args, name, None)
+        if not value:
+            continue
+        try:
+            require_rawdata_open(value)
+        except RawDataClosedError as exc:
+            print(f"Error: {exc}")
+            sys.exit(2)
 
 
 def project_path_from_args(args: Namespace) -> str | None:
@@ -50,7 +103,9 @@ def dispatch_prism_tools(
     root_parser = parsers["root"]
 
     diagnostic = args.command == "datalad" and getattr(args, "action", None) == "doctor"
-    if args.command not in GATE_EXEMPT_COMMANDS and not diagnostic:
+    read_only = args.command == "rawdata" and getattr(args, "action", None) == "status"
+    marking = args.command == "project" and getattr(args, "action", None) == "mark"  # for unfinished projects too
+    if args.command not in GATE_EXEMPT_COMMANDS and not (diagnostic or read_only or marking):
         project = project_path_from_args(args)
         if project:
             try:
@@ -62,6 +117,8 @@ def dispatch_prism_tools(
                     "StudyDesign.Timepoints (single or multiple)."
                 )
                 sys.exit(2)
+
+    _refuse_if_rawdata_closed(args)
 
     if args.command == "anonymize":
         handlers["anonymize"](args)
@@ -138,6 +195,11 @@ def dispatch_prism_tools(
             handlers[f"settings_{args.action}"](args)
         else:
             parsers["settings"].print_help()
+    elif args.command == "rawdata":
+        if args.action in ("close", "reopen", "methods", "status"):
+            handlers[f"rawdata_{args.action}"](args)
+        else:
+            parsers["rawdata"].print_help()
     elif args.command == "session-map":
         if args.action == "show":
             handlers["session_map_show"](args)
@@ -160,7 +222,7 @@ def dispatch_prism_tools(
         else:
             parsers["preregistration"].print_help()
     elif args.command == "project":
-        if args.action in ("generate-readme", "regenerate-citation", "fixable", "fix", "delete", "set-schema-version"):
+        if args.action in ("generate-readme", "regenerate-citation", "fixable", "fix", "delete", "set-schema-version", "mark"):
             handlers[f"project_{args.action.replace('-', '_')}"](args)
         else:
             parsers["project"].print_help()

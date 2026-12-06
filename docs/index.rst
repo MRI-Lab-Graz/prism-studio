@@ -7,7 +7,10 @@ PRISM Studio Documentation
 
    <div class="prism-hero-shell">
      <div class="prism-hero">
-       <img src="_static/prism_logo.png" alt="PRISM logo">
+       <picture>
+         <source media="(prefers-reduced-motion: reduce)" srcset="_static/prism_logo.png">
+         <img src="_static/prism_logo_animated.webp" alt="PRISM logo">
+       </picture>
        <h2 class="prism-headline">Raw study data in. A BIDS-compatible project out.</h2>
        <p class="prism-tagline">
          PRISM Studio converts, scores, validates and exports psychology and neuroscience data

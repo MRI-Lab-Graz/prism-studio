@@ -193,6 +193,7 @@ def _pypi_readme(text):
     "src, want",
     [
         ('<img src="docs/img/prism_logo.png" width="5">', f'<img src="{RAW}docs/img/prism_logo.png" width="5">'),
+        ('<source srcset="docs/img/a.png">', f'<source srcset="{RAW}docs/img/a.png">'),
         ("![x](docs/img/a.png)", f"![x]({RAW}docs/img/a.png)"),
         ("[t](docs/specs/entities.md)", f"[t]({BLOB}docs/specs/entities.md)"),
         ('<a href="ROADMAP.md">r</a>', f'<a href="{BLOB}ROADMAP.md">r</a>'),
@@ -228,7 +229,7 @@ def test_wheel_long_description_has_absolute_urls(wheel):
     version = re.search(r'__version__ = "([^"]+)"', src).group(1)
     z = zipfile.ZipFile(wheel)
     meta = z.read(next(n for n in z.namelist() if n.endswith("METADATA"))).decode()
-    assert f"raw.githubusercontent.com/MRI-Lab-Graz/prism-studio/v{version}/docs/img/prism_logo.png" in meta
+    assert f"raw.githubusercontent.com/MRI-Lab-Graz/prism-studio/v{version}/docs/img/prism_logo_animated.webp" in meta
     assert 'src="docs/' not in meta
     assert "](docs/" not in meta
     assert "](ROADMAP.md)" not in meta

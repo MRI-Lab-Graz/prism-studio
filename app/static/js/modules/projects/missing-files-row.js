@@ -10,6 +10,8 @@ export const MISSING_FILE_REASON_OPTIONS = [
     { value: 'task_not_understood', label: 'Task not understood' },
     { value: 'equipment_failure', label: 'Equipment failure' },
     { value: 'participant_withdrew', label: 'Participant withdrew' },
+    { value: 'excluded_criteria', label: 'Excluded (criteria)' },
+    { value: 'excluded_quality', label: 'Excluded (data quality)' },
     { value: 'other', label: 'Other' },
 ];
 
@@ -28,6 +30,8 @@ export function parseMissingFilesValue(rawValue) {
         .filter(Boolean)
         .map(line => {
             const parts = line.split('|').map(p => p.trim());
+            // the detail is the last field and may itself contain the separator (the backend reads it the same way)
+            parts.splice(FIELD_ORDER.length - 1, Infinity, parts.slice(FIELD_ORDER.length - 1).join(' | '));
             while (parts.length < FIELD_ORDER.length) parts.push('');
             const row = {};
             FIELD_ORDER.forEach((key, i) => {

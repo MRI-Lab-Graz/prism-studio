@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,9 @@ def _load_module_from_path(module_name: str, file_path: Path):
 
 
 @pytest.fixture
-def prism_studio_module():
+def prism_studio_module(monkeypatch):
+    # main() marks the recent projects in a thread that can outlive the test's redirected settings folder.
+    monkeypatch.setattr("src.prism_marker.mark_recent_projects", lambda: [])
     return _load_module_from_path("prism_studio_port_conflicts", PRISM_STUDIO_FILE)
 
 
@@ -184,6 +187,54 @@ def test_the_logo_keeps_its_shape_with_the_text(prism_studio_module):
     for r, row in enumerate(rows):
         assert row.index("/") == apex - r  # every row starts one column further left
         assert row.index("\\") - row.index("/") == 2 * r + 1  # and the faces are as wide as before
+
+
+def _plain(text):
+    import re
+
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
+
+def test_the_animated_logo_sends_the_beam_in_first_then_splits_it_colour_by_colour(prism_studio_module):
+    frames = [_plain(f).split("\n") for f in prism_studio_module._startup_logo_frames()]
+    ray = lambda rows, r: rows[r].split("\\")[-1].count("=")
+
+    assert all(len(rows) == 9 for rows in frames)  # redrawn in place, so the height never changes
+    assert not any(ray(frames[0], r) for r in range(3, 9))
+    first_lit = [next(i for i, rows in enumerate(frames) if ray(rows, r)) for r in range(3, 9)]
+    assert first_lit == sorted(set(first_lit))  # red first, violet last, one after another
+    beam_full = next(i for i, rows in enumerate(frames) if rows[5].split("/")[0].endswith("="))
+    assert beam_full <= first_lit[0]  # nothing splits before the white beam has reached the prism
+    assert frames[-1] == _logo_rows(prism_studio_module)
+
+
+class _Terminal(__import__("io").StringIO):
+    def isatty(self):
+        return True
+
+
+@pytest.mark.parametrize("columns, lines, animated", [(120, 40, True), (30, 40, False), (120, 6, False)])
+def test_the_logo_is_animated_only_where_it_fits(prism_studio_module, monkeypatch, columns, lines, animated):
+    out = _Terminal()
+    monkeypatch.setattr(sys, "stdout", out)
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setenv("COLUMNS", str(columns))
+    monkeypatch.setenv("LINES", str(lines))
+    # on Windows the real console is asked, which is a pipe in CI
+    monkeypatch.setattr("src.cross_platform._enable_windows_vt", lambda: True)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+
+    prism_studio_module._print_startup_logo()
+
+    assert ("\033[9F" in out.getvalue()) is animated
+    assert out.getvalue().endswith(prism_studio_module._startup_logo() + "\n")
+
+
+def test_a_redirected_start_prints_the_logo_once(prism_studio_module, capsys):
+    prism_studio_module._print_startup_logo()
+
+    assert capsys.readouterr().out == prism_studio_module._startup_logo() + "\n"
 
 
 def test_the_intro_names_the_product_once_in_the_logo_not_again_below(prism_studio_module, capsys):
