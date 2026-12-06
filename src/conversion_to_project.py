@@ -294,6 +294,7 @@ def save_physio_batch_to_project(
     pairs: list[tuple[Path, Path]] = []
     warnings: list[str] = []
     warned: set[str] = set()
+    mapped = {c.subject for c in converted if getattr(c, "mapped", False)}
     into_prism = target_root == project_root
     if into_prism:  # the staged participants table is a bare ID list: merge it, never copy it over the project's
         _merge_participants_into_staged(project_root, staged_root, log_fn or _quiet)
@@ -305,7 +306,9 @@ def save_physio_batch_to_project(
             continue  # sourcedata/ and rawdata/ hold raw files, not the participants table
         if cancel_check and cancel_check():
             raise ConversionCancelled()
-        rel = rewrite_subject_in_relative_path(item.relative_to(staged_root), subject_rewrite_mode)
+        rel = item.relative_to(staged_root)
+        if not any(part.split("_")[0] in mapped for part in rel.parts):  # a code map's participant stays
+            rel = rewrite_subject_in_relative_path(rel, subject_rewrite_mode)
         if should_use_flat_project_copy(dest_root, flat_structure):
             folder = modality_filter if modality_filter != "all" else "physio"
             pairs.append((item, target_root / folder / rel.name))
@@ -340,13 +343,19 @@ def save_renamed_to_project(
     """Copy renamed files into the project: ``items`` are ``(source file, new name)``. Each lands, under its
     (subject-rewritten) name, flat in ``<modality>/`` or organized as ``sub-/ses-/<modality>/``; a subject folder
     the project does not have yet is reported."""
+    from src.batch_convert import map_file_names
+
     project_root = Path(project_root)
+    items = list(items)
+    # Participants from the project's code maps, before anything is copied; the session stays as written
+    mapped_names, notes = map_file_names([(name, modality) for _, name in items], project_root, session_rule=False)
     target_root = resolve_project_copy_root(project_root, dest_root)
     pairs: list[tuple[Path, Path]] = []
-    warnings: list[str] = []
+    warnings: list[str] = list(notes)
     warned: set[str] = set()
-    for source, new_name in items:
-        name = rewrite_subject_in_filename(new_name, subject_rewrite_mode)
+    for index, (source, new_name) in enumerate(items):
+        # a code map's participant stays as it is
+        name = mapped_names[index] if index in mapped_names else rewrite_subject_in_filename(new_name, subject_rewrite_mode)
         if should_use_flat_project_copy(dest_root, flat_structure):
             pairs.append((Path(source), target_root / modality / name))
             continue

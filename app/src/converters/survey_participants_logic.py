@@ -10,6 +10,8 @@ from src.limesurvey_codes import original_answer_code
 from ..participants_paths import participants_mapping_candidates
 from ..utils.io import read_json as _read_json, write_json as _write_json
 from .id_detection import detect_id_column, IdColumnNotDetectedError
+from src.code_maps import ProjectCodeMaps, find_code_map_files, project_code_maps_ignored
+from src.git_exclude import SENSITIVE_PATHS, ensure_git_excluded
 
 # =============================================================================
 # MAPPING LOADING & COLUMNS
@@ -193,6 +195,49 @@ def _participants_json_from_template(
 # =============================================================================
 
 
+def _apply_participant_ids(
+    *,
+    df,
+    res_id_col: str,
+    id_map: dict[str, str] | None,
+    id_map_file,
+    project_root,
+    file_tasks_fn,
+    row_session_fn,
+    known_tasks: set[str],
+    known_sessions: set[str] | None,
+    id_column_chosen: bool,
+    columns_without_id_check_fn,
+    **mapping_kwargs,
+):
+    """Turn the ID column into participant IDs: from ``--id-map``, else from the project's code maps."""
+    maps, ignored = None, []
+    if project_root and id_map and not project_code_maps_ignored() and find_code_map_files(project_root):
+        ensure_git_excluded(project_root, *SENSITIVE_PATHS)  # also when --id-map replaces the maps
+        ignored = [Path(rel).name for rel in find_code_map_files(project_root)
+                   if Path(rel).parent.name == "code" and Path(rel).name.startswith("survey_")]
+    elif not id_map:
+        maps = ProjectCodeMaps.open(project_root, "survey", known_tasks, known_sessions)
+    warnings = [f"--id-map given: project code maps not used: {', '.join(ignored)}."] if ignored else []
+
+    if not maps:
+        if not id_map:
+            columns_without_id_check_fn(res_id_col)
+        df, res_id_col, mapped_warnings = _apply_subject_id_mapping(
+            df=df, res_id_col=res_id_col, id_map=id_map, id_map_file=id_map_file, **mapping_kwargs
+        )
+        return df, res_id_col, warnings + mapped_warnings
+
+    tasks = file_tasks_fn()
+    df, res_id_col, mapped_warnings = _apply_subject_id_mapping(
+        df=df, res_id_col=res_id_col, id_map={code: code for code in maps.codes}, id_map_file=None,
+        resolve=lambda index, code: maps.resolve(code, tasks, row_session_fn(index)),
+        keep_id_column=id_column_chosen, **mapping_kwargs
+    )
+    notes = maps.notes()
+    return df, res_id_col, maps.warnings + mapped_warnings + notes[len(maps.warnings):]
+
+
 def _apply_subject_id_mapping(
     *,
     df,
@@ -202,10 +247,15 @@ def _apply_subject_id_mapping(
     suggest_id_matches_fn,
     missing_id_mapping_error_cls,
     response_table: bool = False,
+    resolve=None,
+    keep_id_column: bool = False,
 ):
-    """Apply optional subject ID mapping and return updated dataframe/ID column."""
+    """Apply optional subject ID mapping and return updated dataframe/ID column.
+
+    With ``resolve(row_index, code) -> participant | None`` (project code maps) the answer may differ
+    by row; ``id_map`` then only holds every known code, to choose the ID column and suggest matches."""
     warnings: list[str] = []
-    if not id_map:
+    if not id_map and not resolve:  # an unfilled project map must still stop every unlisted code
         return df, res_id_col, warnings
 
     df = df.copy()
@@ -252,7 +302,7 @@ def _apply_subject_id_mapping(
 
     best_col = res_id_col
     best_matches, best_ratio = _score_column(res_id_col)
-    for c in candidate_cols:
+    for c in [] if keep_id_column else candidate_cols:
         if response_table and c != res_id_col and c.strip().lower() == "id":
             continue  # response numbers are mapped only when the user chose them
         matches, ratio = _score_column(c)
@@ -260,7 +310,7 @@ def _apply_subject_id_mapping(
             best_col = c
             best_matches, best_ratio = matches, ratio
 
-    if best_matches == 0 and "code" in candidate_cols:
+    if best_matches == 0 and "code" in candidate_cols and not keep_id_column:
         best_col = "code"
 
     if best_col != res_id_col:
@@ -272,9 +322,13 @@ def _apply_subject_id_mapping(
 
     df[res_id_col] = df[res_id_col].astype(str).str.strip()
     ids_in_data = set(df[res_id_col].unique())
-    missing = sorted(
-        [i for i in ids_in_data if str(i).strip().lower() not in id_map_lower]
-    )
+    if resolve:
+        resolved = {index: resolve(index, value) for index, value in df[res_id_col].items()}
+        missing = sorted({df.at[index, res_id_col] for index, hit in resolved.items() if hit is None})
+    else:
+        missing = sorted(
+            [i for i in ids_in_data if str(i).strip().lower() not in id_map_lower]
+        )
     if missing:
         sample = ", ".join(missing[:20])
         more = "" if len(missing) <= 20 else f" (+{len(missing) - 20} more)"
@@ -289,14 +343,17 @@ def _apply_subject_id_mapping(
     source_col = res_id_col
     if response_table and res_id_col.strip().lower() == "id":
         res_id_col = "mapped_participant_id"  # `id` stays the response number (ledger, decisions)
-    df[res_id_col] = df[source_col].map(
-        lambda x: id_map_lower.get(
-            str(x).strip().lower(), id_map.get(str(x).strip(), x)
+    if resolve:
+        df[res_id_col] = df[source_col].index.map(resolved.get)
+    else:
+        df[res_id_col] = df[source_col].map(
+            lambda x: id_map_lower.get(
+                str(x).strip().lower(), id_map.get(str(x).strip(), x)
+            )
         )
-    )
-    warnings.append(
-        f"Applied subject ID mapping from {Path(id_map_file).name} ({len(id_map)} entries)."
-    )
+        warnings.append(
+            f"Applied subject ID mapping from {Path(id_map_file).name} ({len(id_map)} entries)."
+        )
 
     return df, res_id_col, warnings
 
