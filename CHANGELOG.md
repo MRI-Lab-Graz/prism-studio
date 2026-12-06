@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The project schema describes the `project.json` that Studio writes**: a new project failed `project.schema.json` (it required `Metadata` and `Sessions`, which Studio does not write, and forbade `Basics`, `Overview`, `MissingData`, `References`, `name`, `icon`, `paths`, `app` and `governance`, which it does). Only `TaskDefinitions` is required now; the other sections are declared. Nothing checked the file against the schema while running, so no project changes.
 
 ### Changed
+- **Renaming subjects that are their own DataLad datasets is faster**: each subject is committed inside itself and the project records all renamed subjects in one save at the end (also when the batch is cancelled or stops on an error), instead of one commit per subject. On 20 subjects: 39 s to 27 s, 43 to 24 commits.
 - **New logo** (brain, test tube, survey and eye icons) in the README, the documentation and Studio. The light splitting into its colours is animated: it loops in the README and on the documentation front page and plays once on the Studio home page; with reduced motion all three show a still image. The logo in the terminal at Studio startup is animated too, in a colour terminal that is wide enough.
 
 ### Fixed
