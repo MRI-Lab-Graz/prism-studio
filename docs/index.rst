@@ -7,7 +7,10 @@ PRISM Studio Documentation
 
    <div class="prism-hero-shell">
      <div class="prism-hero">
-       <img src="_static/prism_logo.png" alt="PRISM logo">
+       <picture>
+         <source media="(prefers-reduced-motion: reduce)" srcset="_static/prism_logo.png">
+         <img src="_static/prism_logo_animated.webp" alt="PRISM logo">
+       </picture>
        <h2 class="prism-headline">Raw study data in. A BIDS-compatible project out.</h2>
        <p class="prism-tagline">
          PRISM Studio converts, scores, validates and exports psychology and neuroscience data
@@ -81,7 +84,7 @@ Why researchers use PRISM Studio
      </div>
      <div>
        <h4>BIDS and DataLad</h4>
-       <p>PRISM adds surveys and other study metadata without giving up standard BIDS validators and apps. Full DataLad provenance, and one-click sync to a remote store that verifies every file.</p>
+       <p>PRISM adds surveys and other study metadata without giving up standard BIDS validators and apps. DataLad provenance with every save; sending and syncing is done by <a href="https://worldline-desktop.readthedocs.io/">Worldline Desktop</a>.</p>
      </div>
      <div>
        <h4>Open modalities and ontologies</h4>
@@ -157,7 +160,7 @@ next PRISM release.
    still work with BIDS apps such as fMRIPrep and MRIQC.
 
 .. important::
-   Source installation requires Python 3.10 or newer.
+   Source installation requires Python 3.14. The ``prism-validator`` package on PyPI supports Python 3.10 and later.
 
 Citing PRISM
 ============
@@ -239,6 +242,7 @@ in the repository root for the full citation, including all authors.
    TEMPLATES
    SCHEMA_VERSIONING
    ONTOLOGY_READY
+   CODE_MAPS
 
 .. toctree::
    :maxdepth: 2

@@ -29,7 +29,7 @@ SITE_BASE = "https://github.com/MRI-Lab-Graz/prism-studio/{kind}/v{version}/"
 # while a link whose text holds a code span still matches as a link.
 _REF = re.compile(
     r'(?P<code>```.*?```|`[^`\n]*`)|(?P<img>!)?\[(?P<alt>[^\]]*)\]\((?P<md>[^)\s]+)\)'
-    r'|(?P<attr>\b(?:src|href))="(?P<html>[^"]*)"',
+    r'|(?P<attr>\b(?:src|srcset|href))="(?P<html>[^"]*)"',
     re.S,
 )
 _ABSOLUTE = re.compile(r"([a-z][a-z0-9+.-]*:|//|#|/)", re.I)
@@ -97,7 +97,7 @@ def pypi_readme(text: str, version: str) -> str:
             return m[0]
         url = url.removeprefix("./")
         path = re.split(r"[#?]", url, maxsplit=1)[0]
-        is_image = m["img"] or m["attr"] == "src"
+        is_image = m["img"] or m["attr"] in ("src", "srcset")
         if is_image:
             new = RAW_BASE.format(version=version) + url
         else:

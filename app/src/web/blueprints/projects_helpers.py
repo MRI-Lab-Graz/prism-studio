@@ -1,7 +1,9 @@
 import json
+import threading
 from pathlib import Path
 
 from src.recent_projects import RECENT_MAX, record_recent
+from src.recent_projects import recent_projects_file as _recent_projects_file
 from src.project_icons import (
     normalize_project_icon,
     resolve_project_icon,
@@ -10,8 +12,6 @@ from src.project_icons import (
 from src.project_root import (  # noqa: F401 - re-exported for blueprints
     resolve_project_root_path as _resolve_project_root_path,
 )
-
-_RECENT_PROJECTS_FILENAME = "prism_recent_projects.json"
 
 
 def _resolve_project_json_path(project_path_value: str) -> Path | None:
@@ -100,12 +100,9 @@ def _looks_like_wrong_delimiter(df, used_delimiter: str | None) -> bool:
     return any(delimiter in header for delimiter in suspicious_delimiters)
 
 
-def _recent_projects_file() -> Path:
-    import src.config  # the settings folder tests redirect
-
-    cfg_dir = src.config._get_user_app_settings_dir()
-    cfg_dir.mkdir(parents=True, exist_ok=True)
-    return cfg_dir / _RECENT_PROJECTS_FILENAME
+# The page reads the list while recording a project: without this a read can meet a half-written
+# (empty) file, and the next record then drops the history. Re-entrant: recording reads and saves.
+_RECENT_LOCK = threading.RLock()
 
 
 def _resolve_recent_project_icon(canonical_path: str, raw_icon: object) -> str:
@@ -165,7 +162,9 @@ def _stored_recent_projects() -> list[dict]:
     if not file_path.exists():
         return []
     try:
-        data = json.loads(file_path.read_text(encoding="utf-8"))
+        with _RECENT_LOCK:
+            text = file_path.read_text(encoding="utf-8")
+        data = json.loads(text)
         return _normalize_recent_projects(data) if isinstance(data, list) else []
     except Exception:
         return []
@@ -183,7 +182,8 @@ def _load_recent_projects() -> list[dict]:
 def _save_recent_projects(projects: list[dict]) -> list[dict]:
     normalized = _normalize_recent_projects(projects)
     file_path = _recent_projects_file()
-    file_path.write_text(json.dumps(normalized, indent=2), encoding="utf-8")
+    with _RECENT_LOCK:
+        file_path.write_text(json.dumps(normalized, indent=2), encoding="utf-8")
     return normalized
 
 
@@ -192,4 +192,11 @@ def _record_recent_project(project: dict) -> list[dict]:
     entry = _normalize_recent_projects([project])
     if not entry:
         return _stored_recent_projects()
-    return _save_recent_projects(record_recent(_stored_recent_projects(), entry[0]))
+    with _RECENT_LOCK:
+        return _save_recent_projects(record_recent(_stored_recent_projects(), entry[0]))
+
+
+def _forget_recent_project(path: str) -> None:
+    """Take the project at `path` out of the stored history."""
+    with _RECENT_LOCK:
+        _save_recent_projects([p for p in _stored_recent_projects() if str(p.get("path") or "") != path])

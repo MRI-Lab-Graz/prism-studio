@@ -209,6 +209,10 @@
         box-shadow: 0 0 0 2px rgba(255, 213, 0, 0.18), var(--studio-shadow-hover);
         transform: translateY(-1px);
     }
+    /* Only the outer card lifts: nested lifts add up and make what is under the pointer jitter. */
+    .studio-theme main .card .card {
+        transform: none !important;
+    }
 }
 
 /* Keep "light" utility blocks consistent across pages (forms, code previews, tool panels). */
@@ -921,4 +925,14 @@ html[data-wcag] .studio-theme :is(p, li, small) a:not(.btn, .badge, .nav-link, .
 /* WCAG 2.4.11: the sticky navbar must not cover the control that has the keyboard focus. */
 html[data-wcag] {
     scroll-padding-top: 6rem;
+}
+
+/* Rawdata is closed: the page that writes rawdata is shown greyed out and cannot be used (fieldset[disabled] covers form controls, pointer-events the rest). */
+fieldset.rawdata-locked {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    opacity: 0.5;
+    pointer-events: none;
 }

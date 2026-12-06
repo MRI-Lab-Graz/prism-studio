@@ -1348,6 +1348,7 @@ export function initParticipants() {
             }
             const separator = document.getElementById('participantsSeparator')?.value || 'auto';
             formData.append('separator', separator);
+            appendLimesurveyFlag(formData);
     
             const response = await fetchWithApiFallback('/api/participants-detect-id', {
                 method: 'POST',
@@ -1546,6 +1547,13 @@ export function initParticipants() {
         });
     }
     
+    // the column names change with it, so the ID column is detected again
+    document.getElementById('participantsLimesurvey')?.addEventListener('change', () => {
+        if (getParticipantsSelectedLocalFile() || getParticipantsSelectedServerFilePath()) {
+            autoDetectParticipantsIdColumn();
+        }
+    });
+
     const participantsSeparator = document.getElementById('participantsSeparator');
     if (participantsSeparator) {
         participantsSeparator.addEventListener('change', function() {
@@ -2770,6 +2778,12 @@ export function initParticipants() {
         applyParticipantsSessionChoice(setSessionChoiceSession(participantsSessionChoice, event.target.value));
     });
 
+    function appendLimesurveyFlag(formData) {
+        if (document.getElementById('participantsLimesurvey')?.checked) {
+            formData.append('limesurvey', '1');
+        }
+    }
+
     function appendParticipantsFileImportFields(formData) {
         const localFile = getParticipantsSelectedLocalFile();
         const sourceFilePath = getParticipantsSelectedServerFilePath();
@@ -2803,6 +2817,7 @@ export function initParticipants() {
             formData.append('id_column', idColumn);
         }
         formData.append('separator', separator);
+        appendLimesurveyFlag(formData);
         if (participantsSessionsFromDate) {
             formData.append('sessions_from_date', 'startdate');
         }
@@ -2899,6 +2914,11 @@ export function initParticipants() {
             return;
         }
         setParticipantsPrimaryActionButtonsDisabled(true);
+        // The previous preview no longer counts: confirming it now would unlock step 4, whose
+        // click is dropped silently while this run holds the lock.
+        participantsPreviewCompleted = false;
+        const confirmAnnotBtn = document.getElementById('participantsAnnotationConfirmBtn');
+        if (confirmAnnotBtn) confirmAnnotBtn.disabled = true;
         
         try {
             previewStage = 'syncing annotation editor';

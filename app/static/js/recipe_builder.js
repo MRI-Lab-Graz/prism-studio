@@ -57,9 +57,30 @@ document.addEventListener('DOMContentLoaded', function () {
         } = mod);
     });
 
+    // What the modality list says: failed vs. empty (modules/recipe-builder/modality-state.js).
+    let modalityListState, modalityOptions;
+    const modalityStateReady = import(
+        new URL('./modules/recipe-builder/modality-state.js', recipeBuilderScriptUrl).href
+    ).then(mod => {
+        ({ modalityListState, modalityOptions } = mod);
+    });
+    let modalityState = { text: '', disabled: false };
+
     // Assembles the saved JSON on top of the loaded recipe so nothing the builder
     // does not edit is lost (modules/recipe-builder/recipe-merge.js).
     let buildRecipe, metadataFieldText, splitIrvScore;
+    // Formula scores and Transforms.Derived (modules/recipe-builder/formula-score.js).
+    let scoreLockReasons, scoreHasFormula, derivedToEntry, derivedForSave, DERIVED_METHODS,
+        insertAtCursor, addItemOnce, debounce, latest, mountChipArea;
+    const formulaScoreReady = Promise.all([
+        import(new URL('./modules/recipe-builder/formula-score.js', recipeBuilderScriptUrl).href),
+        import(new URL('./modules/projects/chip-list.js', recipeBuilderScriptUrl).href),
+    ]).then(([mod, chips]) => {
+        ({ scoreLockReasons, scoreHasFormula, derivedToEntry, derivedForSave, DERIVED_METHODS,
+            insertAtCursor, addItemOnce, debounce, latest } = mod);
+        ({ mountChipArea } = chips);
+        document.getElementById('rbAddDerivedBtn')?.removeAttribute('disabled');
+    });
     const recipeMergeReady = import(
         new URL('./modules/recipe-builder/recipe-merge.js', recipeBuilderScriptUrl).href
     ).then(mod => {
@@ -101,6 +122,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const addVariationBtn    = document.getElementById('rbAddVariationBtn');
     const removeVariationBtn = document.getElementById('rbRemoveVariationBtn');
     const inversionBox        = document.getElementById('rbInversionBox');
+    const inversionToggle    = document.getElementById('rbInversionToggle');
+    const inversionBody      = document.getElementById('rbInversionBody');
     const infoLangWrap       = document.getElementById('rbInfoLangWrap');
     const infoLangSelect     = document.getElementById('rbInfoLangSelect');
     const invertScaleDisplay = document.getElementById('rbScaleRangeDisplay');
@@ -143,6 +166,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const state = {
         allItems:         [],           // string[]
+        participantVariables: [],       // participants.tsv columns, offered in formulas
         inverted:         new Set(),    // globally reverse-coded item IDs
         invertMin:        null,          // null until a range is detected -- never a fabricated default
         invertMax:        null,
@@ -153,6 +177,7 @@ document.addEventListener('DOMContentLoaded', function () {
         itemDescriptionLanguages: [],    // language keys available in template descriptions
         itemInfoLanguage: '',            // selected language key for hover info
         loadedRecipe:     null,         // the saved recipe as loaded (null for a new one)
+        derived:          null,         // Transforms.Derived entries; null = not loaded, saved as loaded
         selectedItems:    new Set(),    // items checked in the item pool
         activeScaleId:    null,         // id of the currently focused scale card (or null)
         expandedScaleIds: new Set(),    // scale cards manually expanded for visual comparison
@@ -164,8 +189,6 @@ document.addEventListener('DOMContentLoaded', function () {
     function newId() { return ++_idCounter; }
     function cloneJson(value) { return structuredClone(value || {}); }
 
-    const EDITABLE_METHODS = new Set(['sum', 'mean']);
-    const SAFE_SCORE_KEYS = new Set(['Name', 'Method', 'Description', 'Items', 'Missing', 'Range', 'MinValid']);
 
     async function fetchWithApiFallback(
         url,
@@ -210,8 +233,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function selectedModality() {
-        const raw = String((modalityPicker && modalityPicker.value) || 'survey').trim().toLowerCase();
-        return raw === 'biometrics' ? 'biometrics' : 'survey';
+        return String((modalityPicker && modalityPicker.value) || '').trim().toLowerCase();
     }
 
     function selectedInfoKey() {
@@ -223,7 +245,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function modalityTemplateLabel() {
-        return selectedModality() === 'biometrics' ? 'biometrics' : 'survey';
+        return selectedModality() || 'modality';
     }
 
     function updateEmptyStateCopy() {
@@ -245,6 +267,8 @@ document.addEventListener('DOMContentLoaded', function () {
         state.itemDescriptionLanguages = [];
         state.itemInfoLanguage = '';
         state.loadedRecipe = null;
+        state.derived = null;
+        renderDerivedSection();
         document.getElementById('rbIncludeIrv').checked = false;
         state.selectedItems = new Set();
         state.activeScaleId = null;
@@ -266,6 +290,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const metaNote = document.getElementById('rbMetaFromTemplate');
         if (metaNote) metaNote.classList.add('d-none');
         resetVariationSelect();
+        setInversionExpanded(false);
         renderInversionBox();
         showBuilderArea(false);
         updateEmptyStateCopy();
@@ -466,6 +491,46 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    // ── Modality picker: the project's modalities (data or templates), from the backend ──
+    async function loadModalities(carried) {
+        await modalityStateReady;
+        const path = resolveProjectPath();
+        const keep = carried || modalityPicker.value;
+        let modalities = [];
+        if (path) {
+            try {
+                const response = await fetchWithApiFallback('/api/recipe-builder/modalities?dataset_path=' + encodeURIComponent(path));
+                modalities = (await parseApiJsonResponse(response, 'Failed to load modalities.')).modalities || [];
+            } catch (_error) {
+                modalities = null; // shown as a failure, not as an empty project
+            }
+        }
+        modalityState = modalityListState(modalities, !!path);
+        const options = path ? modalityOptions(modalities || [], carried) : [];
+        modalityPicker.innerHTML = '';
+        options.forEach(m => {
+            const opt = document.createElement('option');
+            opt.value = m.value;
+            opt.textContent = m.label;
+            modalityPicker.appendChild(opt);
+        });
+        if (modalityState.disabled && !options.length) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = modalityState.text;
+            opt.disabled = true;
+            opt.selected = true;
+            modalityPicker.appendChild(opt);
+        }
+        modalityPicker.disabled = modalityState.disabled && !options.length;
+        if (options.some(m => m.value === keep)) modalityPicker.value = keep;
+    }
+
+    async function reloadAll() {
+        await loadModalities();
+        await loadSurveyList();
+    }
+
     // ── Survey picker ─────────────────────────────────────────────────────
     async function loadSurveyList() {
         const path = resolveProjectPath();
@@ -473,6 +538,16 @@ document.addEventListener('DOMContentLoaded', function () {
         const modalityLabel = modalityTemplateLabel();
         if (!path) {
             surveyPicker.innerHTML = '<option value="" disabled selected>— no project loaded —</option>';
+            return;
+        }
+        if (!modalityPicker.value) {
+            surveyPicker.innerHTML = '';
+            const note = document.createElement('option');
+            note.value = '';
+            note.textContent = modalityState.text;
+            note.disabled = true;
+            note.selected = true;
+            surveyPicker.appendChild(note);
             return;
         }
         const includeGlobal = includeGlobalToggle && includeGlobalToggle.checked ? '&include_global=1' : '';
@@ -553,7 +628,7 @@ document.addEventListener('DOMContentLoaded', function () {
         loadRequestToken += 1;
         projectPath = getCurrentProjectPath();
         resetBuilderState();
-        loadSurveyList();
+        reloadAll();
     });
 
     async function loadItemsAndRecipe(task) {
@@ -571,7 +646,7 @@ document.addEventListener('DOMContentLoaded', function () {
         compatibilityNotice.innerHTML = '';
 
         try {
-            await Promise.all([missingDataReady, recipeMergeReady]);
+            await Promise.all([missingDataReady, recipeMergeReady, formulaScoreReady]);
             const [itemsResponse, recipeResponse] = await Promise.all([
                 fetchWithApiFallback(
                     '/api/recipe-builder/items?task=' + encodeURIComponent(task) +
@@ -592,6 +667,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             // Full state reset
             state.allItems         = itemsData.items || [];
+            state.participantVariables = itemsData.participant_variables || [];
             state.inverted         = new Set(itemsData.template_reversed_items || []);
             state.scaleRanges      = itemsData.scale_ranges || {};
             state.itemRanges       = itemsData.item_ranges  || {};
@@ -641,6 +717,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             // Now render with fully populated state
             resetVariationSelect();
+            setInversionExpanded(state.inverted.size > 0);
             renderInversionBox();
             renderItemList();
             renderScaleCanvas();
@@ -680,6 +757,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const inv = (recipe.Transforms || {}).Invert || {};
         // Scale range is auto-detected from the template — ignore recipe's stored Scale
         (inv.Items || []).forEach(it => state.inverted.add(it));
+        state.derived = ((recipe.Transforms || {}).Derived || []).map(derivedToEntry);
+        renderDerivedSection();
 
         const { scores: ownScores, hasIrv } = splitIrvScore(recipe.Scores);
         document.getElementById('rbIncludeIrv').checked = hasIrv;
@@ -696,21 +775,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const rawScore = cloneJson(score);
         const method = String(rawScore.Method || 'mean').trim().toLowerCase() || 'mean';
         const { policy, minValid } = policyFromScore(rawScore);
-        const unsupportedKeys = Object.keys(rawScore).filter(key => !SAFE_SCORE_KEYS.has(key));
-        const lockReasons = [];
-
-        if (!EDITABLE_METHODS.has(method)) {
-            lockReasons.push(`Method "${method}" is not editable here.`);
-        }
-        if (unsupportedKeys.length > 0) {
-            lockReasons.push(`Uses advanced fields: ${unsupportedKeys.join(', ')}.`);
-        }
+        const lockReasons = scoreLockReasons(rawScore, method);
 
         return {
             id:          newId(),
             name:        rawScore.Name        || '',
             method:      method,
             description: rawScore.Description || '',
+            formula:     rawScore.Formula     || '',
             items:       Array.isArray(rawScore.Items) ? [...rawScore.Items] : [],
             policy:      policy,
             minValid:    minValid,
@@ -738,7 +810,13 @@ document.addEventListener('DOMContentLoaded', function () {
         score.Name = scale.name;
         score.Method = scale.method;
         score.Items = [...scale.items];
-        score = applyPolicyToScore(score, { policy: scale.policy, minValid: scale.minValid });
+        if (scoreHasFormula(score)) {
+            score.Formula = scale.formula;
+            // the formula engine leaves a score empty when an item is missing; Missing/MinValid stay as loaded
+        } else {
+            delete score.Formula;
+            score = applyPolicyToScore(score, { policy: scale.policy, minValid: scale.minValid });
+        }
         if (scale.description) score.Description = scale.description;
         else delete score.Description;
         return score;
@@ -772,6 +850,7 @@ document.addEventListener('DOMContentLoaded', function () {
         state.selectedItems.clear();
         _applyScaleForVariation(key);
         renderInversionBox();
+        setInversionExpanded(state.inverted.size > 0);
         renderItemList();
         renderScaleCanvas();
     }
@@ -814,6 +893,16 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // ── Inversion box ─────────────────────────────────────────────────────
+    function setInversionExpanded(expanded) {
+        inversionBody.classList.toggle('d-none', !expanded);
+        inversionBox.classList.toggle('rb-scale-card--expanded', expanded);
+        inversionToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        inversionToggle.title = expanded ? 'Hide inversion' : 'Show inversion';
+    }
+    inversionToggle.addEventListener('click', () => {
+        setInversionExpanded(inversionToggle.getAttribute('aria-expanded') !== 'true');
+    });
+
     function renderInversionBox() {
         const filter = (invertSearch ? invertSearch.value : '').toLowerCase();
         const items  = state.allItems.filter(it => !filter || it.toLowerCase().includes(filter));
@@ -1028,6 +1117,229 @@ document.addEventListener('DOMContentLoaded', function () {
         renderItemList();
     });
 
+    // ── Formula box (text, item pull-down, example values, check line, rendered math) ──
+    // Nothing here parses or evaluates a formula: the text goes to the backend and its answer is shown.
+    const FORMULA_DEBOUNCE_MS = 300;
+
+    function derivedNames() {
+        return (state.derived || []).map(d => d.name).filter(Boolean);
+    }
+
+    async function postFormula(url, body) {
+        const response = await fetchWithApiFallback(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        return parseApiJsonResponse(response, 'Formula request failed.');
+    }
+
+    // One item picker: a pull-down of `options()` minus the chosen items, the chosen ones as green chips below.
+    // `get()`/`set(items)` read and write the owner's item list; `onAdd(name)` runs after a pick.
+    function mountItemPicker(picker, chips, { options, get, set, label = (name) => name, onAdd = () => {}, onChange = () => {} }) {
+        const fill = () => {
+            picker.innerHTML = '';
+            const first = document.createElement('option');
+            first.value = '';
+            first.textContent = 'Add an item…';
+            picker.appendChild(first);
+            options().filter((name, i, all) => !get().includes(name) && all.indexOf(name) === i).forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = label(name);
+                picker.appendChild(opt);
+            });
+        };
+        const area = mountChipArea(chips, { onChange: (values) => { set([...values]); fill(); onChange(); } });
+        picker.addEventListener('mousedown', fill); // options may have changed since the card was built
+        picker.addEventListener('change', () => {
+            const name = picker.value;
+            if (!name) return;
+            set(addItemOnce(get(), name));
+            area.setValues(get());
+            fill();
+            onAdd(name);
+            onChange();
+        });
+        fill();
+        area.setValues(get());
+        return fill;
+    }
+
+    function buildFormulaBox(scale) {
+        const el = document.createElement('div');
+        el.className = 'rb-formula-box mt-2';
+
+        const textarea = document.createElement('textarea');
+        textarea.className = 'form-control form-control-sm font-monospace';
+        textarea.rows = 2;
+        textarea.placeholder = '({LEFT_1}+{LEFT_2})/{RIGHT_1}';
+        textarea.value = scale.formula || '';
+        textarea.disabled = scale.isLocked;
+
+        const picker = document.createElement('select');
+        picker.className = 'form-select form-select-sm mt-1';
+        picker.disabled = scale.isLocked;
+        picker.setAttribute('aria-label', 'Insert an item into the formula');
+        const chips = document.createElement('div');
+        chips.className = 'mt-1';
+        const fillPicker = mountItemPicker(picker, chips, {
+            options: () => [...state.allItems, ...derivedNames(), ...state.participantVariables],
+            label: (name) => (state.participantVariables.includes(name) ? name + ' (participant)' : name),
+            get: () => scale.items,
+            set: (items) => { scale.items = items; },
+            onAdd: (name) => {
+                const { text, cursor } = insertAtCursor(textarea.value, textarea.selectionStart, textarea.selectionEnd, name);
+                textarea.value = text;
+                textarea.setSelectionRange(cursor, cursor);
+                scale.formula = text;
+                textarea.focus();
+            },
+            onChange: () => { refresh(); renderItemList(); },
+        });
+
+        const samples = document.createElement('div');
+        samples.className = 'd-flex flex-wrap gap-1 mt-1';
+        const sampleValues = {};
+
+        const checkLine = document.createElement('div');
+        checkLine.className = 'small mt-1';
+        const math = document.createElement('div');
+        math.className = 'rb-formula-math mt-1';
+
+        function fillSamples() {
+            samples.innerHTML = '';
+            if (!scale.items.length) return;
+            const heading = document.createElement('div');
+            heading.className = 'form-text w-100 mb-0';
+            heading.textContent = 'Example values (to test the formula; the check below uses them)';
+            samples.appendChild(heading);
+            scale.items.forEach(name => {
+                const label = document.createElement('label');
+                label.className = 'small d-flex flex-column';
+                label.textContent = name;
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'form-control form-control-sm';
+                input.setAttribute('aria-label', 'Example value for ' + name);
+                input.value = sampleValues[name] || '';
+                input.addEventListener('input', () => { sampleValues[name] = input.value; runCheck(); });
+                label.appendChild(input);
+                samples.appendChild(label);
+            });
+        }
+
+        const showError = (error) => ({ ok: false, message: error.message });
+        const runLatex = latest(
+            async () => {
+                if (!textarea.value.trim()) return null;
+                return postFormula('/api/recipe-builder/formula-latex', { formula: textarea.value }).catch(showError);
+            },
+            (data) => {
+                if (!data) math.textContent = '';
+                else if (data.ok && window.katex) window.katex.render(String(data.latex), math, { throwOnError: false });
+                else math.textContent = String(data.ok ? data.latex : data.message || '');
+            },
+        );
+        const runCheck = latest(
+            async () => {
+                if (!textarea.value.trim()) return null;
+                return postFormula('/api/recipe-builder/formula-check', {
+                    formula: textarea.value, items: scale.items, values: sampleValues,
+                }).catch(showError);
+            },
+            (data) => {
+                checkLine.className = 'small mt-1 ' + (data && data.ok ? 'text-success' : 'text-danger');
+                checkLine.textContent = !data ? '' : data.ok ? 'Result: ' + data.result : String(data.message || '');
+            },
+        );
+        const runCheckSoon = debounce(runCheck, FORMULA_DEBOUNCE_MS);
+        const runLatexSoon = debounce(runLatex, FORMULA_DEBOUNCE_MS);
+
+        function refresh() {
+            fillPicker();
+            fillSamples();
+            runCheckSoon();
+            runLatexSoon();
+        }
+
+        textarea.addEventListener('input', () => {
+            scale.formula = textarea.value;
+            runCheckSoon();
+            runLatexSoon();
+        });
+        el.append(textarea, picker, chips, samples, checkLine, math);
+        return { el, refresh };
+    }
+
+    // ── Best-of-N section (Transforms.Derived: max/min of several items, usable as items in formulas) ──
+    function renderDerivedSection() {
+        const host = document.getElementById('rbDerivedList');
+        if (!host) return;
+        host.innerHTML = '';
+        (state.derived || []).forEach((entry, index) => {
+            const row = document.createElement('div');
+            row.className = 'd-flex flex-wrap align-items-start gap-1 mb-2';
+
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'btn btn-sm btn-outline-danger';
+            remove.title = 'Remove this entry';
+            remove.innerHTML = '<i class="fas fa-times"></i>';
+            remove.addEventListener('click', () => { state.derived.splice(index, 1); renderDerivedSection(); });
+
+            if (entry.readOnly) { // other methods are kept exactly as loaded
+                const note = document.createElement('span');
+                note.className = 'small text-muted flex-grow-1';
+                note.textContent = entry.name + ' (' + String(entry.method) + ', kept as loaded)';
+                row.append(note, remove);
+                host.appendChild(row);
+                return;
+            }
+
+            const name = document.createElement('input');
+            name.type = 'text';
+            name.className = 'form-control form-control-sm';
+            name.style.width = '150px';
+            name.placeholder = 'name';
+            name.value = entry.name;
+            name.addEventListener('input', () => { entry.name = name.value; });
+
+            const method = document.createElement('select');
+            method.className = 'form-select form-select-sm';
+            method.style.width = 'auto';
+            DERIVED_METHODS.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m;
+                opt.textContent = m;
+                opt.selected = m === entry.method;
+                method.appendChild(opt);
+            });
+            method.addEventListener('change', () => { entry.method = method.value; });
+
+            const picker = document.createElement('select');
+            picker.className = 'form-select form-select-sm';
+            picker.style.width = 'auto';
+            const chips = document.createElement('div');
+            chips.className = 'flex-grow-1';
+            mountItemPicker(picker, chips, {
+                options: () => state.allItems,
+                get: () => entry.items,
+                set: (items) => { entry.items = items; },
+            });
+
+            row.append(name, method, picker, chips, remove);
+            host.appendChild(row);
+        });
+    }
+
+    document.getElementById('rbAddDerivedBtn')?.addEventListener('click', () => {
+        if (!derivedToEntry) return; // module still loading
+        if (!state.derived) state.derived = [];
+        state.derived.push(derivedToEntry({ Name: '', Method: DERIVED_METHODS[0], Items: [] }));
+        renderDerivedSection();
+    });
+
     // ── Scale canvas ──────────────────────────────────────────────────────
     function renderScaleCanvas() {
         scaleCanvas.innerHTML = '';
@@ -1170,7 +1482,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const methodSelect   = document.createElement('select');
         methodSelect.className = 'form-select form-select-sm rb-scale-method';
-        const methodOptions = ['mean', 'sum'];
+        const methodOptions = ['mean', 'sum', 'formula'];
         if (scale.method && !methodOptions.includes(scale.method)) methodOptions.unshift(scale.method);
         methodOptions.forEach(m => {
             const opt   = document.createElement('option');
@@ -1247,7 +1559,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let shownMethod = scale.method;
         methodSelect.addEventListener('change', () => {
             // an untouched default follows the method: a sum needs every item, a mean uses the answered ones
-            if (scale.policy === defaultPolicyFor(shownMethod)) {
+            if (scale.method !== 'formula' && scale.policy === defaultPolicyFor(shownMethod)) {
                 scale.policy = defaultPolicyFor(scale.method);
                 policySelect.value = scale.policy;
             }
@@ -1326,7 +1638,17 @@ document.addEventListener('DOMContentLoaded', function () {
         descInput.disabled  = scale.isLocked;
         descInput.addEventListener('input', () => { scale.description = descInput.value; });
 
-        body.append(nameRow, methodRow, missingNote, dropZone, addSelBtn, descInput);
+        const formulaBox = buildFormulaBox(scale);
+        const syncMethodView = () => {
+            const isFormula = scale.method === 'formula';
+            formulaBox.el.classList.toggle('d-none', !isFormula);
+            [policyWrap, missingNote, dropZone, addSelBtn].forEach(el => el.classList.toggle('d-none', isFormula));
+            if (isFormula) formulaBox.refresh();
+        };
+        methodSelect.addEventListener('change', syncMethodView);
+        syncMethodView();
+
+        body.append(nameRow, methodRow, missingNote, formulaBox.el, dropZone, addSelBtn, descInput);
         if (scale.isLocked && scale.lockReason) {
             const lockNote = document.createElement('div');
             lockNote.className = 'rb-scale-lock-note';
@@ -1364,9 +1686,13 @@ document.addEventListener('DOMContentLoaded', function () {
         dropZone.appendChild(chip);
     }
 
+    let nameDialogOpening = false;
+    document.getElementById('rbScaleNameModal').addEventListener('shown.bs.modal', () => { nameDialogOpening = false; });
+
     addScaleBtn.addEventListener('click', () => {
         scaleNameInput.value = '';
         scaleNameInput.classList.remove('is-invalid');
+        nameDialogOpening = true;
         scaleNameModal.show();
         setTimeout(() => scaleNameInput.focus(), 300);
     });
@@ -1387,10 +1713,22 @@ document.addEventListener('DOMContentLoaded', function () {
             originalScore: null,
         };
         currentScales().push(scale);
+        state.expandedScaleIds.add(scale.id);
         renderScaleCard(scale);
+        const newCard = scaleCanvas.querySelector('[data-scale-id="' + scale.id + '"]');
+        if (newCard) {
+            // Scroll once the modal is gone (an open modal locks the page scroll).
+            document.getElementById('rbScaleNameModal').addEventListener('hidden.bs.modal', () =>
+                newCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), { once: true });
+        }
         initSortable();
         renderCompatibilityNotice();
-        scaleNameModal.hide();
+        // Bootstrap ignores hide() while the dialog still fades in: close it once it is there.
+        if (nameDialogOpening) {
+            document.getElementById('rbScaleNameModal').addEventListener('shown.bs.modal', () => scaleNameModal.hide(), { once: true });
+        } else {
+            scaleNameModal.hide();
+        }
     });
 
     document.getElementById('rbScaleNameModal').addEventListener('keydown', e => {
@@ -1435,6 +1773,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 citation: document.getElementById('rbMetaCitation').value.trim(),
             },
             invertTransform,
+            derivedTransform: state.derived && derivedForSave(state.derived),
             scores: (state.scales[''] || []).map(scaleToScore),
             irvItems: document.getElementById('rbIncludeIrv').checked ? state.allItems : null,
             versionedScores,
@@ -1533,7 +1872,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             await parseApiJsonResponse(response, 'Failed to import recipe.');
 
-            modalityPicker.value = modality;
+            await loadModalities(modality);
             resetBuilderState();
             await loadSurveyList();
             if (![...surveyPicker.options].some(o => o.value === task)) {
@@ -1552,7 +1891,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // ── Init ──────────────────────────────────────────────────────────────
     showBuilderArea(false);
     updateEmptyStateCopy();
-    loadSurveyList();
+    reloadAll();
 
     modalityPicker && modalityPicker.addEventListener('change', () => {
         surveyListRequestToken += 1;

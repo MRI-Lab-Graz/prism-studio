@@ -16,7 +16,7 @@ from typing import Callable, Optional
 from jsonschema import validate, ValidationError
 
 from schema_manager import load_all_schemas
-from src.modality_versions import ModalityVersionError
+from src.modality_versions import ModalityVersionError, format_pending_hint, pending_updates
 from src.specification import Specification, current_specification, load_specification, use_specification
 from schema_manager import validate_schema_version
 from validator import DatasetValidator
@@ -199,6 +199,9 @@ def _validate_dataset(
         )
         for term_id in spec.ignored_local
     )
+    # only for pins this run really uses (not overridden by --schema-version / --modality-version)
+    in_use = [u for u in pending_updates(root_dir) if (schema_sources or {}).get(u[0]) == "project.json"]
+    issues.extend(("INFO", note) for note in format_pending_hint(os.path.abspath(root_dir), in_use))
     project_arg = f'--project "{os.path.abspath(root_dir)}"'
     issues.extend(
         (
@@ -370,6 +373,7 @@ def _validate_dataset(
 
     # Check for recipes/derivatives (BIDS-derivatives style)
     if run_prism:
+        issues.extend(validator.validate_table_sidecars(root_dir))
         for folder_name in ["recipes", "derivatives"]:
             folder_dir = os.path.join(root_dir, folder_name)
             if os.path.exists(folder_dir) and os.path.isdir(folder_dir):

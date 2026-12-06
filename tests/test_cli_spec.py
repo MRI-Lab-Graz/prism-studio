@@ -327,7 +327,7 @@ def test_a_repeated_entry_field_exits_1():
 
 def test_spec_propose_new_kind_json_and_out(tmp_path):
     sample = tmp_path / "s.tsv"
-    sample.write_text("time\ttemp\n0\t33.1\n", encoding="utf-8")
+    sample.write_bytes(b"time\ttemp\n0\t33.1\n")
     out = tmp_path / "proposal.txt"
     code, text = _run("spec", "propose-new-kind", "--description", "Skin temperature", "--sample", str(sample),
                       "--closest", "physio", "--out", str(out), "--json")
@@ -516,6 +516,76 @@ def test_spec_check_kind_name():
     assert code == 1 and "already taken" in json.loads(text)["error"]
 
 
+def _survey_sidecar(tmp_path, texts=None):
+    side = {"Study": {"TaskName": "mytask", "OriginalName": {"en": "My task"}},
+            "Technical": {"Language": "en"},
+            "Q1": {"Description": {"en": "Secret wording one"}, "Levels": {"1": "no", "2": "yes"}},
+            "Q2": {"Description": {"en": "Secret wording two"}, "Levels": {"1": "no", "2": "yes"}}}
+    if texts:
+        side["Q1"]["Description"].update(texts)
+    path = tmp_path / "task-mytask_survey.json"
+    path.write_text(json.dumps(side), encoding="utf-8")
+    return path
+
+
+def test_add_survey_writes_fingerprints_without_item_text(tmp_path):
+    project = _project(tmp_path / "p")
+    sidecar = _survey_sidecar(tmp_path)
+    code, out = _run("spec", "local", "add-survey", "--project", str(project), "--sidecar", str(sidecar), "--json")
+    data = json.loads(out)
+    assert code == 0 and data["success"] and data["task"] == "mytask" and data["items"] == 2 and data["languages"] == ["en"]
+    written = (project / "code" / "specification" / "survey" / "mytask.json").read_text(encoding="utf-8")
+    assert "Secret wording" not in written and "Levels" not in written
+
+
+def test_add_survey_second_language_merges(tmp_path):
+    project = _project(tmp_path / "p")
+    sidecar = _survey_sidecar(tmp_path, {"de": "Geheim eins"})
+    assert _run("spec", "local", "add-survey", "--project", str(project), "--sidecar", str(sidecar), "--language", "en")[0] == 0
+    code, out = _run("spec", "local", "add-survey", "--project", str(project), "--sidecar", str(sidecar), "--language", "de", "--json")
+    assert code == 0 and json.loads(out)["languages"] == ["de"]
+    saved = json.loads((project / "code" / "specification" / "survey" / "mytask.json").read_text(encoding="utf-8"))
+    assert set(saved["Items"]["Q1"]["Wording"]) == {"en", "de"}
+
+
+def test_add_survey_refuses_a_language_the_sidecar_lacks(tmp_path):
+    project = _project(tmp_path / "p")
+    sidecar = _survey_sidecar(tmp_path)
+    code, out = _run("spec", "local", "add-survey", "--project", str(project), "--sidecar", str(sidecar), "--language", "fr")
+    assert code == 1 and "fr" in out
+    assert not (project / "code" / "specification" / "survey").exists()
+
+
+def test_add_survey_refuses_the_same_language_twice(tmp_path):
+    project = _project(tmp_path / "p")
+    sidecar = _survey_sidecar(tmp_path)
+    assert _run("spec", "local", "add-survey", "--project", str(project), "--sidecar", str(sidecar))[0] == 0
+    assert _run("spec", "local", "add-survey", "--project", str(project), "--sidecar", str(sidecar))[0] == 1
+
+
+def test_add_survey_unreadable_sidecar_exits_1(tmp_path):
+    project = _project(tmp_path / "p")
+    assert _run("spec", "local", "add-survey", "--project", str(project), "--sidecar", str(tmp_path / "nope.json"))[0] == 1
+
+
+def test_remove_survey(tmp_path):
+    project = _project(tmp_path / "p")
+    sidecar = _survey_sidecar(tmp_path)
+    _run("spec", "local", "add-survey", "--project", str(project), "--sidecar", str(sidecar))
+    code, out = _run("spec", "local", "remove-survey", "--project", str(project), "mytask", "--json")
+    assert code == 0 and json.loads(out)["success"]
+    assert not (project / "code" / "specification" / "survey" / "mytask.json").exists()
+    assert _run("spec", "local", "remove-survey", "--project", str(project), "mytask")[0] == 1
+
+
+def test_add_survey_deeply_nested_sidecar_exits_1(tmp_path):
+    project = _project(tmp_path / "p")
+    deep = tmp_path / "deep.json"
+    deep.write_text("[" * 100000, encoding="utf-8")
+    code, out = _run("spec", "local", "add-survey", "--project", str(project), "--sidecar", str(deep))
+    assert code == 1 and out.startswith("Error:")
+
+
 def test_add_term_link_writes_the_project_mapping_and_shares_it(tmp_path):
     project = _project(tmp_path / "p")
     code, out = _run("spec", "local", "add-term", "--project", str(project), "--data", _tsv(project), "--column", "dhea_s",
@@ -525,3 +595,13 @@ def test_add_term_link_writes_the_project_mapping_and_shares_it(tmp_path):
     assert json.loads(mapping.read_text(encoding="utf-8")) == {"local:dhea-s.saliva": {"SameAs": {"loinc": "https://loinc.org/2191-5"}}}
     code, out = _run("spec", "propose", "--project", str(project), "--all", "--json")
     assert code == 0 and "mappings/biosample/dhea-s.json" in json.loads(out)["document"]["files"]
+
+
+def test_spec_propose_new_kind_text_has_one_line_ending_for_a_windows_sample(tmp_path):
+    sample = tmp_path / "s.tsv"
+    sample.write_bytes(b"time\ttemp\r\n0\t33.1\r\n")
+    out = tmp_path / "proposal.txt"
+    code, text = _run("spec", "propose-new-kind", "--description", "Skin temperature", "--sample", str(sample),
+                      "--out", str(out), "--json")
+    assert code == 0 and "\r" not in json.loads(text)["text"]
+    assert b"\r\r" not in out.read_bytes()

@@ -4,3 +4,11 @@
 *.command text eol=lf
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# Keep the GitHub source archive (and so the Zenodo copy) lean: the Zenodo zip viewer
+# refuses archives with thousands of entries. Tests, dev docs and demo data stay in git.
+/tests export-ignore
+/docs/superpowers export-ignore
+/docs/handouts export-ignore
+/docs/_static export-ignore
+/examples export-ignore

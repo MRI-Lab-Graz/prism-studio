@@ -8,7 +8,7 @@
     <link href="{{ url_for('static', filename='vendor/bootstrap/bootswatch-litera.min.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='vendor/bootstrap-icons/font/bootstrap-icons.min.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/studio-theme.css', v='20261101-studio-theme') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/studio-theme.css', v='20261129-nested-card-lift') }}" rel="stylesheet">
     {% set prism_api_origin = prism_api_origin|default('') %}
     <script>
         (() => {
@@ -1545,7 +1545,18 @@
             </div>
         {% endif %}
 
+        {% if rawdata_lock and rawdata_lock.locked %}
+            <div class="alert alert-secondary d-flex align-items-center" role="status" id="rawdataLockBanner">
+                <i class="fas fa-lock me-3 fa-lg"></i>
+                <div>
+                    <strong>Rawdata is closed</strong> (version {{ rawdata_lock.version }}). This page changes rawdata, so it is read-only.
+                    Reopen the rawdata on the <a href="{{ url_for('projects.projects_page') }}">Projects page</a> to edit.
+                </div>
+            </div>
+            <fieldset class="rawdata-locked" disabled>
+        {% endif %}
         {% block content %}{% endblock %}
+        {% if rawdata_lock and rawdata_lock.locked %}</fieldset>{% endif %}
     </main>
 
     {% if prism_studio_update_available %}

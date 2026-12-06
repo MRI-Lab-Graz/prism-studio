@@ -317,8 +317,14 @@ After uploading, PRISM reads the file and populates the configuration fields:
 
 | Field | Description | Example |
 |-------|-------------|---------|
-| **Participant ID Column** | Which column uniquely identifies each respondent. PRISM auto-detects `participantid` columns in PRISM-exported surveys (shown with a green check). For other surveys, select manually (e.g., `id`, `token`). | `id` |
+| **Participant ID Column** | Which column uniquely identifies each respondent. PRISM auto-detects `participantid` columns in PRISM-exported surveys (shown with a green check). For other surveys, select manually (e.g., `token`). Not `id`: see the note below. | `token` |
 | **Session ID** | The session label without the `ses-` prefix. Select from existing sessions or type a custom value. | `1`, `baseline`, `post` |
+
+```{important}
+LimeSurvey's `id` column is **not** a participant ID: it numbers the responses of one survey and starts again in the
+next one. PRISM refuses it. Choose the column that identifies the participant, or map the response numbers to
+participant IDs with an **ID Mapping File** (command line: `--id-map`).
+```
 
 For PRISM-exported surveys, the ID column is auto-detected and shown with a green confirmation badge:
 

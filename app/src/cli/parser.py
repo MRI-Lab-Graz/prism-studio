@@ -11,7 +11,7 @@ from src.entity_rules import load_entity_rules
 _LINK_HELP = "Link the new term to an external vocabulary as VOCABULARY=URL, for example loinc=https://loinc.org/2276-4 (repeatable); the proposal then carries a mappings file"
 
 def add_export_filter_flags(parser) -> None:
-    """The export's scope flags (what comes along, what is left out); `datalad get-data` takes the very same ones."""
+    """The export's scope flags (what comes along, what is left out); the export commands share them."""
     parser.add_argument("--include-sourcedata", action="store_true", help="Also export sourcedata/")
     parser.add_argument("--no-derivatives", action="store_true", help="Leave out derivatives/")
     parser.add_argument("--no-code", action="store_true", help="Leave out code/")
@@ -166,6 +166,12 @@ def build_prism_tools_parsers(
         "detect-id", help="Detect participant ID column in a table"
     )
     parser_participants_detect.add_argument(
+        "--limesurvey",
+        action="store_true",
+        help="CSV/Excel data exported by LimeSurvey: give template columns their names "
+        "and answer codes back (a .lsa does this by itself)",
+    )
+    parser_participants_detect.add_argument(
         "--input", required=True, help="Path to input file (.xlsx/.csv/.tsv/.lsa)"
     )
     parser_participants_detect.add_argument(
@@ -184,6 +190,12 @@ def build_prism_tools_parsers(
     parser_participants_preview = participants_subparsers.add_parser(
         "preview",
         help="Preview participant-relevant columns and rows from an input file",
+    )
+    parser_participants_preview.add_argument(
+        "--limesurvey",
+        action="store_true",
+        help="CSV/Excel data exported by LimeSurvey: give template columns their names "
+        "and answer codes back (a .lsa does this by itself)",
     )
     parser_participants_preview.add_argument(
         "--mode",
@@ -249,6 +261,12 @@ def build_prism_tools_parsers(
 
     parser_participants_convert = participants_subparsers.add_parser(
         "convert", help="Convert participant table to participants.tsv"
+    )
+    parser_participants_convert.add_argument(
+        "--limesurvey",
+        action="store_true",
+        help="CSV/Excel data exported by LimeSurvey: give template columns their names "
+        "and answer codes back (a .lsa does this by itself)",
     )
     parser_participants_convert.add_argument(
         "--mode",
@@ -325,6 +343,12 @@ def build_prism_tools_parsers(
     parser_participants_merge = participants_subparsers.add_parser(
         "merge",
         help="Preview or apply a safe merge into an existing participants.tsv",
+    )
+    parser_participants_merge.add_argument(
+        "--limesurvey",
+        action="store_true",
+        help="CSV/Excel data exported by LimeSurvey: give template columns their names "
+        "and answer codes back (a .lsa does this by itself)",
     )
     parser_participants_merge.add_argument(
         "--input",
@@ -597,6 +621,38 @@ def build_prism_tools_parsers(
     parser_export_openminds_tasks = export_subparsers.add_parser("openminds-tasks", help="The project's task names for the openMINDS form (JSON)")
     parser_export_openminds_tasks.add_argument("--project", required=True, help="Project root or project.json path")
 
+    parser_rawdata = subparsers.add_parser(
+        "rawdata", help="Close or reopen the rawdata of a project (RawData in project.json)"
+    )
+    rawdata_subparsers = parser_rawdata.add_subparsers(dest="action", help="Action")
+    parser_rawdata_close = rawdata_subparsers.add_parser(
+        "close", help="Close the rawdata: all data is in, work continues in derivatives"
+    )
+    parser_rawdata_close.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_rawdata_close.add_argument(
+        "--no-missing-data",
+        action="store_true",
+        help="Declare that nothing is missing and nobody dropped out or was excluded "
+        "(otherwise Missing Files of the project page is the declaration)",
+    )
+    parser_rawdata_close.add_argument("--deviations", help="Deviations from the protocol (text)")
+    parser_rawdata_close.add_argument(
+        "--no-deviations", action="store_true", help="Declare that there were no deviations"
+    )
+    parser_rawdata_close.add_argument(
+        "--yes", action="store_true", help="Close although the validator reports warnings"
+    )
+    parser_rawdata_reopen = rawdata_subparsers.add_parser("reopen", help="Reopen closed rawdata")
+    parser_rawdata_reopen.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_rawdata_reopen.add_argument("--reason", required=True, help="Why the rawdata is reopened")
+    parser_rawdata_status = rawdata_subparsers.add_parser("status", help="Show whether the rawdata is open or closed")
+    parser_rawdata_status.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_rawdata_status.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+    parser_rawdata_methods = rawdata_subparsers.add_parser(
+        "methods", help="Regenerate code/methods.md from the data and the declared missing data"
+    )
+    parser_rawdata_methods.add_argument("--project", required=True, help="Project root or project.json path")
+
     parser_session_map = subparsers.add_parser(
         "session-map",
         help="Session map for longitudinal projects (code/session_map.json)",
@@ -735,6 +791,12 @@ def build_prism_tools_parsers(
     parser_project_fixable = project_subparsers.add_parser(
         "fixable", help="List what 'project fix' can repair (missing dataset_description, .bidsignore, sidecar stubs)"
     )
+    parser_project_mark = project_subparsers.add_parser(
+        "mark", help="Add the PRISM marker to older projects (project.json says: this is PRISM)"
+    )
+    mark_target = parser_project_mark.add_mutually_exclusive_group(required=True)
+    mark_target.add_argument("--project", help="Project root or project.json path")
+    mark_target.add_argument("--recent", action="store_true", help="Every reachable project of the recent list")
     parser_project_delete = project_subparsers.add_parser(
         "delete", help="Delete a project folder from disk (irreversible; the name must be echoed)"
     )
@@ -848,23 +910,6 @@ def build_prism_tools_parsers(
         "--output", metavar="PATH", help="Write the merged template to this path instead of overwriting the original"
     )
 
-    parser_publish = subparsers.add_parser(
-        "publish",
-        help="Push a department-share dataset to the DataLad server (only if it validates)",
-    )
-    parser_publish.add_argument("--project", required=True, help="Dataset root on the share")
-    parser_publish.add_argument("--sibling", help="Server sibling name (default: project's configured sibling)")
-    parser_publish.add_argument(
-        "--as", dest="as_identity", help='Who is publishing: "Name <email>" (else PRISM_USER_NAME/EMAIL, else git config)'
-    )
-    parser_publish.add_argument(
-        "--allow-invalid", action="store_true",
-        help="Publish even if the dataset has PRISM validation errors (default: refuse)",
-    )
-    parser_publish.add_argument("--check", action="store_true", help="Validate only; exit 1 on errors (used by the pre-push hook)")
-    parser_publish.add_argument("--install-hook", action="store_true", help="Install the git pre-push hook that enforces the same rule")
-    parser_publish.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
-
     parser_save_gate = subparsers.add_parser(
         "save-gate",
         help="Save gate: commits are allowed only on valid datasets (git pre-commit hook)",
@@ -895,50 +940,6 @@ def build_prism_tools_parsers(
     parser_datalad_identity.add_argument("--email", help="Your email (sets git user.email)")
     parser_datalad_identity.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
 
-    parser_datalad_sync = datalad_subparsers.add_parser(
-        "sync", help="Get the latest from the server, then send your saved changes (only if the dataset validates)"
-    )
-    parser_datalad_sync.add_argument("--project", required=True, help="Project root")
-    parser_datalad_sync.add_argument("--sibling-name", help="Server name (default: origin)")
-    parser_datalad_sync.add_argument(
-        "--as", dest="as_identity", help='Who is syncing: "Name <email>" (else PRISM_USER_NAME/EMAIL, else git config)'
-    )
-    parser_datalad_sync.add_argument(
-        "--allow-invalid", action="store_true",
-        help="Send even if the dataset has PRISM validation errors (default: refuse)",
-    )
-    parser_datalad_sync.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
-
-    parser_datalad_put = datalad_subparsers.add_parser(
-        "put-on-server",
-        help="Create the project's dataset on the lab server, then send it (only if the dataset validates)",
-    )
-    parser_datalad_put.add_argument("--project", required=True, help="Project root")
-    parser_datalad_put.add_argument(
-        "--location", required=True,
-        help="Where the server keeps the project: a folder (local or network), user@host:path or ssh://host/path",
-    )
-    parser_datalad_put.add_argument("--sibling-name", help="Server name (default: origin)")
-    parser_datalad_put.add_argument(
-        "--as", dest="as_identity", help='Who is sending: "Name <email>" (else PRISM_USER_NAME/EMAIL, else git config)'
-    )
-    parser_datalad_put.add_argument(
-        "--allow-invalid", action="store_true",
-        help="Send even if the dataset has PRISM validation errors (default: refuse)",
-    )
-    parser_datalad_put.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
-
-    parser_datalad_open = datalad_subparsers.add_parser(
-        "open-from-server",
-        help="Get your own copy of a project from the lab server (nested datasets installed, no data yet)",
-    )
-    parser_datalad_open.add_argument(
-        "--location", required=True,
-        help="Where the server keeps the project: a folder (local or network), user@host:path or ssh://host/path",
-    )
-    parser_datalad_open.add_argument("--target", required=True, help="An empty or new folder for your copy")
-    parser_datalad_open.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
-
     parser_datalad_enable = datalad_subparsers.add_parser(
         "enable", help="Make the project a DataLad dataset and save a first snapshot"
     )
@@ -956,26 +957,10 @@ def build_prism_tools_parsers(
         help="Save even if the dataset has PRISM validation errors (default: refuse)",
     )
     parser_datalad_save.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
-    parser_datalad_update = datalad_subparsers.add_parser(
-        "update", help="Get the latest saved changes from the server (never merges; refuses unsaved changes)"
-    )
-    parser_datalad_update.add_argument("--project", required=True, help="Project root")
-    parser_datalad_update.add_argument("--sibling-name", help="Server name (default: origin)")
-    parser_datalad_update.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
-    parser_datalad_get_data = datalad_subparsers.add_parser(
-        "get-data",
-        help="Fetch the data (MRI, physio, ...) of your copy from the server; the export's filters choose what",
-    )
-    parser_datalad_get_data.add_argument("--project", required=True, help="Project root")
-    add_export_filter_flags(parser_datalad_get_data)
-    parser_datalad_get_data.add_argument("--sibling-name", help="Server name (default: origin)")
-    parser_datalad_get_data.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     parser_datalad_status = datalad_subparsers.add_parser(
         "status", help="Show the DataLad state, the unsaved changes and the next step"
     )
     parser_datalad_status.add_argument("--project", required=True, help="Project root")
-    parser_datalad_status.add_argument("--check-server", action="store_true", help="Ask the server whether it can be reached")
-    parser_datalad_status.add_argument("--validate", action="store_true", help="Also validate the dataset (slower)")
     parser_datalad_status.add_argument(
         "--check-nested", action="store_true",
         help="Also count subject datasets not registered yet; then the next step is to finish enabling (slower)",
@@ -1242,7 +1227,7 @@ def build_prism_tools_parsers(
         "--id-map",
         dest="id_map",
         default=None,
-        help="File mapping the IDs in the survey to participant IDs",
+        help="File mapping the IDs in the survey to participant IDs; replaces the project's code/survey_*code_map.tsv files",
     )
     parser_survey_convert.add_argument(
         "--name", help="Dataset name written to dataset_description.json (if created)"
@@ -1689,6 +1674,11 @@ def build_prism_tools_parsers(
         "IDs referenced by the recipe (Scores/Transforms) are checked for typos",
     )
     parser_recipes_validate_file.add_argument(
+        "--project",
+        default=None,
+        help="Project root folder, so its participants.tsv columns count as known variables",
+    )
+    parser_recipes_validate_file.add_argument(
         "--recipe-id",
         default=None,
         help="Label used in error messages (default: the recipe filename)",
@@ -1729,6 +1719,21 @@ def build_prism_tools_parsers(
             _p.add_argument("--task", required=True, help="Task name, e.g. ads")
         if _name != "load":
             _p.add_argument("--include-global", action="store_true", help="Also offer the global template library")
+
+    _p = recipes_subparsers.add_parser("formula-check", help="Evaluate a score formula on sample values (JSON)")
+    _p.add_argument("--formula", required=True, help="Formula, e.g. 'max({a}, {b}) + {c}'")
+    _p.add_argument("--items", default="", help="Comma-separated item names the score lists")
+    _p.add_argument("--values", default="{}", help='Sample values as a JSON object, e.g. \'{"a": "65"}\'')
+    _p = recipes_subparsers.add_parser("formula-latex", help="Show a score formula as LaTeX (JSON)")
+    _p.add_argument("--formula", required=True, help="Formula, e.g. '({a} + {b}) / 2'")
+    _p = recipes_subparsers.add_parser(
+        "modalities", help="List the modalities the Recipe Builder offers for the project (JSON)"
+    )
+    _p.add_argument("--project", required=True, help="Project root folder")
+    _p.add_argument(
+        "--for-run", action="store_true",
+        help="Instead: the modalities with data and recipes (the Recipes page), with the default",
+    )
 
     parser_biometrics_excel = biometrics_subparsers.add_parser(
         "import-excel", help="Import biometrics templates/library from Excel"
@@ -2265,6 +2270,8 @@ def build_prism_tools_parsers(
         ("resolve", "Give a project's survey sidecar columns their official item IDs (or the reason for none)"),
         ("suggest", "Relate a column name to the registry (similar official terms)"),
         ("check-links", "Check your own mapping files (links from PRISM IDs to external vocabularies) with the specification's checker"),
+        ("coverage", "Count which IDs have a link to an outside vocabulary (direct, via the parent, none), per modality"),
+        ("export-links", "Write the links of mappings/ as SSSOM, the standard form a reasoner reads (official links, plus a project's own)"),
         ("propose", "Build a proposal for a new metric from a sidecar column (sends nothing unless --open)"),
     ):
         _p = terms_subparsers.add_parser(_name, help=_help)
@@ -2274,8 +2281,15 @@ def build_prism_tools_parsers(
             _where = _p.add_mutually_exclusive_group(required=True)
             _where.add_argument("--dir", help="A folder of mapping files: <modality>/<family>.json")
             _where.add_argument("--project", help="A PRISM project: its local links (code/specification/mappings) are checked")
+        if _name == "coverage":
+            _p.add_argument("--project", help="Count this project's own terms and links too")
+            _p.add_argument("--missing", action="store_true", help="List the IDs that have no link at all")
+        if _name == "export-links":
+            _p.add_argument("--project", help="Also export this project's own links (code/specification/mappings)")
+            _p.add_argument("--out", help="Write the table to this file instead of printing it")
         if _name == "resolve":
             _p.add_argument("--sidecar", required=True, help="The survey sidecar .json")
+            _p.add_argument("--project", help="Also use this project's own survey fingerprints (code/specification/survey/)")
         if _name == "suggest":
             _p.add_argument("column", help="Column name as it appears in your sidecar")
             _p.add_argument("--specimen", help="Technical.SpecimenType of the sidecar")
@@ -2292,10 +2306,12 @@ def build_prism_tools_parsers(
             _p.add_argument("--link", action="append", help=_LINK_HELP)
             _p.add_argument("--open", action="store_true", help="Open the prefilled proposal form in the browser")
             _p.add_argument("--out", help="Also save the proposal to this file (to send it to a maintainer without GitHub)")
-        _p.add_argument(
-            "--modality", default="biosample", choices=sorted(_rules.term_modalities) if _name == "propose" else None,
-            help="Modality of the registry",
-        )
+        if _name != "export-links":  # it exports every modality
+            _p.add_argument(
+                "--modality", default=None if _name == "coverage" else "biosample",
+                choices=sorted(_rules.term_modalities) if _name == "propose" else None,
+                help="Modality of the registry (coverage: every modality when omitted)",
+            )
         _p.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
 
     parser_spec = subparsers.add_parser(
@@ -2372,6 +2388,8 @@ def build_prism_tools_parsers(
         ("remove", spec_local_subparsers.add_parser("remove", help="Remove a local term (and its local children)")),
         ("add-values", spec_local_subparsers.add_parser("add-values", help="Allow new values of a field in this project (for example a new SpecimenType)")),
         ("remove-values", spec_local_subparsers.add_parser("remove-values", help="Remove values added with add-values")),
+        ("add-survey", spec_local_subparsers.add_parser("add-survey", help="Register a survey's item wording and scales as local fingerprints (no item text is stored)")),
+        ("remove-survey", spec_local_subparsers.add_parser("remove-survey", help="Remove a task's local survey fingerprints")),
         ("propose", parser_spec_propose),
     ):
         _parser.add_argument("--project", required=True, help="The PRISM project folder")
@@ -2389,6 +2407,11 @@ def build_prism_tools_parsers(
             _parser.add_argument("--value", action="append", required=True, help="A value to allow (repeatable)")
         if _name in ("remove",):
             _parser.add_argument("term", help="Term ID, for example prism:dhea-s")
+        if _name == "add-survey":
+            _parser.add_argument("--sidecar", required=True, help="The survey sidecar .json")
+            _parser.add_argument("--language", help="Register only this language of the wording (default: every language the sidecar carries)")
+        if _name == "remove-survey":
+            _parser.add_argument("task", help="The task name, for example mytask")
         if _name == "propose":
             _what = _parser.add_mutually_exclusive_group()
             _what.add_argument("--term", action="append", help="A local term to share, for example prism:dhea-s (repeatable)")
@@ -3367,13 +3390,13 @@ def build_prism_tools_parsers(
         "settings": parser_settings,
         "export": parser_export,
         "session-map": parser_session_map,
+        "rawdata": parser_rawdata,
         "session-order": parser_session_order,
         "preregistration": parser_preregistration,
         "project": parser_project,
         "rsync": parser_rsync,
         "methods": parser_methods,
         "sessions": parser_sessions,
-        "publish": parser_publish,
         "save-gate": parser_save_gate,
         "merge-versions": parser_merge_versions,
         "environment": parser_environment,

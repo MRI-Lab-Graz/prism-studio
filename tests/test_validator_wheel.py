@@ -134,6 +134,19 @@ def test_installed_wheel_runs_in_clean_venv(wheel, tmp_path):
     out = run.stdout + run.stderr
     assert "PRISM303" in out and "'title' is a required property" in out, out
     assert "No module named" not in out, out
+    # The dataset's commit hook can run with this package alone (no PRISM Studio).
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    run = subprocess.run([exe, "save-gate", "--check", "--project", str(repo), "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=tmp_path)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert json.loads(run.stdout)["reason"] == "exempt_initial", run.stdout
+    # With history the dataset is really validated, through the packaged modules.
+    (repo / "dataset_description.json").write_text('{"Name":"Test","BIDSVersion":"1.9.0","DatasetType":"raw"}')
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t.t"]
+    for message in ("one", "two"):
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", message], check=True)
+    run = subprocess.run([exe, "save-gate", "--check", "--project", str(repo), "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=tmp_path)
+    assert json.loads(run.stdout)["reason"] in ("valid", "validation_errors"), run.stdout + run.stderr
 
 
 def test_wheel_depends_on_bids_validator_deno_not_on_the_pypi_bids_validator(wheel):
@@ -180,6 +193,7 @@ def _pypi_readme(text):
     "src, want",
     [
         ('<img src="docs/img/prism_logo.png" width="5">', f'<img src="{RAW}docs/img/prism_logo.png" width="5">'),
+        ('<source srcset="docs/img/a.png">', f'<source srcset="{RAW}docs/img/a.png">'),
         ("![x](docs/img/a.png)", f"![x]({RAW}docs/img/a.png)"),
         ("[t](docs/specs/entities.md)", f"[t]({BLOB}docs/specs/entities.md)"),
         ('<a href="ROADMAP.md">r</a>', f'<a href="{BLOB}ROADMAP.md">r</a>'),
@@ -215,7 +229,7 @@ def test_wheel_long_description_has_absolute_urls(wheel):
     version = re.search(r'__version__ = "([^"]+)"', src).group(1)
     z = zipfile.ZipFile(wheel)
     meta = z.read(next(n for n in z.namelist() if n.endswith("METADATA"))).decode()
-    assert f"raw.githubusercontent.com/MRI-Lab-Graz/prism-studio/v{version}/docs/img/prism_logo.png" in meta
+    assert f"raw.githubusercontent.com/MRI-Lab-Graz/prism-studio/v{version}/docs/img/prism_logo_animated.webp" in meta
     assert 'src="docs/' not in meta
     assert "](docs/" not in meta
     assert "](ROADMAP.md)" not in meta

@@ -622,6 +622,7 @@ def cmd_physio_batch_convert(args) -> None:
         create_dataset_description,
         describe_conflicts,
     )
+    from src.code_maps import CodeMapError
     from src.conversion_to_project import save_physio_batch_to_project
     from src.physio_renamer import normalize_project_dest_root, normalize_subject_rewrite_mode
 
@@ -659,6 +660,7 @@ def cmd_physio_batch_convert(args) -> None:
             log_callback=_log,
             dry_run=dry_run,
             physio_destination=getattr(args, "destination", None),
+            project_root=Path(project).resolve() if project else None,
         )
         conflicts = None if dry_run else describe_conflicts(result, output_folder)
         if conflicts:  # as Studio: two different files for one place, nothing is saved
@@ -680,7 +682,7 @@ def cmd_physio_batch_convert(args) -> None:
             )
             for warning in saved.warnings:
                 _log(warning, "warning")
-    except PhysioDestinationError as exc:
+    except (PhysioDestinationError, CodeMapError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(2)
     finally:

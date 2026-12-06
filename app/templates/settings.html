@@ -68,7 +68,7 @@
                 <div class="col-md-4"><button type="submit" class="btn btn-sm btn-outline-primary">Save</button></div>
             </form>
             <div class="small mt-2" id="gitIdentityFeedback" aria-live="polite"></div>
-            <div class="small text-muted mt-3">Snapshots and the lab server for the open project: <a href="{{ url_for('projects.datalad_page') }}">DataLad page</a>.</div>
+            <div class="small text-muted mt-3">Snapshots of the open project: <a href="{{ url_for('projects.datalad_page') }}">DataLad page</a>.</div>
         </div>
     </div>
 
@@ -83,8 +83,8 @@
 
 <script>
     // Template variables - must be rendered server-side
-    window.currentProjectPath = "{{ current_project.path or '' }}";
-    window.currentProjectName = "{{ current_project.name or '' }}";
-    window.currentProjectIcon = "{{ current_project.icon or '' }}";
+    window.currentProjectPath = {{ (current_project.path or '') | tojson }};
+    window.currentProjectName = {{ (current_project.name or '') | tojson }};
+    window.currentProjectIcon = {{ (current_project.icon or '') | tojson }};
 </script>
 {% endblock %}

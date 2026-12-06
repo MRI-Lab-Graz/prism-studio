@@ -2,17 +2,16 @@
     <div class="home-hero-logo-frame">
         <picture>
             <source
-                type="image/webp"
-                srcset="{{ url_for('static', filename='img/prism_logo_960.webp') }} 960w,
-                        {{ url_for('static', filename='img/prism_logo_1536.webp') }} 1536w"
-                sizes="(max-width: 768px) 100vw, 760px"
+                media="(prefers-reduced-motion: reduce)"
+                srcset="{{ url_for('static', filename='img/prism_logo_full.webp') }}"
             >
+            <source type="image/webp" srcset="{{ url_for('static', filename='img/prism_logo_animated.webp') }}">
             <img
                 src="{{ url_for('prism_logo') }}"
                 alt="PRISM Logo"
                 class="img-fluid d-block mx-auto home-hero-logo"
-                width="1536"
-                height="580"
+                width="1303"
+                height="433"
                 loading="eager"
                 decoding="async"
                 fetchpriority="high"

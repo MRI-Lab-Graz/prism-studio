@@ -249,6 +249,7 @@ def test_the_summary_says_what_is_proposed_and_what_is_only_context(bare_page, s
 
 
 def test_no_measurement_pulldown_is_wider_than_its_card(bare_page, studio_url):
+    bare_page.set_viewport_size({"width": 700, "height": 900})  # narrower than the longest label
     choose_kind(bare_page, studio_url, "environment")
     bare_page.locator("#spec-m-group").select_option("Sun and light")
     card = bare_page.locator("#spec-contribute").bounding_box()
@@ -902,3 +903,18 @@ def test_new_kind_name_is_checked_while_typing(bare_page, studio_url):
     expect(name).not_to_have_class(re.compile("is-invalid"))
     name.fill("")
     expect(feedback).to_be_hidden()
+
+
+def test_an_added_column_is_not_offered_again_while_the_list_reloads(app_page, studio_url, project):
+    """A second click on it was rejected as "already ... metric"."""
+    add_biosample_data(project)
+    choose_kind(app_page, studio_url, "biosample")
+    found = app_page.locator("#spec-m-found")
+    found.get_by_role("button", name="dhea_s").click()
+    held = []  # the reload after the add never answers while we look
+    app_page.route(re.compile(r"/api/spec/local(\?.*)?$"), lambda route: held.append(route))
+    app_page.locator("#spec-m-use").click()
+    expect(app_page.locator("#spec-message")).to_contain_text("Added to this project")
+    expect(found.get_by_role("button", name="dhea_s")).to_have_count(0)
+    for route in held:
+        route.continue_()

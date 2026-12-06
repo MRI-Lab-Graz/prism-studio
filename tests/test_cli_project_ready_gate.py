@@ -109,3 +109,17 @@ def test_the_cli_message_names_the_project_json_keys_to_set(tmp_path, capsys):
     out = capsys.readouterr().out
     for key in ("Basics.Name", "Basics.Authors", "Basics.Keywords", "StudyDesign.Timepoints"):
         assert key in out
+
+
+def test_rawdata_status_is_a_read_and_stays_open(tmp_path):
+    h = {"rawdata_status": MagicMock()}
+    _run(Namespace(command="rawdata", action="status", project=_incomplete(tmp_path)), h)
+    h["rawdata_status"].assert_called_once()
+
+
+@pytest.mark.parametrize("action", ["close", "reopen", "methods"])
+def test_other_rawdata_commands_are_gated(tmp_path, action):
+    h = {f"rawdata_{action}": MagicMock()}
+    with pytest.raises(SystemExit):
+        _run(Namespace(command="rawdata", action=action, project=_incomplete(tmp_path)), h)
+    h[f"rawdata_{action}"].assert_not_called()

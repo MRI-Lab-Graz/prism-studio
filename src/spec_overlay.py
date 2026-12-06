@@ -26,7 +26,7 @@ from src.term_proposal import (
     load_inherited_sidecar,
     specification_scripts_dir,
 )
-from src.term_registry import context_value, load_registry, term_columns, resolve_column, term_names
+from src.term_registry import borrowed_terms, context_value, load_registry, term_columns, resolve_column, term_names
 
 OVERLAY_PARTS = ("code", "specification")
 
@@ -141,9 +141,11 @@ def _checked_modality(modality) -> str:
     """`modality` when it is a kind of data with an official stable schema; every caller-supplied name that becomes a path passes here."""
     from src.specification import current_specification  # lazy: specification imports this module
 
+    spec = current_specification()
     if not (
         isinstance(modality, str) and re.fullmatch(MODALITY_NAME, modality)
-        and modality in current_specification().prism_modalities and isinstance(_official_schema(modality), dict)
+        and (modality in spec.rules.tables
+             or (modality in spec.prism_modalities and isinstance(_official_schema(modality), dict)))
     ):
         raise OverlayError(f"{modality}: not a kind of data of this specification")
     return modality
@@ -207,7 +209,7 @@ def local_patch_modalities(project_root, schemas: dict) -> tuple[list[str], list
     return found, problems
 
 
-def merge_terms(official: dict[str, dict], local: dict[str, dict]) -> tuple[dict, frozenset[str], tuple[str, ...]]:
+def merge_terms(official: dict[str, dict], local: dict[str, dict], borrowed: dict[str, dict] | None = None) -> tuple[dict, frozenset[str], tuple[str, ...]]:
     """The official registry plus the local terms that add something.
 
     A local term is ignored when the official registry has its file stem, its TermID or ANY name it answers to
@@ -215,17 +217,24 @@ def merge_terms(official: dict[str, dict], local: dict[str, dict]) -> tuple[dict
     first, the TermIDs of the local terms in use, the TermIDs of the local terms ignored).
     """
     merged = dict(official)
-    official_ids = {term.get("TermID") for term in official.values()}
-    official_names = {name for stem, term in official.items() for name in term_names(stem, term)}
+    taken = {**(borrowed or {}), **official}  # `termsFrom` terms are official here too, but stay in their registry
+    official_ids = {term.get("TermID") for term in taken.values()}
+    official_names = {name for stem, term in taken.items() for name in term_names(stem, term)}
     in_use: set[str] = set()
     ignored: list[str] = []
     for stem, term in local.items():
-        if stem in official or term["TermID"] in official_ids or official_names & set(term_names(stem, term)):
+        if stem in taken or term["TermID"] in official_ids or official_names & set(term_names(stem, term)):
             ignored.append(term["TermID"])
         else:
             merged[stem] = term
             in_use.add(term["TermID"])
     return merged, frozenset(in_use), tuple(ignored)
+
+
+def _borrowed(modality: str) -> dict[str, dict]:
+    from src.specification import current_specification  # lazy: specification imports this module
+
+    return borrowed_terms(current_specification().term_modalities.get(modality, {}))
 
 
 def write_local_terms(project_root, modality: str, terms: list[dict]) -> list[Path]:
@@ -258,18 +267,26 @@ def load_local_links(project_root, modality: str = "biosample") -> dict[str, dic
     """{`prism:` ID: {vocabulary: URL}} of the project's local links (`code/specification/mappings/<modality>/<family>.json`).
 
     Project data is untrusted: a file or entry that is not the expected shape is skipped; the proposal check judges the rest."""
+    return {f"prism:{_local_part(term_id)}": entry["SameAs"] for term_id, entry in load_local_mappings(project_root, modality).items()
+            if isinstance(entry.get("SameAs"), dict)}
+
+
+def load_local_mappings(project_root, modality: str = "biosample") -> dict[str, dict]:
+    """{ID: mapping entry} of the project's own mapping files, whole entries (SameAs, Measures, ValueRules, Levels).
+
+    Project data is untrusted: an unreadable file, a non-object file, an entry that is not an object or an ID that
+    is not `local:`/`prism:<slug>` is skipped (the mappings checker reports problems)."""
     folder = _links_folder(project_root, modality)
-    links: dict[str, dict] = {}
+    found: dict[str, dict] = {}
     for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError, RecursionError):
             continue
         for term_id, entry in (data.items() if isinstance(data, dict) else ()):
-            same = entry.get("SameAs") if isinstance(entry, dict) else None
-            if _local_part(term_id) is not None and isinstance(same, dict):
-                links[f"prism:{_local_part(term_id)}"] = same
-    return links
+            if isinstance(entry, dict) and _local_part(term_id) is not None:
+                found[term_id] = entry
+    return found
 
 
 def write_local_links(project_root, modality: str, links: dict[str, dict]) -> list[Path]:
@@ -339,6 +356,106 @@ def remove_local_terms(project_root, modality: str, term_id: str) -> list[Path]:
     return doomed
 
 
+# --- a project's survey fingerprints (code/specification/survey/<task>.json) ----------------------------
+
+_HASH = re.compile(r"[0-9a-f]{64}")
+# one segment, as scripts/specification/survey_ids.py _LOCAL: a task name with a "." would collide with an item ID
+_TASK = re.compile(r"[a-z][a-z0-9-]{0,62}")
+
+
+def _survey_problem(data, stem: str) -> str | None:
+    """Why a fingerprint file's content is not valid, or None."""
+    if not isinstance(data, dict):
+        return "must be a JSON object"
+    from src.survey_fingerprints import VERSION  # lazily: it imports the survey term machinery
+
+    if type(data.get("Version")) is not int or data["Version"] != VERSION:
+        return f"Version {data.get('Version')!r} is not supported (expected {VERSION})"
+    if data.get("Task") != stem or not _TASK.fullmatch(stem):
+        return f"Task {data.get('Task')!r} must be the file name {stem!r} (a slug)"
+    items = data.get("Items")
+    if not isinstance(items, dict):
+        return "Items must be an object"
+    for key, item in items.items():
+        wording = item.get("Wording") if isinstance(item, dict) else None
+        scales = item.get("Scales") if isinstance(item, dict) else None
+        if not isinstance(wording, dict) or not all(isinstance(k, str) and isinstance(v, str) and _HASH.fullmatch(v) for k, v in wording.items()):
+            return f"item {key!r}: Wording must map a language to a 64-character hash"
+        if not isinstance(scales, list) or not all(isinstance(v, str) and _HASH.fullmatch(v) for v in scales):
+            return f"item {key!r}: Scales must be a list of 64-character hashes"
+    return None
+
+
+def load_local_survey(project_root) -> tuple[dict[str, dict], list[str]]:
+    """The valid local survey fingerprints (task -> content) and one message per file that was skipped."""
+    try:
+        folder = _real_overlay_folder(project_root, "survey")  # never follow a symlinked folder out of the project
+    except OverlayError as exc:
+        return {}, [str(exc)]
+    files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    found: dict[str, dict] = {}
+    problems: list[str] = []
+    for path in files:
+        if path.is_symlink():
+            problems.append(f"{path.name}: is a symbolic link, not read")
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError) as exc:
+            problems.append(f"{path.name}: cannot read ({type(exc).__name__})")
+            continue
+        if (why := _survey_problem(data, path.stem)):
+            problems.append(f"{path.name}: {why}")
+        else:
+            found[path.stem] = data
+    return found, problems
+
+
+def write_local_survey(project_root, fingerprint: dict) -> Path:
+    """Write the task's fingerprint file, or merge new items, languages and scale hashes into the existing one.
+
+    A language already present for an item raises OverlayError; everything is checked before anything is written.
+    """
+    task = fingerprint.get("Task")
+    if (why := _survey_problem(fingerprint, task if isinstance(task, str) else "")):
+        raise OverlayError(f"not a valid survey fingerprint: {why}")
+    folder = _real_overlay_folder(project_root, "survey")
+    path = folder / f"{task}.json"
+    merged = fingerprint
+    if path.exists() or path.is_symlink():
+        try:
+            if path.is_symlink():
+                raise OSError("symbolic link")
+            old = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            old = None
+        if old is None or _survey_problem(old, task):
+            raise OverlayError(f"{path.name} already exists in the project's specification folder and is not a valid fingerprint; remove it first")
+        for key, item in fingerprint["Items"].items():
+            clash = set(item["Wording"]) & set(old["Items"].get(key, {}).get("Wording", {}))
+            if clash:
+                raise OverlayError(f"{path.name} already has {', '.join(sorted(clash))} for item {key!r}; remove the file first")
+        merged = old
+        for key, item in fingerprint["Items"].items():
+            target = merged["Items"].setdefault(key, {"Wording": {}, "Scales": []})
+            target["Wording"].update(item["Wording"])
+            target["Scales"] += [h for h in item["Scales"] if h not in target["Scales"]]
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(merged, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
+def remove_local_survey(project_root, task: str) -> Path:
+    """Remove a task's fingerprint file."""
+    if not isinstance(task, str) or not _TASK.fullmatch(task):
+        raise OverlayError(f"{task!r} is not a valid task name")
+    target = _real_overlay_folder(project_root, "survey") / f"{task}.json"
+    if target.is_symlink() or not target.is_file():
+        raise OverlayError(f"no local survey fingerprint {task} in this project")
+    target.unlink()
+    return target
+
+
 # --- operations the CLI and the Contribute page share ------------------------------------------------
 
 _NOT_PROJECT_DATA = {"code", "derivatives", "sourcedata", ".git", ".datalad"}
@@ -346,7 +463,7 @@ _NOT_PROJECT_DATA = {"code", "derivatives", "sourcedata", ".git", ".datalad"}
 
 def merged_registry(project_root, modality: str = "biosample") -> dict[str, dict]:
     """The official registry plus the project's local terms (the official one wins)."""
-    return merge_terms(load_registry(modality), load_local_terms(project_root, modality)[0])[0]
+    return merge_terms(load_registry(modality), load_local_terms(project_root, modality)[0], _borrowed(modality))[0]
 
 
 def _project_specimens(project_root, modality: str) -> list[str] | None:
@@ -412,7 +529,7 @@ def add_local_term(
 def list_local_items(project_root, modality: str = "biosample") -> list[dict]:
     """Every file of the overlay: layer, ID, and whether it is local, now official (ignored) or invalid."""
     terms, problems = load_local_terms(project_root, modality)
-    _merged, _in_use, ignored = merge_terms(load_registry(modality), terms)  # the validator's decision, not a second one
+    _merged, _in_use, ignored = merge_terms(load_registry(modality), terms, _borrowed(modality))  # the validator's decision, not a second one
     folder = _terms_folder(project_root, modality)
     items = []
     for stem, term in terms.items():
