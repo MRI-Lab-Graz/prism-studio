@@ -2,7 +2,29 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 RECENT_MAX = 20  # the stored history; the project page shows the first 5 and lists the rest
+
+
+def recent_projects_file() -> Path:
+    import src.config  # the settings folder tests redirect
+
+    cfg_dir = src.config._get_user_app_settings_dir()
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    return cfg_dir / "prism_recent_projects.json"
+
+
+def recent_project_paths() -> list[str]:
+    """The folders of the stored recent projects; [] if there is no readable list."""
+    try:
+        data = json.loads(recent_projects_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    return [str(p["path"]) for p in data if isinstance(p, dict) and p.get("path")]
 
 
 def record_recent(stored: list[dict], entry: dict) -> list[dict]:
@@ -22,6 +44,11 @@ def find_recent_project(projects: list[dict], query: str) -> dict | None:
     return next((p for name, p in names if name == needle), None) or next(
         (p for name, p in names if needle in name), None
     )
+
+
+def last_recent_name(projects: list[dict]) -> str | None:
+    """Name of the project worked on last (`prism-studio -lp`): the list is most recent first."""
+    return str(projects[0].get("name") or "") or None if projects else None
 
 
 def recent_project_notice(projects: list[dict], query: str) -> str:

@@ -1,7 +1,7 @@
 """Turn a schema patch into a reviewable schema release.
 
 The release procedure CONTRIBUTING.md describes, done by a script: archive the current stable schema
-unchanged, apply the patch to the stable schema, bump its MINOR version (and the `$id` suffix), and
+unchanged, apply the patch to the stable schema, bump its PATCH version (and the `$id` suffix), and
 regenerate the field tables of the modality's spec page. The result passes scripts/check_schema_versions.py.
 Reads from `source_root`, writes only what changed to `dest_root` (the same folder, or a bundle).
 Stdlib only.
@@ -85,10 +85,27 @@ def _member(text: str, start: int, key: str) -> tuple[int, int]:
             i += 1
 
 
-def _span(text: str, keys: list[str]) -> tuple[int, int]:
+def _element(text: str, start: int, index: int) -> tuple[int, int]:
+    """(start, end) of element `index` of the array that starts at text[start] == "[" ."""
+    if text[start] != "[" or index < 0:
+        raise ValueError("not an array, or a negative index")
+    i = start + 1
+    for n in range(index + 1):
+        i = _skip(text, i)
+        if text[i] == "]":
+            raise ValueError(f"no element {index}")
+        end = _end_of_value(text, i)
+        if n == index:
+            return i, end
+        i = _skip(text, end)
+        if text[i] == ",":
+            i += 1
+
+
+def _span(text: str, keys: list[str | int]) -> tuple[int, int]:
     start, end = _skip(text, 0), len(text)
     for key in keys:
-        start, end = _member(text, start, key)
+        start, end = _element(text, start, key) if type(key) is int else _member(text, start, key)
     return start, end
 
 
@@ -170,7 +187,7 @@ def release(source_root, dest_root, modality: str, patch) -> list[str]:
     if not match:
         raise ReleaseError(f"{stable_rel}: version {schema.get('version')!r} is not major.minor.patch")
     old = schema["version"]
-    new = f"{match[1]}.{int(match[2]) + 1}.0"
+    new = f"{match[1]}.{match[2]}.{int(match[3]) + 1}"
     if not str(schema.get("$id", "")).endswith(f"/v{old}"):
         raise ReleaseError(f"{stable_rel}: $id {schema.get('$id')!r} does not end with /v{old}")
     patched["version"] = new

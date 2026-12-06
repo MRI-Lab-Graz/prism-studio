@@ -52,7 +52,7 @@ that still needs to be moved or renamed.
 | `PRISM002` | No subjects found | Ensure `sub-<label>` folders exist at the project dataset root |
 | `PRISM003` | Invalid `dataset_description.json` | Validate JSON syntax, repair missing fields |
 | `PRISM004` | Missing `participants.tsv` | Create it with at least `participant_id`; in Studio, use the participants import step rather than hand-writing it |
-| `PRISM005` | Schema version mismatch | Update `SchemaVersion` in metadata, or pass `--schema-version` to match |
+| `PRISM005` | Schema version mismatch: the file declares a different **major** version of a schema than the validator's; an older or newer minor version of the same major is accepted | Update `SchemaVersion` in metadata to the current major version, or pass `--schema-version` to match |
 | `PRISM006` | FAIR compliance issue | Add `Description` (≥50 chars), `License`, `EthicsApprovals`, `Funding`, `Keywords` (≥3), `Authors` with ORCID/affiliation |
 | `PRISM007` | Incomplete survey template metadata | Add `References`, `Description`, `Reliability`, `AdministrationTime` |
 | `PRISM008` | Template consistency error | Check `ItemCount` matches actual questions, `Subscale`/`ReverseCodedItems` exist, `Levels` keys are within `MinValue`/`MaxValue` |
@@ -131,6 +131,7 @@ sub-01/survey/sub-01_task-demo_survey.json
 | `PRISM708` | A survey in the dataset has no recipe in the project (`code/recipes/survey/`). Info note only: recipes are optional and are not counted as a warning | Create or copy it with the Recipe builder if you want scores |
 | `PRISM709` | A participants column has no value labels, or its `Levels` miss a value in `participants.tsv` (warning if unlabeled and it looks like a code list, error if `Levels` exist but are incomplete) | Add every code to `Levels` in `participants.json`, or add a `Unit` if the column is a measurement |
 | `PRISM710` | A survey template in `code/library/survey/` differs from the root `task-<name>_survey.json` written when the data was converted (warning: the change may be intended; only the item definitions are compared, not `Technical`/`Study`/`Metadata`) | Reimport the survey with the template (`survey convert --force`) so data and sidecar follow it, or revert the template |
+| `PRISM711` | A `participants.json` column uses a term code that means something else or does not exist (warning; Studio wrote some of these in earlier versions) | Remove the `TermURL` or replace it with a code you have checked |
 
 `PRISM7xx` compares what's actually on disk against `project.json`'s declared
 `Sessions`/`TaskDefinitions`.

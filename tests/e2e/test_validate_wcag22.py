@@ -1,6 +1,6 @@
 """The validator page, checked against the WCAG 2.2 AA points axe cannot decide on its own."""
 
-from tests.e2e.test_accessibility import AXE
+from tests.e2e.test_accessibility_states import AXE
 
 URL = "/validate"
 
@@ -40,6 +40,7 @@ def test_tabbing_never_hides_the_focused_control_behind_the_sticky_navbar(app_pa
     reserved = app_page.evaluate("parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0")
     assert reserved >= bar, (reserved, bar)
     app_page.set_viewport_size({"width": 1600, "height": 400})  # short window: the page must scroll
+    app_page.emulate_media(reduced_motion="reduce")  # else Bootstrap scrolls smoothly and a position is read mid-way
     hidden = []
     for _ in range(80):
         app_page.keyboard.press("Tab")

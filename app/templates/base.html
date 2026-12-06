@@ -8,7 +8,7 @@
     <link href="{{ url_for('static', filename='vendor/bootstrap/bootswatch-litera.min.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='vendor/bootstrap-icons/font/bootstrap-icons.min.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/studio-theme.css', v='20261101-studio-theme') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/studio-theme.css', v='20261129-nested-card-lift') }}" rel="stylesheet">
     {% set prism_api_origin = prism_api_origin|default('') %}
     <script>
         (() => {
@@ -1545,7 +1545,18 @@
             </div>
         {% endif %}
 
+        {% if rawdata_lock and rawdata_lock.locked %}
+            <div class="alert alert-secondary d-flex align-items-center" role="status" id="rawdataLockBanner">
+                <i class="fas fa-lock me-3 fa-lg"></i>
+                <div>
+                    <strong>Rawdata is closed</strong> (version {{ rawdata_lock.version }}). This page changes rawdata, so it is read-only.
+                    Reopen the rawdata on the <a href="{{ url_for('projects.projects_page') }}">Projects page</a> to edit.
+                </div>
+            </div>
+            <fieldset class="rawdata-locked" disabled>
+        {% endif %}
         {% block content %}{% endblock %}
+        {% if rawdata_lock and rawdata_lock.locked %}</fieldset>{% endif %}
     </main>
 
     {% if prism_studio_update_available %}
@@ -1590,9 +1601,13 @@
                         <i class="fab fa-github me-1"></i>
                         <a href="https://github.com/MRI-Lab-Graz" class="text-decoration-none" target="_blank" rel="noopener">GitHub: MRI-Lab-Graz</a>
                     </p>
-                    <p class="mb-0 text-muted small">
+                    <p class="mb-1 text-muted small">
                         <i class="fas fa-bug me-1"></i>
                         <a href="https://github.com/MRI-Lab-Graz/prism-studio/issues/new/choose" class="text-decoration-none" target="_blank" rel="noopener">Report an Issue</a>
+                    </p>
+                    <p class="mb-0 text-muted small">
+                        <i class="fas fa-quote-right me-1"></i>
+                        <a href="https://doi.org/10.5281/zenodo.22809100" class="text-decoration-none" target="_blank" rel="noopener" title="Concept DOI: always resolves to the latest archived version">DOI: 10.5281/zenodo.22809100</a>
                     </p>
                 </div>
                 <div class="col-md-3 text-md-end">

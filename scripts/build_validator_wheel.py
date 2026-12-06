@@ -29,7 +29,7 @@ SITE_BASE = "https://github.com/MRI-Lab-Graz/prism-studio/{kind}/v{version}/"
 # while a link whose text holds a code span still matches as a link.
 _REF = re.compile(
     r'(?P<code>```.*?```|`[^`\n]*`)|(?P<img>!)?\[(?P<alt>[^\]]*)\]\((?P<md>[^)\s]+)\)'
-    r'|(?P<attr>\b(?:src|href))="(?P<html>[^"]*)"',
+    r'|(?P<attr>\b(?:src|srcset|href))="(?P<html>[^"]*)"',
     re.S,
 )
 _ABSOLUTE = re.compile(r"([a-z][a-z0-9+.-]*:|//|#|/)", re.I)
@@ -97,7 +97,7 @@ def pypi_readme(text: str, version: str) -> str:
             return m[0]
         url = url.removeprefix("./")
         path = re.split(r"[#?]", url, maxsplit=1)[0]
-        is_image = m["img"] or m["attr"] == "src"
+        is_image = m["img"] or m["attr"] in ("src", "srcset")
         if is_image:
             new = RAW_BASE.format(version=version) + url
         else:
@@ -120,6 +120,8 @@ def stage(dest: Path) -> None:
     shutil.copytree(ROOT / "app" / "schemas", pkg / "app" / "schemas")
     # term registry: src/term_registry.py reads <package root>/official/library/terms
     shutil.copytree(ROOT / "official" / "library" / "terms", pkg / "official" / "library" / "terms")
+    # instrument IDs: src/instrument_ids.py reads the official survey templates next to the terms
+    shutil.copytree(ROOT / "official" / "library" / "survey", pkg / "official" / "library" / "survey")
     # project overlay: src/spec_overlay.py checks local terms with the vendored prism-specification scripts
     # (the whole folder: the scripts load each other by path, term_proposal.py needs schema_patch.py and release_patch.py)
     shutil.copytree(ROOT / "scripts" / "specification", pkg / "scripts" / "specification", ignore=shutil.ignore_patterns("__pycache__"))

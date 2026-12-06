@@ -13,6 +13,7 @@ from src.constants import SUPPORTED_MODALITIES as _SUPPORTED_MODALITIES
 from src.recipe_builder import (  # noqa: F401 - RecipeSaveError re-exported
     RecipeSaveError,
     draft_from_template,
+    list_builder_modalities,
     list_builder_templates,
     load_recipe,
     save_recipe_to_project,
@@ -31,6 +32,13 @@ def _global_library_root() -> Path | None:
 # ---------------------------------------------------------------------------
 # Public handlers
 # ---------------------------------------------------------------------------
+
+
+def handle_api_recipe_builder_modalities(dataset_path: str):
+    """Return the modalities the Recipe Builder offers for the project."""
+    if not dataset_path or not os.path.isdir(dataset_path):
+        return jsonify({"modalities": []}), 200
+    return jsonify({"modalities": list_builder_modalities(dataset_path)}), 200
 
 
 def handle_api_recipe_builder_surveys(
@@ -130,3 +138,28 @@ def handle_api_recipe_builder_save(data: dict):
     except OSError as exc:
         return jsonify({"error": f"Failed to write recipe: {exc}"}), 500
     return jsonify(result), 200
+
+
+def handle_api_recipe_builder_formula_check(data):
+    """Evaluate a score formula on sample values (same function as `recipes formula-check`)."""
+    from src.recipes_formula_tools import check_formula, validate_formula_args
+
+    if not isinstance(data, dict):
+        return jsonify({"error": "The request body must be a JSON object."}), 400
+    formula, items, values = data.get("formula"), data.get("items", []), data.get("values", {})
+    error = validate_formula_args(formula, items, values)
+    if error:
+        return jsonify({"error": error}), 400
+    return jsonify(check_formula(formula, items, values))
+
+
+def handle_api_recipe_builder_formula_latex(data):
+    """A score formula as LaTeX (same function as `recipes formula-latex`)."""
+    from src.recipes_formula_tools import formula_to_latex, validate_formula_args
+
+    if not isinstance(data, dict):
+        return jsonify({"error": "The request body must be a JSON object."}), 400
+    error = validate_formula_args(data.get("formula"))
+    if error:
+        return jsonify({"error": error}), 400
+    return jsonify(formula_to_latex(data["formula"]))

@@ -2,59 +2,33 @@
 
 This directory holds questionnaire templates. **These templates are content,
 not code, and the repository's AGPL-3.0 license does not apply to them.**
+Each template stays under its own terms, set by the rights holder of the
+instrument and stated in the template's `Study` block (`License`, `LicenseID`,
+`Source`, `LicenseLanguages`). That block is authoritative; read it before use.
 
-## Provenance
+## What ships (23 templates)
 
-Almost all survey templates in `survey/` were derived from the
-[PsyToolkit survey library](https://www.psytoolkit.org/survey-library/),
-scraped on 2026-01-20. Each template records its upstream page in
-`Study.Source`. PsyToolkit is a separate project by Gijsbert Stoet and is not
-a dependency of PRISM; nothing in PRISM calls PsyToolkit at runtime.
+- `survey-demo.json`: written for the PRISM specification as a demonstration,
+  released under CC0 1.0. It measures nothing and is not a real instrument.
+- `survey-dass.json`, `survey-dass21.json`: the DASS templates. The authors'
+  statement (kept in each template) allows free use without further permission.
+- 20 templates of the Open Test Archive (testarchiv.eu, published through
+  PsychArchives), each under **CC BY-SA 4.0** with the DOI of its record in
+  `Study.Source`. Attribution and share-alike apply to the template; the
+  languages named in `Study.LicenseLanguages` are the ones the licence covers.
 
-If you use these templates, cite PsyToolkit:
+The list of what ships is `survey/index.json`. A template is added only when
+its redistribution is verified (a statement of the rights holder or an open
+licence, kept with its source). PRISM does not own these instruments and grants
+no rights to them beyond what each template states. Nothing in PRISM calls an
+external service at runtime.
 
-> Stoet, G. (2010). PsyToolkit: A software package for programming
-> psychological experiments using Linux. *Behavior Research Methods*, 42(4),
-> 1096-1104.
->
-> Stoet, G. (2017). PsyToolkit: A novel web-based method for running online
-> questionnaires and reaction-time experiments. *Teaching of Psychology*,
-> 44(1), 24-31.
+## Other instruments
 
-## Terms differ per instrument
-
-PRISM does not own these instruments and grants no rights to them. Each
-template's `Study.License` field carries the licensing statement **verbatim
-from its upstream source**, and `Study.LicenseID` carries a normalized
-identifier where one applies.
-
-Read that field before using an instrument. The statements are not uniform:
-
-- Some instruments are explicitly free for research with attribution.
-- Some carry a Creative Commons license, including non-commercial terms
-  (`BFI-S` is CC BY-NC), which is **more restrictive than this repository's
-  code license**.
-- Some upstream pages state no licensing information at all. Those templates
-  say `NOT VERIFIED` and must be checked against the original publication
-  before use.
-
-A statement like "it seems that X can be used for research" is PsyToolkit's
-hedge, meaning no explicit grant was found and no restriction was evident. It
-is not a license.
-
-## Removed instruments
-
-Instruments whose upstream terms are unclear or restrictive are removed rather
-than shipped. Removed so far:
-
-- **BSRI** (Bem Sex Role Inventory), removed 2026-09-10. PsyToolkit states it
-  "is not clear whether it can be freely used for research purposes", and Mind
-  Garden licenses the instrument and forbids making it available on the open
-  web.
-
-If you find another instrument here whose terms are restrictive, please open
-an issue. Do not add an instrument without recording its real upstream
-licensing statement.
+Put your own templates in your own library folder (`globalLibraryRoot` or
+`personalLibraryPath` in the settings) and PRISM reads them like the shipped
+ones. Whether you may use an instrument is for you to check with its authors or
+publisher.
 
 ## Your responsibility
 

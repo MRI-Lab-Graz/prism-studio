@@ -144,10 +144,10 @@ def test_pin_after_import_never_raises(tmp_path, capsys, monkeypatch):
 
 
 def test_hint_lines():
-    lines = format_pending_hint([("survey", "1.1.0", "1.2.0")])
-    assert "survey" in lines[0] and "1.2.0" in lines[0]
-    assert any("modality-version update" in line and "freeze" in line for line in lines)
-    assert format_pending_hint([]) == []
+    (line,) = format_pending_hint("/p", [("survey", "1.1.0", "1.2.0")])
+    assert "survey" in line and "1.2.0" in line
+    assert "modality-version update" in line and "modality-version freeze" in line
+    assert format_pending_hint("/p", []) == []
 
 
 def test_project_schema_accepts_the_new_keys_and_rejects_bad_values():

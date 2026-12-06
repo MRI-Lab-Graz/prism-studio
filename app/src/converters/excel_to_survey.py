@@ -52,6 +52,7 @@ try:
         find_column_idx,
         clean_variable_name,
         parse_levels,
+        level_problems,
         detect_language,
         read_excel_sheets,
     )
@@ -62,6 +63,7 @@ except (ImportError, ValueError):
         find_column_idx as _find_column_idx,
         clean_variable_name as _clean_variable_name,
         parse_levels as _parse_levels,
+        level_problems as _level_problems,
         detect_language as _detect_language,
         read_excel_sheets as _read_excel_sheets,
     )
@@ -70,6 +72,7 @@ except (ImportError, ValueError):
     find_column_idx = _find_column_idx
     clean_variable_name = _clean_variable_name
     parse_levels = _parse_levels
+    level_problems = _level_problems
     detect_language = _detect_language
     read_excel_sheets = _read_excel_sheets
 
@@ -1033,6 +1036,7 @@ def extract_excel_templates(
     output_dir=None,
     check_collisions=True,
     version_merge_handler=None,
+    problems=None,
 ):
     """
     Core extraction logic that returns a dictionary of templates {prefix: sidecar_dict}.
@@ -1045,6 +1049,7 @@ def extract_excel_templates(
         check_collisions: Whether to check for item ID collisions (default: True)
         version_merge_handler: Optional callable(existing_template, new_items, prefix) -> version_name
                                If not provided and collision detected, will raise error
+        problems: Optional list that collects "<item>: <what the import loses>" messages
     """
     merged_sheet_df = None
     variant_definitions_by_prefix = {}
@@ -1558,10 +1563,10 @@ def extract_excel_templates(
 
         # Enforce explicit language columns for item descriptions.
         # Generic `Description` is intentionally ignored to avoid mixed language mapping.
-        if not (description_map.get("de") or description_map.get("en")):
+        if not description_map:
             raise ValueError(
-                f"Item '{var_name}' in group '{prefix}' is missing Description_de/Description_en. "
-                "Please provide at least one of these columns."
+                f"Item '{var_name}' in group '{prefix}' has no item text. "
+                "Provide a Description_<language> column (e.g. Description_en, Description_de, Description_fr)."
             )
 
         entry = {"Description": description_map}
@@ -1588,6 +1593,16 @@ def extract_excel_templates(
             if not run_clean.startswith("run-"):
                 run_clean = f"run-{run_clean}"
             entry["RunHint"] = run_clean
+
+        found = [
+            f"{var_name}: {problem}"
+            for cell in (scale, scale_en, scale_de, *scale_lang_values.values())
+            for problem in level_problems(cell)
+        ]
+        for message in dict.fromkeys(found):
+            print(f"[PRISM] Warning: {message}")
+            if problems is not None:
+                problems.append(message)
 
         levels_default = parse_levels(scale)
         levels_en = parse_levels(scale_en)

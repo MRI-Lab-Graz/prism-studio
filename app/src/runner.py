@@ -16,7 +16,7 @@ from typing import Callable, Optional
 from jsonschema import validate, ValidationError
 
 from schema_manager import load_all_schemas
-from src.modality_versions import ModalityVersionError
+from src.modality_versions import ModalityVersionError, format_pending_hint, pending_updates
 from src.specification import Specification, current_specification, load_specification, use_specification
 from schema_manager import validate_schema_version
 from validator import DatasetValidator
@@ -194,11 +194,14 @@ def _validate_dataset(
     issues.extend(
         (
             "INFO",
-            f"The local term {term_id} is now official: remove the local copy: "
+            f"The local term {term_id} is now official (use prism:{term_id.partition(':')[2]}): remove the local copy: "
             f'python prism_tools.py spec local remove --project "{os.path.abspath(root_dir)}" {term_id}',
         )
         for term_id in spec.ignored_local
     )
+    # only for pins this run really uses (not overridden by --schema-version / --modality-version)
+    in_use = [u for u in pending_updates(root_dir) if (schema_sources or {}).get(u[0]) == "project.json"]
+    issues.extend(("INFO", note) for note in format_pending_hint(os.path.abspath(root_dir), in_use))
     project_arg = f'--project "{os.path.abspath(root_dir)}"'
     issues.extend(
         (
@@ -370,6 +373,7 @@ def _validate_dataset(
 
     # Check for recipes/derivatives (BIDS-derivatives style)
     if run_prism:
+        issues.extend(validator.validate_table_sidecars(root_dir))
         for folder_name in ["recipes", "derivatives"]:
             folder_dir = os.path.join(root_dir, folder_name)
             if os.path.exists(folder_dir) and os.path.isdir(folder_dir):
@@ -976,7 +980,8 @@ def validate_subject_only(
 def _extract_task_from_filename(fname):
     """Extract the BIDS task- entity from a filename, if present."""
     if "_task-" in fname:
-        task_match = re.search(r"_task-([A-Za-z0-9]+)(?:_|$)", fname)
+        # [^_]+: PRISM task labels can hold hyphens (task-gold-dsi, task-pss-10), as in add_procedure_tasks
+        task_match = re.search(r"_task-([^_.]+)", fname)
         if task_match:
             return task_match.group(1)
     return None

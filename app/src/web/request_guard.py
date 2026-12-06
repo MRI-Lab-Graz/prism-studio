@@ -66,7 +66,7 @@ def install_public_token_guard(app: Flask) -> None:
 
 
 def install_security_headers(app: Flask) -> None:
-    """No framing (clickjacking), no MIME sniffing, no referrer leakage.
+    """No framing (clickjacking), no MIME sniffing, no referrer leakage to other sites.
 
     A full script-src CSP needs the templates' inline scripts cleaned up first.
     """
@@ -76,7 +76,9 @@ def install_security_headers(app: Flask) -> None:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
-        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        # Not "no-referrer": browsers then send `Origin: null` on plain form
+        # posts and the cross-site guard rejects our own pages.
+        response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
 
 

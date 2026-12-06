@@ -19,6 +19,7 @@ from .conversion_participants_io import (
     _normalize_separator_option,
     _resolve_participants_sheet_arg,
     _save_participants_upload_to_temp,
+    _limesurvey_option,
     _sessions_from_date_option,
 )
 from .conversion_participants_mapping import (
@@ -175,6 +176,7 @@ def _parse_participants_merge_request(
         excluded_columns=excluded_columns,
         extra_columns=extra_columns,
         log_callback=log_msg,
+        limesurvey=_limesurvey_option(),
     )
 
     mapping = context.get("mapping")
@@ -193,6 +195,7 @@ def _parse_participants_merge_request(
         "screening_only_ids": screening_only_ids,
         "session_resolution_decisions": session_resolution_decisions,
         "sessions_from_date": _sessions_from_date_option(),
+        "limesurvey": _limesurvey_option(),
         "context": context,
         "mapping": mapping,
         "logs": logs,

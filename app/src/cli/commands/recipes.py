@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from src.config import get_effective_library_paths
-from src.recipe_validation import validate_recipe
+from src.recipe_validation import read_participant_variables, validate_recipe
 from src.recipes_surveys import anonymize_recipe_output, compute_survey_recipes
 
 _APP_ROOT = Path(__file__).resolve().parents[3]
@@ -325,7 +325,16 @@ def cmd_recipes_validate_file(args) -> None:
 
     recipe_id = getattr(args, "recipe_id", None) or recipe_path.stem
 
-    errors = validate_recipe(recipe, recipe_id=recipe_id, known_items=known_items)
+    project = getattr(args, "project", None)
+    if project and not Path(project).is_dir():
+        print(f"Error: --project not found: {project}")
+        sys.exit(1)
+    errors = validate_recipe(
+        recipe,
+        recipe_id=recipe_id,
+        known_items=known_items,
+        participant_variables=read_participant_variables(project) if project else None,
+    )
 
     if getattr(args, "json", False):
         print(json.dumps({"success": not errors, "errors": errors}, indent=2))
@@ -401,6 +410,17 @@ def cmd_recipes_templates(args) -> None:
     })
 
 
+def cmd_recipes_modalities(args) -> None:
+    """The modalities the Recipe Builder offers, or with --for-run the runnable ones (JSON)."""
+    from src.library_roots import global_recipes_root
+    from src.recipe_builder import list_builder_modalities, list_run_modalities
+
+    if getattr(args, "for_run", False):
+        _print_json(list_run_modalities(Path(args.project).resolve(), global_recipes_root(_APP_ROOT)))
+        return
+    _print_json({"modalities": list_builder_modalities(Path(args.project).resolve())})
+
+
 def cmd_recipes_draft(args) -> None:
     """What a new recipe for a task starts from: items, descriptions, scale ranges, reversed items (JSON)."""
     from src.recipe_builder import draft_from_template
@@ -463,3 +483,30 @@ def cmd_recipes_migrate_reversed(args) -> None:
     if attention:
         print(f"{attention} item(s) need attention")
         sys.exit(1)
+
+
+def cmd_recipes_formula_check(args) -> None:
+    """Evaluate a score formula on sample values (JSON: ok, result, message)."""
+    from src.recipes_formula_tools import check_formula, validate_formula_args
+
+    try:
+        values = json.loads(args.values or "{}")
+    except ValueError:
+        values = args.values  # a string: reported below with the shared sentence
+    items = [i.strip() for i in (args.items or "").split(",") if i.strip()]
+    error = validate_formula_args(args.formula, items, values)
+    if error:
+        print(f"❌ {error}")
+        sys.exit(1)
+    _print_json(check_formula(args.formula, items, values))
+
+
+def cmd_recipes_formula_latex(args) -> None:
+    """A score formula as LaTeX (JSON, as the Studio formula helper shows it)."""
+    from src.recipes_formula_tools import formula_to_latex, validate_formula_args
+
+    error = validate_formula_args(args.formula)
+    if error:
+        print(f"❌ {error}")
+        sys.exit(1)
+    _print_json(formula_to_latex(args.formula))

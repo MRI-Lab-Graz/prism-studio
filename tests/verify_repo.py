@@ -97,7 +97,6 @@ TODO_PATH_EXCLUDES = {
 TODO_BASELINE_ALLOWLIST_PATHS = {
     "app/src/converters/survey_templates.py",
     "app/src/fixer.py",
-    "scripts/_archive/data/harvest_psytoolkit.py",
     "src/anonymizer.py",
 }
 
@@ -114,32 +113,15 @@ DOCS_BUILD_WARNING_BASELINE = 16
 # Remove GHSA-5239-wwwm-4pmq once a fixed Pygments release is available
 # in the project's package index/resolver.
 #
-# PYSEC-2026-3552 (cryptography, fixed in 50.0.0): Bleichenbacher oracle in
-# PKCS#7 EnvelopedData/S-MIME decryption (pkcs7_decrypt_der/_pem/_smime).
-# This codebase never calls those APIs -- cryptography is only used here for
-# TLS/hashing primitives, not S/MIME decryption -- so the finding is not
-# reachable. Cannot upgrade past 49.x to pick up the fix anyway: cryptography
-# 50.0.0 still ships no macOS x86_64 wheel (confirmed via PyPI's file
-# listing, arm64-only since 49.0.0), and bumping the pin breaks the Intel
-# macOS PyInstaller build the same way reverted in commit 00213061. Remove
-# this entry once cryptography restores an Intel-mac wheel and the pin in
-# requirements-runtime.txt can move to >=50.
-#
-# filelock 4.1.0 (CVE-2026-112906/112907/112913/112914/112937/112940, fixed in
-# 4.2.1): the fix needs Python >= 3.11, and we still support 3.10, which is also
-# the Python the nightly audit runs on. Python >= 3.11 already resolves to 4.2.4.
-# filelock only comes in through nipype (requirements-optional.txt), so it is not
-# in the release lock. Remove these entries once Python 3.10 support ends.
 PIP_AUDIT_IGNORED_ADVISORIES = {
     "GHSA-5239-wwwm-4pmq",
-    "PYSEC-2026-3552",
-    "CVE-2026-112906",
-    "CVE-2026-112907",
-    "CVE-2026-112913",
-    "CVE-2026-112914",
-    "CVE-2026-112937",
-    "CVE-2026-112940",
 }
+
+# npm advisories we cannot fix yet. GHSA-fc5q-39xc-vjpf (picomatch ReDoS, 2026-10-19):
+# no patched release exists (latest 4.0.7 is affected), and picomatch only reaches
+# us through vitest -> vite -> tinyglobby -> fdir, the dev-only JS test runner
+# (package.json is not shipped). Remove once picomatch publishes a fix.
+NPM_AUDIT_IGNORED_ADVISORIES = {"GHSA-fc5q-39xc-vjpf"}
 
 # Curated flake8-bandit (ruff "S") rules for the `ruff-security` check.
 #
@@ -1218,6 +1200,22 @@ def check_semgrep(repo_path, fix=False):
         print_warning("Semgrep not installed.")
 
 
+def _npm_audit_only_ignored(repo_path):
+    """True when every advisory in `npm audit` is in NPM_AUDIT_IGNORED_ADVISORIES."""
+    result = run_command("npm audit --package-lock-only --json", cwd=repo_path)
+    try:
+        report = json.loads(result.stdout)
+    except (AttributeError, ValueError):
+        return False
+    found = {
+        via["url"].rsplit("/", 1)[-1]
+        for vuln in report.get("vulnerabilities", {}).values()
+        for via in vuln.get("via", [])
+        if isinstance(via, dict) and "url" in via
+    }
+    return bool(found) and found <= NPM_AUDIT_IGNORED_ADVISORIES
+
+
 def check_pip_audit(repo_path, fix=False):
     print_header("Running Pip-Audit (Dependency Vulnerabilities)")
     if check_tool("pip-audit", "pip install pip-audit"):
@@ -1229,7 +1227,7 @@ def check_pip_audit(repo_path, fix=False):
         if os.path.exists(req_file):
             print_info("Auditing requirements.txt...")
             result = run_command(
-                f"pip-audit -r requirements.txt {ignore_args}",
+                f"pip-audit --timeout 60 -r requirements.txt {ignore_args}",
                 cwd=repo_path,
             )
             if result and result.returncode == 0:
@@ -1386,6 +1384,8 @@ def check_dependencies(repo_path, fix=False):
                         "npm audit could not reach the registry (service unavailable); skipping."
                     )
                     print(result.stdout)
+                elif _npm_audit_only_ignored(repo_path):
+                    print_info("npm audit: only allowlisted advisories remain.")
                 else:
                     print_warning("npm audit found issues.")
                     if result:

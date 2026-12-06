@@ -22,6 +22,14 @@ def _slug(text: str) -> str:
     return text.lower().replace("_", "-")
 
 
+def instrument_id(template) -> str | None:
+    """`prism:<task>` of a template's `Study.TaskName` (same slug and validity rules as the registry), else None.
+    No file-stem fallback (unlike the registry builder): the schema requires TaskName, so a template without one has no ID."""
+    study = template.get("Study") if isinstance(template, dict) else None
+    task = _slug(str(study.get("TaskName") or "").strip()) if isinstance(study, dict) else ""
+    return f"prism:{task}" if _valid(task) else None
+
+
 def item_local_id(task: str, key: str) -> str:
     """`tipi`, `TIPI02` -> `tipi.tipi02`."""
     return f"{task}.{_slug(key)}"
@@ -78,6 +86,30 @@ def _templates(library_dir: Path, problems: list[str]) -> list[tuple[Path, str, 
         else:
             problems.append(f"{path.name}: task name {task!r} is not a valid ID segment")
     return found
+
+
+def deprecated_ids(path: Path | None = None) -> tuple[dict[str, str], list[str]]:
+    """({deprecated ID: its replacement}, problems) from `ids/survey-deprecated.json`; no file is none.
+
+    The file is `{"prism:x.y": {"ReplacedBy": "prism:x.z"}}`, as terms use `Status: deprecated` and `ReplacedBy`.
+    An entry whose key is not a `prism:` ID or that has no `ReplacedBy` is skipped and reported."""
+    path = Path(path or terms_root().parent / "ids" / "survey-deprecated.json")
+    if not path.is_file():
+        return {}, []
+    problems: list[str] = []
+    data = _read_object(path, problems)
+    if data is None:
+        return {}, problems
+    found: dict[str, str] = {}
+    for term_id, entry in data.items():
+        new = entry.get("ReplacedBy") if isinstance(entry, dict) else None
+        if not term_id.startswith("prism:"):
+            problems.append(f"{path.name}: {term_id} is not a prism: ID")
+        elif isinstance(new, str) and new:
+            found[term_id] = new
+        else:
+            problems.append(f"{path.name}: {term_id} needs a ReplacedBy")
+    return found, problems
 
 
 def build_survey_registry(library_dir: Path | None = None, recipe_dir: Path | None = None) -> tuple[dict[str, dict], list[str]]:
@@ -137,6 +169,18 @@ def build_survey_registry(library_dir: Path | None = None, recipe_dir: Path | No
                                    "Status": "official"}
                 for key in ("HigherMeans", "LowerMeans"):
                     _set_text(registry[local], key, score.get(key))
+
+    deprecated, notes = deprecated_ids(library_dir.parent / "ids" / "survey-deprecated.json")
+    problems += notes
+    known = {t["TermID"] for t in registry.values()} | released_ids(library_dir / "term-ids.txt")
+    by_id = {t["TermID"]: t for t in registry.values()}
+    for old, new in deprecated.items():
+        if new in deprecated:  # itself, or another deprecated ID: the replacement must be one to use
+            problems.append(f"survey-deprecated.json: {old} is replaced by {new}, which is deprecated itself (no valid replacement)")
+        elif new not in known:
+            problems.append(f"survey-deprecated.json: {old} is replaced by {new}, which is not a released ID")
+        if old in by_id:  # a deprecated ID may have left the template: the ID stays released, nothing to mark
+            by_id[old].update({"Status": "deprecated", "ReplacedBy": new})
     return registry, problems
 
 
@@ -152,10 +196,20 @@ def released_ids(path: Path | None = None) -> set[str]:
         return set()
 
 
-def freeze_problems(registry: dict[str, dict], released: set[str]) -> list[str]:
-    """One line per released ID the registry no longer has: an ID is frozen once released."""
+def freeze_report(registry: dict[str, dict], released: set[str], deprecated=frozenset()) -> tuple[list[str], list[str]]:
+    """(problems, not_shipped). A released ID whose instrument is in the registry but which is gone is a problem (an ID
+    is frozen once released); a released ID of an instrument with no template here (third-party templates are not
+    always shipped) is only listed in `not_shipped`."""
     now = {t.get("TermID") for t in registry.values()}
-    return [f"{tid}: released ID is gone (an ID is frozen; restore the item, score or task name)" for tid in sorted(released - now)]
+    gone = sorted(released - now - set(deprecated))  # a deprecated ID may leave the template; it stays released
+    absent = [t for t in gone if t.partition('.')[0] not in now]
+    problems = [f"{t}: released ID is gone (an ID is frozen; restore the item, score or task name)" for t in gone if t not in absent]
+    return problems, absent
+
+
+def freeze_problems(registry: dict[str, dict], released: set[str]) -> list[str]:
+    """The problems of `freeze_report`."""
+    return freeze_report(registry, released)[0]
 
 
 def write_released_ids(registry: dict[str, dict], path: Path | None = None) -> list[str]:
@@ -204,30 +258,57 @@ def _item_reason(column: dict, item: dict, column_language: str, library_languag
     return ""
 
 
-def resolve_survey_sidecar(sidecar: dict, library_dir: Path | None = None, recipe_dir: Path | None = None) -> dict:
+def resolve_survey_sidecar(sidecar: dict, library_dir: Path | None = None, recipe_dir: Path | None = None, project_root=None) -> dict:
     """Give each column of a project's survey sidecar its official item ID, or the reason it has none.
 
-    {"instrument": TermID | None, "columns": [{"column", "term", "reason"}]}; reason is "" with a term, else one of
-    unknown instrument, unknown item, alias, changed scale, changed wording. An edited item loses its official ID.
-    Nothing is written anywhere.
+    {"instrument": TermID | None, "columns": [{"column", "term", "reason", "source"}], "problems": [...]}; problems
+    are the messages about the project's invalid fingerprint files ([] without project_root); reason is "" with a term, else one
+    of unknown instrument, unknown item, alias, changed scale, changed wording, language not registered. source is
+    "library", "local" (the project's own fingerprints, only with project_root) or "" without a term. A local
+    fingerprint never overrides the library result, except for a language the library item does not carry.
+    An edited item loses its official ID. Nothing is written anywhere.
     """
+    from src.spec_overlay import load_local_survey  # lazily: spec_overlay imports the term machinery
+    from src.survey_fingerprints import item_matches
+
     library_dir = Path(library_dir or terms_root().parent / "survey")
     study = sidecar.get("Study") if isinstance(sidecar.get("Study"), dict) else {}
     technical = sidecar.get("Technical") if isinstance(sidecar.get("Technical"), dict) else {}
+    language = str(technical.get("Language") or "en")
     task = _slug(str(study.get("TaskName") or "").strip())
     template = next((t for _, name, t in _templates(library_dir, []) if name == task), None) if task else None
+    # an invalid project file is skipped and reported in problems
+    loaded, problems = load_local_survey(project_root) if project_root is not None else ({}, [])
+    local = loaded.get(task) if task else None
+    local_items = local["Items"] if local else {}
     columns = []
     for key, column in sidecar.items():
         if key in _NOT_ITEMS:
             continue
         item = template.get(key) if template else None
-        if template is None:
+        source = ""
+        if template is None and local is None:
             term, reason = None, "unknown instrument"
+        elif template is None:
+            entry = local_items.get(key)
+            if entry is None or not isinstance(column, dict):
+                term, reason = None, "unknown item"
+            else:
+                reason = item_matches(entry, column, language)
+                term = None if reason else f"local:{item_local_id(task, key)}"
+                source = "" if reason else "local"
         elif not isinstance(item, dict) or "AliasOf" in item or not isinstance(column, dict):
             term, reason = None, "unknown item"
         else:
             library_language = (template.get("Technical") or {}).get("Language") or "en"
-            reason = _item_reason(column, item, str(technical.get("Language") or "en"), str(library_language))
+            entry = local_items.get(key)
+            reason = _item_reason(column, item, language, str(library_language))  # the library's own check always runs first
+            source = "" if reason else "library"
+            if not reason and entry and language not in _texts(item.get("Description"), str(library_language)):
+                local_reason = item_matches(entry, column, language)  # a language only the project registered
+                if local_reason != "language not registered":  # else the clean library result stands
+                    reason, source = local_reason, "" if local_reason else "local"
             term = None if reason else f"prism:{item_local_id(task, key)}"
-        columns.append({"column": key, "term": term, "reason": reason})
-    return {"instrument": f"prism:{task}" if template else None, "columns": columns}
+        columns.append({"column": key, "term": term, "reason": reason, "source": source})
+    instrument = f"prism:{task}" if template else f"local:{task}" if local else None
+    return {"instrument": instrument, "columns": columns, "problems": problems}

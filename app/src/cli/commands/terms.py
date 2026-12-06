@@ -6,15 +6,27 @@ import json
 import sys
 from pathlib import Path
 
+from src.specification import current_specification
 from src.term_proposal import (
     ProposalError,
+    attach_links,
+    parse_links,
     build_proposal,
     check_with_specification,
     deliver_proposal,
     load_inherited_sidecar,
 )
-from src.survey_terms import build_survey_registry, freeze_problems, released_ids, resolve_survey_sidecar, write_released_ids
-from src.term_registry import context_value, find_term, load_registry, resolve_column, term_links, term_names
+from src.survey_terms import build_survey_registry, deprecated_ids, freeze_report, released_ids, resolve_survey_sidecar, write_released_ids
+from src.term_registry import (
+    context_value,
+    find_term,
+    load_mappings,
+    load_registry,
+    resolve_column,
+    term_links,
+    term_meaning,
+    term_names,
+)
 
 
 def _emit(args, payload: dict, text: str) -> None:
@@ -54,13 +66,15 @@ def cmd_terms_freeze(args) -> None:
               "Error: only the survey registry is frozen this way")
         sys.exit(1)
     registry, problems = build_survey_registry()
-    gone = freeze_problems(registry, released_ids())
+    gone, not_shipped = freeze_report(registry, released_ids(), deprecated_ids()[0])
     if gone:
         _emit(args, {"success": False, "problems": problems + gone}, "\n".join(problems + gone))
         sys.exit(1)
     added = write_released_ids(registry)
-    _emit(args, {"success": True, "added": added, "problems": problems},
-          "\n".join(problems + [f"added {len(added)} ID(s)"]))
+    note = [f"{len(not_shipped)} released ID(s) of instruments whose template is not shipped (kept, not an error): "
+             + ", ".join(not_shipped[:5]) + (", ..." if len(not_shipped) > 5 else "")] if not_shipped else []
+    _emit(args, {"success": True, "added": added, "not_shipped": not_shipped, "problems": problems},
+          "\n".join(problems + note + [f"added {len(added)} ID(s)"]))
 
 
 def cmd_terms_resolve(args) -> None:
@@ -72,14 +86,21 @@ def cmd_terms_resolve(args) -> None:
     except (OSError, ValueError) as exc:
         _emit(args, {"success": False, "error": str(exc)}, f"Error: cannot read {args.sidecar}: {exc}")
         sys.exit(1)
-    result = resolve_survey_sidecar(sidecar)
-    _emit(args, {"success": True, **result},
-          "\n".join(f"{c['column']}\t{c['term'] or '-'}\t{c['reason']}" for c in result["columns"]))
+    result = resolve_survey_sidecar(sidecar, project_root=getattr(args, "project", None))
+    lines = [f"warning: {m}" for m in result["problems"]]
+    lines += [f"{c['column']}\t{c['term'] or '-'}\t{c['reason']}\t{c['source']}" for c in result["columns"]]
+    payload = {"success": True, **result}
+    _emit(args, payload, "\n".join(lines))
 
 
 def cmd_terms_show(args) -> None:
     """Show one term by ID, local name, label, alias or equivalent."""
     registry, _problems = _registry(args.modality)
+    spec = current_specification()
+    sources = (args.modality,)
+    if args.modality in spec.term_modalities:  # also the terms it borrows (`termsFrom`), with their links
+        registry = spec.registry_for(args.modality)
+        sources = (*spec.term_modalities[args.modality].get("termsFrom", ()), args.modality)
     candidates = _candidates(registry, args.term)
     if len(candidates) > 1:
         message = f"ambiguous term {args.term!r}: " + ", ".join(candidates) + " (use the full ID)"
@@ -89,16 +110,23 @@ def cmd_terms_show(args) -> None:
     if not found:
         _emit(args, {"success": False, "error": f"unknown term: {args.term}"}, f"Error: unknown term: {args.term}")
         sys.exit(1)
-    links = term_links(registry, found[1])
+    mappings = {k: v for source in sources for k, v in load_mappings(source).items()}
+    links = term_links(registry, found[1], mappings)
+    meaning = term_meaning(found[1], mappings, registry)
     text = json.dumps(found[1], indent=2, ensure_ascii=False)
     if links:
         text += "\nLinks:\n" + "\n".join(f"  {k}: {v['url']} (from {v['from']})" for k, v in links.items())
-    _emit(args, {"success": True, "term": found[1], "links": links}, text)
+    for label, key in (("Measures", "Measures"), ("ValueRules", "ValueRules")):
+        if meaning[key]:
+            origin = f" (from {meaning['MeasuresFrom']})" if key == "Measures" else ""
+            text += f"\n{label}{origin}:\n" + "\n".join("  " + json.dumps(m, ensure_ascii=False) for m in meaning[key])
+    _emit(args, {"success": True, "term": found[1], "links": links,
+                 "measures": meaning["Measures"], "measures_from": meaning["MeasuresFrom"], "value_rules": meaning["ValueRules"]}, text)
 
 
 def cmd_terms_suggest(args) -> None:
     """Relate a column name to the registry, as the validator does."""
-    res = resolve_column(load_registry(args.modality), args.column, {}, args.specimen)
+    res = resolve_column(current_specification().registry_for(args.modality), args.column, {}, args.specimen)
     similar = ", ".join(res.similar) or "none"
     _emit(
         args,
@@ -120,6 +148,62 @@ def _fail(args, message: str, **extra) -> None:
     sys.exit(1)
 
 
+def cmd_terms_check_links(args) -> None:
+    """Check mapping files (a folder, or a project's local links) with the specification's checker; exit 1 on problems."""
+    from src.mappings_check import check_links
+    from src.spec_overlay import OverlayError
+
+    try:
+        problems = check_links(Path(args.dir) if args.dir else None, project=args.project)
+    except (OverlayError, OSError, ValueError, RecursionError) as exc:
+        _fail(args, str(exc) or type(exc).__name__)
+    _emit(args, {"success": not problems, "problems": problems},
+          "\n".join(problems) if problems else "No problems: every link is a known vocabulary, a real ID and a well-formed address.")
+    if problems:
+        sys.exit(1)
+
+
+def _specification(args):
+    """The specification of the run: the official one, plus the project's own terms and links with --project."""
+    from src.spec_overlay import OverlayError
+    from src.specification import load_specification
+
+    try:
+        return load_specification(project_root=args.project)
+    except (OverlayError, OSError, ValueError, RecursionError) as exc:
+        _fail(args, str(exc) or type(exc).__name__)
+
+
+def cmd_terms_coverage(args) -> None:
+    """Count, per modality, which IDs have a link to an outside vocabulary and which have none yet."""
+    from src.mappings_coverage import coverage
+
+    spec = _specification(args)
+    registries = {**spec.terms, "survey": build_survey_registry()[0]}
+    if args.modality and args.modality not in registries:
+        _fail(args, f"unknown modality {args.modality!r}; known: {', '.join(sorted(registries))}")
+    result = coverage({m: r for m, r in registries.items() if args.modality in (None, m)}, spec.mappings_for)
+    lines = []
+    for modality, c in result.items():
+        lines.append(f"{modality}: {c['total']} IDs, {c['direct']} linked, {c['inherited']} via the parent, {c['none']} without a link")
+        if args.missing:
+            lines += [f"  {term_id}" for term_id in c["missing"]]
+    _emit(args, {"success": True, "modalities": result}, "\n".join(lines))
+
+
+def cmd_terms_export_links(args) -> None:
+    """Write the links of mappings/ (the official ones, plus a project's own) as SSSOM."""
+    from src.mappings_export import sssom_table
+
+    table = sssom_table(_specification(args).mappings)
+    rows = sum(1 for line in table.splitlines() if not line.startswith("#")) - 1  # minus the column line
+    if args.out:
+        Path(args.out).write_text(table, encoding="utf-8")
+        _emit(args, {"success": True, "rows": rows, "out": args.out}, f"Wrote {rows} links to {args.out}")
+    else:
+        print(json.dumps({"success": True, "rows": rows, "table": table}, ensure_ascii=False) if args.json else table, end="")
+
+
 def cmd_terms_propose(args) -> None:
     """Build a proposal for a new metric from a sidecar column; send nothing unless --open."""
     if getattr(args, "data", None):
@@ -137,13 +221,14 @@ def cmd_terms_propose(args) -> None:
     registry = load_registry(args.modality)
     try:
         proposal = build_proposal(registry, sidecar, args.column, args.label, args.modality)
+        attach_links(proposal, parse_links(getattr(args, "link", None)))
     except ProposalError as exc:
         _fail(args, str(exc))
     problems = check_with_specification(proposal, registry)
     if problems:
         _fail(args, "the proposal does not pass the specification checks: " + "; ".join(problems), proposal=proposal, problems=problems)
     column_def = sidecar[args.column]
-    similar = list(resolve_column(registry, args.column, column_def, context_value(sidecar, args.modality)).similar)
+    similar = list(resolve_column(current_specification().registry_for(args.modality), args.column, column_def, context_value(sidecar, args.modality)).similar)
     delivered = deliver_proposal(
         proposal, out=getattr(args, "out", None), open_browser=args.open, similar=similar, alias=args.column
     )

@@ -80,7 +80,7 @@ def _written(project: Path) -> dict[str, str]:
     """Every file a conversion leaves in the project: name -> content."""
     wanted = ["task-*_survey.json", "code/library/survey/*.json", "sub-*/ses-*/survey/*.tsv", "participants.*"]
     return {
-        str(p.relative_to(project)): p.read_text(encoding="utf-8")
+        p.relative_to(project).as_posix(): p.read_text(encoding="utf-8")
         for pattern in wanted
         for p in sorted(project.glob(pattern))
     }
@@ -331,11 +331,11 @@ def test_validating_a_template_answers_the_same_in_the_cli_and_in_studio(tmp_pat
     import os
 
     from flask import Flask
-    from template_fixtures import project_template
+    from template_fixtures import bilingual, project_template
 
     from src.cli.commands.library import cmd_library_template_validate
 
-    template = project_template("mood")
+    template = bilingual(project_template("mood"))
     if damage == "required-field-gone":
         del template["Study"]["TaskName"]
     if damage == "language-missing":
@@ -455,7 +455,7 @@ def test_listing_fixable_issues_answers_the_same_in_the_cli_and_in_studio(tmp_pa
     cli_issues = json.loads(capsys.readouterr().out)
     assert status == 200 and body["issues"]
     # the paths differ per project folder: compare with the folder name taken out
-    norm = lambda issues, root: json.loads(json.dumps(issues).replace(str(root), "<root>"))
+    norm = lambda issues, root: json.loads(json.dumps(issues).replace(json.dumps(str(root))[1:-1], "<root>"))
     assert norm(cli_issues, cli) == norm(body["issues"], studio)
 
 
@@ -694,3 +694,77 @@ def test_changing_a_template_language_gives_the_same_template_in_the_cli_and_in_
 
     command(SimpleNamespace(template=str(source), language=language, output=None))
     assert json.loads(capsys.readouterr().out) == studio["template"]
+
+
+def test_proposing_a_metric_with_links_gives_the_same_document_in_the_cli_and_in_studio(capsys):
+    """`spec propose-metric --link` and the Contribute page's propose-metric route build the same proposal."""
+    from app.src.cli.commands.spec import cmd_spec_propose_metric
+    from app.src.web.blueprints.specification_contribute import propose_metric
+
+    fields = {"name": "DHEA", "description": "Steroid hormone.", "units": "pg/mL", "specimen": "saliva"}
+    args = SimpleNamespace(**fields, alias=None, level=None, group=None, cf_standard_name=None, modality="biosample",
+                           project=None, not_sure=False, closest=None, entry=None, out=None, open=False, json=True,
+                           link=["loinc=https://loinc.org/2191-5", "snomed=https://snomed.info/id/396820008"])
+    cmd_spec_propose_metric(args)
+    cli = json.loads(capsys.readouterr().out)["document"]
+    body = {**fields, "links": args.link}  # the page sends the lines as typed
+    from flask import Flask
+
+    with Flask(__name__).test_request_context("/", method="POST", json=body):
+        studio = propose_metric().get_json()["document"]
+    assert cli == studio and "mappings/biosample/dhea.json" in cli["files"]
+
+
+def test_a_vocabulary_given_twice_is_refused_in_the_cli_and_in_studio(capsys):
+    from app.src.web.blueprints.specification_contribute import propose_metric
+    from flask import Flask
+
+    body = {"name": "DHEA", "description": "d", "units": "pg/mL", "specimen": "saliva",
+            "links": ["loinc=https://loinc.org/2191-5", "loinc=https://loinc.org/2192-3"]}
+    with Flask(__name__).test_request_context("/", method="POST", json=body):
+        response = propose_metric()
+    assert "twice" in str(response[0].get_json())
+
+
+def test_a_code_map_conversion_writes_the_same_files(world, tmp_path, capsys):
+    project, table = world
+    table.write_text("Code,PSS1\naaaa,0\nbbbb,1\n", encoding="utf-8")
+    (project / "code" / "survey_code_map.tsv").write_text(
+        "code\tparticipant_id\nAAAA\tsub-001\nBBBB\tsub-002\n", encoding="utf-8"
+    )
+    twin = tmp_path / "twin"
+    shutil.copytree(project, twin)
+
+    cmd_survey_convert(_cli_args(project, table, id_column="Code"))
+    result = _studio_convert(twin, table, id_column="Code")
+
+    applied = "Applied code map survey_code_map.tsv: 2 code(s)."
+    assert applied in capsys.readouterr().out
+    assert applied in result.conversion_warnings
+    assert _written(project) == _written(twin)
+    assert any(name.startswith("sub-001") for name in _written(project))
+
+
+def test_marking_a_prism_project_writes_the_same_file_in_the_cli_and_in_studio(tmp_path):
+    import os
+
+    from flask import Flask
+
+    from src.cli.commands.project import cmd_project_mark
+    from src.web.blueprints.projects import set_current_project
+
+    cli_project, studio_project = tmp_path / "cli", tmp_path / "studio"
+    cli_project.mkdir()
+    (cli_project / "project.json").write_text(json.dumps({**READY_PROJECT, "TaskDefinitions": {}}), encoding="utf-8")
+    (cli_project / "dataset_description.json").write_text('{"BIDSVersion": "1.10.1"}', encoding="utf-8")
+    shutil.copytree(cli_project, studio_project)
+    app = Flask(__name__)
+    app.secret_key = os.urandom(32)
+
+    cmd_project_mark(SimpleNamespace(project=str(cli_project), recent=False))
+    with app.test_request_context("/api/projects/current", method="POST"):
+        set_current_project(str(studio_project), "x")
+
+    marked = (cli_project / "project.json").read_bytes()
+    assert b'"PRISM"' in marked
+    assert (studio_project / "project.json").read_bytes() == marked

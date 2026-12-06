@@ -19,7 +19,9 @@ for LimeSurvey-specific export steps upstream of this screen.
 
 ## Step 2 — Confirm required mapping
 
-- **Participant ID Column** — defaults to "Auto-detect (PRISM surveys only)".
+- **Participant ID Column** — defaults to "Auto-detect (PRISM surveys only)". For LimeSurvey data, `id` is refused:
+  it numbers the responses of one survey, not the participants. Choose the participant column, or map the response
+  numbers with an **ID Mapping File**.
 - **Session Column (optional)** / **Run Column (optional)** — pick *source* columns
   that carry session/run info, if your file has them.
 - **Session ID \*** (required; greyed out as **ONE TIMEPOINT** in a project whose Study Design says
@@ -53,7 +55,7 @@ for LimeSurvey-specific export steps upstream of this screen.
 
 ## Step 3 — Advanced options (optional, collapsible)
 
-- **Select specific survey** — a free-text task/questionnaire key (e.g. `phq9`) to
+- **Select specific survey** — a free-text task/questionnaire key (e.g. `demo`) to
   target a specific instrument in a multi-survey file.
 - **Language** — defaults to "Auto (template default)".
 - **ID Mapping File (optional)** — a two-column TSV/CSV mapping source IDs to
@@ -80,8 +82,8 @@ column-mapping problems before anything is written.
 Writes the real output into your project, e.g.:
 
 ```text
-sub-001/ses-01/survey/sub-001_ses-01_task-phq9_survey.tsv
-sub-001/ses-01/survey/sub-001_ses-01_task-phq9_survey.json
+sub-001/ses-01/survey/sub-001_ses-01_task-demo_survey.tsv
+sub-001/ses-01/survey/sub-001_ses-01_task-demo_survey.json
 ```
 
 If the survey template came from the official/global library, Convert also copies it

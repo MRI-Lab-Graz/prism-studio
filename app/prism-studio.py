@@ -207,6 +207,12 @@ def _build_parser():
         ),
     )
     parser.add_argument(
+        "-lp",
+        "--last-project",
+        action="store_true",
+        help="Open the project you worked on last (the first recent project); if there is none, start as usual",
+    )
+    parser.add_argument(
         "--force-clean-start",
         action="store_true",
         help="Force-stop any process using the selected port before launch",
@@ -251,13 +257,15 @@ def _startup_colorize(text: str, tone: str) -> str:
 _RAINBOW = ("red", "orange", "yellow", "green", "blue", "violet")
 
 
-def _startup_logo() -> str:
+def _startup_logo(columns: Optional[int] = None) -> str:
     """The PRISM logo: a beam enters the prism on the left and fans out as a rainbow. The name sits on the
-    prism's base and the version in the white beam."""
+    prism's base and the version in the white beam. `columns` is how far the light has travelled (animation);
+    None is the finished logo."""
     from src import __version__
 
     version = f" v{__version__} "
     base = max(13, len(version) + 11)  # columns left of the apex; wide enough for the version in the beam
+    beam_width = base - 5  # the beam row's length: how far the light travels before it splits
     rows = []
     for r in range(9):
         left = base - r
@@ -266,12 +274,47 @@ def _startup_logo() -> str:
         row = " " * left
         if r == 5:
             pad = left - len(version)
-            row = _startup_colorize("=" * (pad // 2) + version + "=" * (pad - pad // 2), "beam")
+            beam = "=" * (pad // 2) + version + "=" * (pad - pad // 2)
+            row = _startup_colorize(beam[:columns].ljust(left), "beam")
         row += _startup_colorize(face, "prism")
         if r >= 3:
-            row += _startup_colorize("=" * (4 + 2 * (r - 3)), _RAINBOW[r - 3])
+            ray = 4 + 2 * (r - 3)
+            if columns is not None:  # each colour leaves the prism two steps after the one above it
+                ray = max(0, min(ray, columns - beam_width - 2 * (r - 3)))
+            row += _startup_colorize("=" * ray, _RAINBOW[r - 3])
         rows.append(row)
     return "\n".join(rows)
+
+
+def _startup_logo_frames() -> list[str]:
+    """The logo column by column, until it is the finished one."""
+    finished = _startup_logo()
+    frames = [_startup_logo(0)]
+    while frames[-1] != finished:
+        frames.append(_startup_logo(len(frames)))
+    return frames
+
+
+def _print_startup_logo() -> None:
+    """Print the logo, drawn in place once if this is a colour terminal in which no row wraps and
+    all 9 rows fit above the cursor."""
+    import re
+    import shutil
+    import time
+
+    from src.cross_platform import supports_ansi_color
+
+    logo = _startup_logo()
+    widest = len(re.sub(r"\x1b\[[0-9;]*m", "", logo.splitlines()[-1]))
+    size = shutil.get_terminal_size()
+    if not supports_ansi_color() or size.columns <= widest or size.lines < 10:
+        print(logo)
+        return
+    for number, frame in enumerate(_startup_logo_frames()):
+        if number:
+            sys.stdout.write("\033[9F")  # back to the first of the 9 rows; rows only ever grow
+        print(frame, flush=True)
+        time.sleep(0.025)
 
 
 # Answer -v/--help at once: before the banner, pre-flight checks and app setup below.
@@ -371,7 +414,7 @@ def _print_startup_intro() -> None:
     print(_startup_colorize("MRI-LAB Graz", "accent"))
     print(_startup_colorize("Structured research data, without the friction.", "muted"))
     print()
-    print(_startup_logo())
+    _print_startup_logo()
     print()
     print(_startup_colorize("You need friction to walk. Not to work.", "muted"))
     print()
@@ -553,6 +596,7 @@ from src.dedicated_terminal import (
 from src.project_manager import ProjectManager
 from src.project_session_logging import close_project_session, get_active_project_session_root
 from src.version_utils import is_newer_release_available
+from src.web.rawdata_lock import install_rawdata_guard, rawdata_lock_context
 
 try:
     from src.web.utils import (
@@ -641,10 +685,6 @@ def cleanup_and_exit(exit_code=0):
         os._exit(exit_code)
 
 
-# Register cleanup on normal exit
-atexit.register(lambda: cleanup_and_exit(0))
-
-
 def _handle_uncaught_exception(exc_type, exc_value, exc_traceback):
     """Exit non-zero on crashes instead of letting atexit mask them as a clean exit.
 
@@ -660,8 +700,6 @@ def _handle_uncaught_exception(exc_type, exc_value, exc_traceback):
     )
     cleanup_and_exit(1)
 
-
-sys.excepthook = _handle_uncaught_exception
 
 # Secret key for session management.
 # Set PRISM_SECRET_KEY to pin sessions across restarts (e.g. reverse-proxy
@@ -738,6 +776,11 @@ modular_blueprints = [
         "session_map",
     ),
     (
+        "src.web.blueprints.rawdata_blueprint",
+        "rawdata_bp",
+        "rawdata",
+    ),
+    (
         "src.web.blueprints.item_map_blueprint",
         "item_map_bp",
         "item_map",
@@ -769,11 +812,6 @@ modular_blueprints = [
         "src.web.blueprints.projects_export_blueprint",
         "projects_export_bp",
         "projects_export",
-    ),
-    (
-        "src.web.blueprints.projects_datalad_server_blueprint",
-        "projects_datalad_server_bp",
-        "projects_datalad_server",
     ),
     (
         "src.web.blueprints.projects_rsync_server_blueprint",
@@ -1058,6 +1096,7 @@ def inject_utilities():
             "datalad": current_project_datalad,
             "has_data": _project_has_subjects(project_path),
         },
+        "rawdata_lock": rawdata_lock_context(project_path, request.endpoint),
         "prism_studio_version": current_version,
         "latest_prism_studio_version": latest_version,
         "latest_prism_studio_release_url": latest_release_url,
@@ -1246,19 +1285,22 @@ def ensure_project_selected_first():
         or path.startswith("/download_report/")
         or path.startswith("/cleanup/")
         or path == "/api/validate"
+        or path == "/api/validation/default-library-path"  # the validate page asks on load, project or not
     ):
         return None
 
     # For pages, redirect to the project selector.
-    if request.method == "GET":
+    if request.method == "GET" and not path.startswith("/api/"):
         return redirect(url_for("projects.projects_page"))
 
-    # For non-GET requests, return a structured error.
+    # For API calls and non-GET requests, return a structured error (a page calling an API with
+    # response.json() cannot read the HTML of a redirect).
     return jsonify({"success": False, "error": "No current project selected"}), 400
 
 
 # After ensure_project_selected_first: a stale session project is cleared first.
 install_project_ready_guard(app)
+install_rawdata_guard(app)
 
 
 @app.route("/")
@@ -1791,6 +1833,13 @@ def _launch_app_mode_window(url: str) -> Optional[subprocess.Popen]:
         return None
 
 
+def _install_exit_handlers() -> None:
+    """Only when run as the program: in an importer, or an in-process caller of
+    main(), this forces exit code 0 (it hid every failing test)."""
+    atexit.register(lambda: cleanup_and_exit(0))
+    sys.excepthook = _handle_uncaught_exception
+
+
 def main():
     """Run the web application"""
     from src.save_gate import ensure_prism_tools_env
@@ -1810,6 +1859,12 @@ def main():
 
     parser = _build_parser()
     args = parser.parse_args()
+
+    if args.last_project and not args.recent_project:
+        from src.recent_projects import last_recent_name
+        from src.web.blueprints.projects_helpers import _load_recent_projects
+
+        args.recent_project = last_recent_name(_load_recent_projects()) or None
 
     if args.recent_project == "" or args.browser_app == "":  # the flag without a name: list, then exit
         if args.recent_project == "":
@@ -1892,6 +1947,11 @@ def main():
         url = f"{scheme}://{display_host}:{port}/api/projects/open-recent"
         if args.public:
             url += f"?token={token}"
+
+    from src.prism_marker import mark_recent_projects
+
+    # In the background: a recent project on a slow network drive must not hold up the start.
+    threading.Thread(target=mark_recent_projects, daemon=True).start()
 
     startup_log_file = Path.home() / "prism_studio.log" if getattr(sys, "frozen", False) else None
     _print_startup_welcome(url, public=bool(args.public), log_file=startup_log_file)
@@ -2065,4 +2125,5 @@ def main():
 
 
 if __name__ == "__main__":
+    _install_exit_handlers()
     main()

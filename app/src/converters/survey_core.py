@@ -430,7 +430,9 @@ def _load_survey_aliases_and_templates(
             "Duplicate item IDs found across survey templates (ambiguous mapping):"
         ]
         for it_id, tsks in sorted(duplicates.items()):
-            msg_lines.append(f"- {it_id}: {', '.join(sorted(tsks))}")
+            named = (f"{task} ({templates[task]['path']})" for task in sorted(tsks))
+            msg_lines.append(f"- {it_id}: {', '.join(named)}")
+        msg_lines.append("Remove or rename the item in all but one of these templates.")
         raise ValueError("\n".join(msg_lines))
 
     return SurveyTemplates(
@@ -489,10 +491,6 @@ def _detect_sessions(*, df, res_ses_col: str | None) -> list[str]:
             ]
         )
         print(f"[PRISM INFO] Sessions detected in {res_ses_col}: {detected_sessions}")
-    else:
-        print(
-            f"[PRISM DEBUG] No session column detected (res_ses_col is None). Available columns: {list(df.columns)[:20]}"
-        )
     return detected_sessions
 
 

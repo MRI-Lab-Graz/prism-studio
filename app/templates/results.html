@@ -53,16 +53,6 @@
                 <a href="{{ url_for('validation.download_report', result_id=result_id) }}" class="btn btn-outline-primary" data-result-action>
                     <i class="fas fa-download me-2"></i>Download Report
                 </a>
-                {% if publish_path %}
-                <button type="button" class="btn btn-warning" id="publishBtn" data-result-action
-                        data-project-path="{{ publish_path }}" title="Push this dataset to the server (validated again first)">
-                    <i class="fas fa-cloud-upload-alt me-2"></i>Publish to server
-                </button>
-                {% elif results.get('publish_capable') and results.get('summary', {}).get('total_errors', 0) > 0 %}
-                <button type="button" class="btn btn-outline-secondary" disabled title="Fix the errors first">
-                    <i class="fas fa-cloud-upload-alt me-2"></i>Fix {{ results.summary.total_errors }} error(s) before publishing
-                </button>
-                {% endif %}
                 <form method="post" action="{{ url_for('validation.cleanup', result_id=result_id) }}" class="d-inline">
                     <button type="submit" class="btn btn-outline-secondary" data-result-action>
                         <i class="fas fa-trash me-2"></i>Cleanup
@@ -93,7 +83,7 @@
                     <div
                         class="progress-bar progress-bar-striped progress-bar-animated bg-success"
                         id="revalidateProgressBar"
-                        role="progressbar"
+                        role="progressbar" aria-label="Revalidation progress"
                         style="width: 0%"
                         aria-valuemin="0"
                         aria-valuemax="100"
@@ -184,8 +174,8 @@
                 {% if results.summary %}
                 {% set pass_rate = (results.summary.valid_files / results.summary.total_files * 100)|round(1) if results.summary.total_files > 0 else 0 %}
                 <div class="progress rounded-0 progress-thin">
-                    <div class="progress-bar bg-success" role="progressbar" style="width: {{ pass_rate }}%" aria-valuenow="{{ pass_rate }}" aria-valuemin="0" aria-valuemax="100"></div>
-                    <div class="progress-bar bg-danger" role="progressbar" style="width: {{ 100 - pass_rate }}%" aria-valuenow="{{ 100 - pass_rate }}" aria-valuemin="0" aria-valuemax="100"></div>
+                    <div class="progress-bar bg-success" role="progressbar" aria-label="Share of valid files" style="width: {{ pass_rate }}%" aria-valuenow="{{ pass_rate }}" aria-valuemin="0" aria-valuemax="100"></div>
+                    <div class="progress-bar bg-danger" aria-hidden="true" style="width: {{ 100 - pass_rate }}%"></div>
                 </div>
                 {% endif %}
             </div>
@@ -498,7 +488,7 @@
                 <h5 class="mb-0 fw-bold">
                     <i class="fas fa-check-circle text-success me-2"></i>
                     Valid Files ({{ results.summary.valid_files }})
-                    <button class="btn btn-sm btn-outline-secondary float-end" type="button" data-bs-toggle="collapse" data-bs-target="#validFiles">
+                    <button class="btn btn-sm btn-outline-secondary float-end" type="button" data-bs-toggle="collapse" data-bs-target="#validFiles" aria-controls="validFiles" aria-expanded="false" aria-label="Show or hide valid files">
                         <i class="fas fa-chevron-down"></i>
                     </button>
                 </h5>
@@ -534,7 +524,7 @@
                 <h5 class="mb-0 fw-bold">
                     <i class="fas fa-times-circle text-danger me-2"></i>
                     Invalid Files ({{ results.summary.invalid_files }})
-                    <button class="btn btn-sm btn-outline-secondary float-end" type="button" data-bs-toggle="collapse" data-bs-target="#invalidFiles">
+                    <button class="btn btn-sm btn-outline-secondary float-end" type="button" data-bs-toggle="collapse" data-bs-target="#invalidFiles" aria-controls="invalidFiles" aria-expanded="true" aria-label="Show or hide invalid files">
                         <i class="fas fa-chevron-down"></i>
                     </button>
                 </h5>
@@ -697,24 +687,4 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/results.js', v=prism_static_asset_token) }}"></script>
-<script src="{{ url_for('static', filename='js/publish.js', v=prism_static_asset_token) }}"></script>
-<script>
-document.getElementById('publishBtn')?.addEventListener('click', async (ev) => {
-  const btn = ev.currentTarget;
-  btn.disabled = true;
-  try {
-    let res = await window.prismPublish(btn.dataset.projectPath);
-    if (res.reason === 'no_identity') {
-      const name = prompt('Your name for the audit log:');
-      const email = name && prompt('Your email:');
-      if (!name || !email) return;
-      res = await window.prismPublish(btn.dataset.projectPath, { name, email });
-    }
-    if (res.success) { alert(res.message); return; }
-    alert((res.message || res.error) + (res.errors?.length ? '\n\n' + res.errors.join('\n') : ''));
-  } finally {
-    btn.disabled = false;
-  }
-});
-</script>
 {% endblock %}

@@ -49,7 +49,7 @@
                                     <div id="sourcedataQuickSelect" class="d-none mb-2">
                                         <div class="input-group input-group-sm">
                                             <span class="input-group-text bg-light"><i class="fas fa-folder-open text-muted"></i></span>
-                                            <select class="form-select form-select-sm" id="sourcedataFileSelect">
+                                            <select class="form-select form-select-sm" id="sourcedataFileSelect" aria-label="Sourcedata file">
                                                 <option value="">Load from sourcedata/...</option>
                                             </select>
                                         </div>
@@ -126,19 +126,19 @@
                                 </div>
                             </div>
 
-                            <!-- Row 4: Session (required conversion setting) -->
+                            <!-- Row 4: Force session (optional; the session normally comes from the data) -->
                             <div class="row g-3 mb-3">
                                 <div class="col-md-6" id="convertSessionGroup">
-                                    <label for="convertSessionSelect" class="form-label fw-bold session-required-label">Session ID <span class="badge ms-1 session-required-badge" id="convertSessionBadge">REQUIRED</span></label>
+                                    <label for="convertSessionSelect" class="form-label fw-bold session-required-label">Force session <span class="badge ms-1 session-required-badge" id="convertSessionBadge">OPTIONAL</span></label>
                                     <div class="input-group">
-                                        <select class="form-select" id="convertSessionSelect" required>
+                                        <select class="form-select" id="convertSessionSelect">
                                             <option value="">Select session...</option>
                                         </select>
                                         <input type="text" class="form-control" id="convertSessionCustom"
                                                placeholder="or type: 1, baseline..." style="max-width: 35%;">
                                     </div>
                                     <div class="form-text text-warning d-flex align-items-center gap-1" id="convertSessionHint">
-                                        Creates 'ses-01', 'ses-02', etc.
+                                        Leave empty: the session comes from the file's session column or from the dates. Fill in only if this whole file is one fixed session.
                                         <i class="fas fa-circle-info" style="cursor: help;"
                                            title="This is the output session label, not a source column. If Session Column above is set, this picks which session's rows to extract from it; otherwise every row in this file is labeled with this one session.&#10;&#10;If your file contains multiple sessions, each Convert run only imports the ONE session selected here — pick a session, convert, then repeat this step for each remaining session."></i>
                                     </div>
@@ -196,7 +196,7 @@
                                     <div class="row g-3 mb-3">
                                         <div class="col-md-6" id="convertDatasetNameGroup">
                                             <label for="convertDatasetName" class="form-label">Select specific survey</label>
-                                            <input type="text" class="form-control" id="convertDatasetName" placeholder="e.g. phq9">
+                                            <input type="text" class="form-control" id="convertDatasetName" placeholder="e.g. demo">
                                         </div>
                                         <div class="col-md-6" id="convertLanguageGroup">
                                             <label for="convertLanguage" class="form-label">Language</label>
@@ -280,7 +280,7 @@
                                         </button>
                                     </div>
                                     <div class="card-body p-0" id="conversionLogBody">
-                                        <pre id="conversionLog" class="m-0 p-3 bg-dark text-light" style="max-height: 300px; overflow-y: auto; font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace; font-size: 12px; white-space: pre-wrap;"></pre>
+                                        <pre id="conversionLog" tabindex="0" role="log" aria-label="Conversion log" class="m-0 p-3 bg-dark text-light" style="max-height: 300px; overflow-y: auto; font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace; font-size: 12px; white-space: pre-wrap;"></pre>
                                     </div>
                                 </div>
                             </div>
@@ -335,7 +335,7 @@
                                     <div
                                         id="surveyRunProgressBar"
                                         class="progress-bar bg-info progress-bar-striped progress-bar-animated"
-                                        role="progressbar"
+                                        role="progressbar" aria-label="Survey conversion progress"
                                         style="width: 0%;"
                                         aria-valuemin="0"
                                         aria-valuemax="100"

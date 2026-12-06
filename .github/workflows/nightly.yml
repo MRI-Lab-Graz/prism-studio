@@ -37,14 +37,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        python-version: ["3.10", "3.12"]
-        include:
-          # Pull requests run no browser tests; Windows and macOS get them here.
-          - os: windows-latest
-            python-version: "3.10"
-          - os: macos-latest
-            python-version: "3.10"
+        # Pull requests run no browser tests; Windows and macOS get them here.
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.14"]
 
     steps:
       - name: Checkout
@@ -57,7 +52,7 @@ jobs:
 
       # vitest needs Node 22.12 or newer.
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -75,16 +70,12 @@ jobs:
         run: npx vitest run
 
       - name: Python tests (including browser tests)
-        run: |
-          pytest tests/ -q -rf || {
-            echo "::warning::First run failed; re-running only the failures once to tell flaky tests from real failures"
-            pytest tests/ -q -rf --last-failed --last-failed-no-failures none
-          }
+        run: pytest tests/ -q -rf
 
   report:
     name: Report failure
     needs: full-suite
-    if: failure()
+    if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       issues: write

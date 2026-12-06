@@ -36,6 +36,7 @@ import * as core from './core.js';
 import * as exportModule from './export.js';
 import { initDataladSetupCheck } from './datalad_setup_check.js';
 import { initSessionMapCard } from './session-map-card.js';
+import { initRawdataCard } from './rawdata-card.js';
 import {
     clearGlobalLibrary,
     initBackendMonitoringToggle,
@@ -96,6 +97,7 @@ export function initializeProjectsPage() {
     initProjectValidation();
     initDataladSetupCheck();
     initSessionMapCard({ fetchWithApiFallback });
+    initRawdataCard({ fetchWithApiFallback });
 }
 
 // Share & Archive is its own page (export, rsync backup) so these don't compete with project creation/metadata

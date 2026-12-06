@@ -235,14 +235,14 @@ def test_propose_environment_column_from_data_file(tmp_path):
 
 def test_terms_list_survey_shows_instrument_item_and_score():
     code, out = _run("list", "--modality", "survey")
-    assert code == 0 and "prism:tipi\tinstrument" in out
-    assert "prism:tipi.tipi02\titem" in out and "prism:tipi.score-extraversion\tscore" in out
+    assert code == 0 and "prism:demo\tinstrument" in out
+    assert "prism:demo.demo02\titem" in out and "prism:demo.score-routine\tscore" in out
 
 
 def test_terms_show_survey_item_by_id_and_by_its_key():
-    for name in ("prism:tipi.tipi02", "TIPI02"):
+    for name in ("prism:demo.demo02", "DEMO02"):
         code, out = _run("show", name, "--modality", "survey", "--json")
-        assert code == 0 and json.loads(out)["term"]["Parent"] == "prism:tipi"
+        assert code == 0 and json.loads(out)["term"]["Parent"] == "prism:demo"
 
 
 def test_terms_freeze_is_for_survey_only():
@@ -254,23 +254,51 @@ def test_terms_freeze_refuses_when_a_released_id_is_gone(tmp_path, monkeypatch):
     # run in-process against a library that lost an item the released list still holds
     import argparse
     from src.cli.commands import terms as cmd
-    monkeypatch.setattr(cmd, "released_ids", lambda: {"prism:tipi.gone"})
+    monkeypatch.setattr(cmd, "released_ids", lambda: {"prism:demo.gone"})
     with pytest.raises(SystemExit) as exc:
         cmd.cmd_terms_freeze(argparse.Namespace(modality="survey", json=True))
     assert exc.value.code == 1
 
 
+def test_terms_freeze_absent_instrument_is_informational(monkeypatch, capsys, tmp_path):
+    import argparse
+    from src.cli.commands import terms as cmd
+    ids = tmp_path / "ids.txt"
+    monkeypatch.setattr(cmd, "build_survey_registry", lambda: ({"x": {"TermID": "prism:x"}}, []))
+    monkeypatch.setattr(cmd, "released_ids", lambda: {"prism:x", "prism:bfi", "prism:bfi.bfi01"})
+    monkeypatch.setattr(cmd, "write_released_ids", lambda reg: [])
+    cmd.cmd_terms_freeze(argparse.Namespace(modality="survey", json=False))  # no SystemExit
+    assert "2 released ID(s) of instruments whose template is not shipped (kept, not an error): prism:bfi, prism:bfi.bfi01" in capsys.readouterr().out
+    many = {f"prism:z{i}" for i in range(7)}
+    monkeypatch.setattr(cmd, "released_ids", lambda: many)
+    cmd.cmd_terms_freeze(argparse.Namespace(modality="survey", json=False))
+    out = capsys.readouterr().out
+    assert "7 released ID(s)" in out and "prism:z4" in out and "prism:z5" not in out and "..." in out
+    cmd.cmd_terms_freeze(argparse.Namespace(modality="survey", json=True))
+    assert len(json.loads(capsys.readouterr().out)["not_shipped"]) == 7
+    monkeypatch.setattr(cmd, "released_ids", lambda: {"prism:x", "prism:bfi", "prism:bfi.bfi01"})
+    cmd.cmd_terms_freeze(argparse.Namespace(modality="survey", json=False))
+    capsys.readouterr()
+    cmd.cmd_terms_freeze(argparse.Namespace(modality="survey", json=True))
+    out = json.loads(capsys.readouterr().out)
+    assert out["success"] and out["not_shipped"] == ["prism:bfi", "prism:bfi.bfi01"]
+    monkeypatch.setattr(cmd, "released_ids", lambda: {"prism:x.x01"})
+    with pytest.raises(SystemExit) as exc:
+        cmd.cmd_terms_freeze(argparse.Namespace(modality="survey", json=False))
+    assert exc.value.code == 1
+
+
 def test_terms_resolve_cli(tmp_path):
-    side = json.loads((REPO / "official" / "library" / "survey" / "survey-tipi.json").read_text(encoding="utf-8"))
-    side["Study"]["TaskName"] = "tipi"   # a project sidecar carries it; the library file relies on its name
-    side["TIPI02"]["MaxValue"] = 99
-    path = tmp_path / "task-tipi_survey.json"
+    side = json.loads((REPO / "official" / "library" / "survey" / "survey-demo.json").read_text(encoding="utf-8"))
+    side["Study"]["TaskName"] = "demo"   # a project sidecar carries it; the library file relies on its name
+    side["DEMO02"]["MaxValue"] = 99
+    path = tmp_path / "task-demo_survey.json"
     path.write_text(json.dumps(side), encoding="utf-8")
     code, out = _run("resolve", "--sidecar", str(path))
-    assert code == 0 and "TIPI01\tprism:tipi.tipi01\t" in out and "TIPI02\t-\tchanged scale" in out
+    assert code == 0 and "DEMO01\tprism:demo.demo01\t" in out and "DEMO02\t-\tchanged scale" in out
     code, out = _run("resolve", "--sidecar", str(path), "--json")
     data = json.loads(out)
-    assert code == 0 and data["success"] and data["instrument"] == "prism:tipi"
+    assert code == 0 and data["success"] and data["instrument"] == "prism:demo"
 
 
 @pytest.mark.parametrize("content", [None, "[1]", "{"])
@@ -302,12 +330,12 @@ def test_terms_show_refuses_an_ambiguous_label(monkeypatch, capsys):
 def test_freeze_refusal_names_the_unreadable_template(monkeypatch, capsys):
     import argparse
     from src.cli.commands import terms as cmd
-    monkeypatch.setattr(cmd, "build_survey_registry", lambda: ({}, ["survey-x.json: cannot read (boom)"]))
-    monkeypatch.setattr(cmd, "released_ids", lambda: {"prism:x"})
+    monkeypatch.setattr(cmd, "build_survey_registry", lambda: ({"x": {"TermID": "prism:x"}}, ["survey-x.json: cannot read (boom)"]))
+    monkeypatch.setattr(cmd, "released_ids", lambda: {"prism:x", "prism:x.x01"})
     with pytest.raises(SystemExit):
         cmd.cmd_terms_freeze(argparse.Namespace(modality="survey", json=False))
     out = capsys.readouterr().out
-    assert "survey-x.json: cannot read (boom)" in out and "prism:x: released ID is gone" in out
+    assert "survey-x.json: cannot read (boom)" in out and "prism:x.x01: released ID is gone" in out
 
 
 def test_terms_list_json_carries_the_survey_problems(monkeypatch, capsys):
@@ -332,5 +360,117 @@ def test_terms_show_gives_a_child_the_links_of_its_parent(capsys):
     assert "https://snomed.info/id/55503002" in out and "prism:shbg" in out
 
 
+def test_terms_show_carries_measures_and_value_rules(monkeypatch, capsys):
+    from src.cli.commands import terms as cmd
+    entry = {"SameAs": {"snomed": "https://example.org/a"},
+             "Measures": [{"URL": "https://example.org/m", "Match": "exact"}],
+             "ValueRules": [{"Name": "r1", "Rules": []}]}
+    monkeypatch.setattr(cmd, "load_mappings", lambda modality: {"prism:shbg.serum": entry})
+    data = json.loads(_show("shbg.serum", capsys, json=True))
+    assert data["measures"] == entry["Measures"] and data["value_rules"] == entry["ValueRules"]
+    assert data["links"]["snomed"] == {"url": "https://example.org/a", "from": "prism:shbg.serum"}
+    assert data["measures_from"] == "prism:shbg.serum"
+    out = _show("shbg.serum", capsys)
+    assert "Measures (from prism:shbg.serum):" in out and "https://example.org/m" in out and "ValueRules:" in out and "r1" in out
+
+
+def test_terms_show_child_shows_the_parents_measures_with_origin(monkeypatch, capsys):
+    from src.cli.commands import terms as cmd
+    maps = {"prism:shbg": {"Measures": [{"URL": "https://example.org/m"}]}}
+    monkeypatch.setattr(cmd, "load_mappings", lambda modality: maps)
+    data = json.loads(_show("shbg.serum", capsys, json=True))
+    assert data["measures"] == maps["prism:shbg"]["Measures"] and data["measures_from"] == "prism:shbg"
+    assert "prism:shbg" in _show("shbg.serum", capsys).split("Measures")[1]
+
+
+def test_terms_show_without_mappings_has_empty_measures(capsys):
+    data = json.loads(_show("cortisol.serum", capsys, json=True))
+    assert data["measures"] == [] and data["value_rules"] == [] and data["links"] == {}
+
+
 def test_terms_show_without_links_prints_no_links_line(capsys):
     assert "Links" not in _show("cortisol.serum", capsys)
+
+
+def _demo_sidecar(tmp_path, wording):
+    side = json.loads((REPO / "official" / "library" / "survey" / "survey-demo.json").read_text(encoding="utf-8"))
+    side["Study"]["TaskName"] = "demo"
+    side["Technical"]["Language"] = "de"   # a language the library item does not carry
+    side["DEMO01"]["Description"] = {"de": wording}
+    path = tmp_path / "task-demo_survey.json"
+    path.write_text(json.dumps(side), encoding="utf-8")
+    return path
+
+
+def _project_with_fingerprint(tmp_path, sidecar):
+    project = tmp_path / "proj"
+    project.mkdir()
+    r = subprocess.run(
+        [sys.executable, str(REPO / "prism_tools.py"), "spec", "local", "add-survey", "--project", str(project),
+         "--sidecar", str(sidecar)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return project
+
+
+def test_resolve_with_project_uses_local_fingerprints(tmp_path):
+    sidecar = _demo_sidecar(tmp_path, "Mein eigener Wortlaut")
+    code, out = _run("resolve", "--sidecar", str(sidecar))
+    assert "DEMO01\tprism:demo.demo01\t\tlibrary" in out and "local" not in out
+    project = _project_with_fingerprint(tmp_path, sidecar)
+    code, out = _run("resolve", "--sidecar", str(sidecar), "--project", str(project))
+    assert code == 0 and "DEMO01\tprism:demo.demo01\t\tlocal" in out
+    data = json.loads(_run("resolve", "--sidecar", str(sidecar), "--project", str(project), "--json")[1])
+    assert data["columns"][0]["source"] == "local" and data["problems"] == []
+
+
+def test_resolve_project_only_task_gets_local_names(tmp_path):
+    q = {"Description": {"en": "Slept well"}, "Levels": {"1": "no", "2": "yes"}, "MinValue": 1, "MaxValue": 2}
+    path = tmp_path / "task-mylab_survey.json"
+    path.write_text(json.dumps({"Study": {"TaskName": "mylab"}, "Technical": {"Language": "en"}, "Q1": q}), encoding="utf-8")
+    project = _project_with_fingerprint(tmp_path, path)
+    code, out = _run("resolve", "--sidecar", str(path), "--project", str(project))
+    assert code == 0 and "Q1\tlocal:mylab.q1\t\tlocal" in out
+    data = json.loads(_run("resolve", "--sidecar", str(path), "--project", str(project), "--json")[1])
+    assert data["instrument"] == "local:mylab" and data["columns"][0]["term"] == "local:mylab.q1"
+
+
+def test_resolve_without_project_is_unchanged(tmp_path):
+    side = json.loads((REPO / "official" / "library" / "survey" / "survey-demo.json").read_text(encoding="utf-8"))
+    side["Study"]["TaskName"] = "demo"
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps(side), encoding="utf-8")
+    code, out = _run("resolve", "--sidecar", str(path))
+    assert code == 0 and "DEMO01\tprism:demo.demo01\t\tlibrary" in out
+    assert json.loads(_run("resolve", "--sidecar", str(path), "--json")[1])["problems"] == []
+
+
+def test_resolve_shows_messages_about_invalid_local_files(tmp_path):
+    sidecar = _demo_sidecar(tmp_path, "x")
+    project = tmp_path / "proj"
+    folder = project / "code" / "specification" / "survey"
+    folder.mkdir(parents=True)
+    (folder / "bad.json").write_text("{not json", encoding="utf-8")
+    code, out = _run("resolve", "--sidecar", str(sidecar), "--project", str(project))
+    assert code == 0 and out.startswith("warning: ")
+    data = json.loads(_run("resolve", "--sidecar", str(sidecar), "--project", str(project), "--json")[1])
+    assert data["problems"]
+
+
+def test_terms_show_survey_item_carries_its_snomed_subscale_link():
+    """DASS-21 item 1 ("hard to wind down") counts towards the stress subscale (mappings/survey/dass21.json)."""
+    code, out = _run("show", "prism:dass21.dass2101", "--modality", "survey", "--json")
+    (link,) = json.loads(out)["measures"]
+    assert code == 0
+    assert link["URL"] == "https://snomed.info/id/416767005" and link["Match"] == "related" and link["Higher"] == "more"
+
+
+def test_propose_link_flag_puts_the_link_in_the_document(tmp_path):
+    code, out = _run("propose", "--sidecar", str(_sidecar(tmp_path)), "--column", "ferr_ugl", "--json",
+                     "--link", "loinc=https://loinc.org/2276-4")
+    document = json.loads(out)["proposal"]["links"]
+    assert code == 0 and document == {"prism:ferr-ugl.serum": {"loinc": "https://loinc.org/2276-4"}}
+
+
+def test_propose_bad_link_exits_1_naming_the_flag(tmp_path):
+    code, out = _run("propose", "--sidecar", str(_sidecar(tmp_path)), "--column", "ferr_ugl", "--json", "--link", "loinc")
+    assert code == 1 and "--link" in json.loads(out)["error"]
