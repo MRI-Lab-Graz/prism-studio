@@ -399,6 +399,41 @@
         }
       }
     },
+    "Basics": {
+      "type": "object",
+      "description": "The dataset's own description (Name, Authors, Keywords, License, ...). Written by PRISM Studio; mirrors dataset_description.json."
+    },
+    "Overview": {
+      "type": "object",
+      "description": "Study overview text and variables (Main, IndependentVariables, DependentVariables, ...). Written by PRISM Studio."
+    },
+    "MissingData": {
+      "type": "object",
+      "description": "Missing files and participants (MissingFiles). Written by PRISM Studio."
+    },
+    "References": {
+      "description": "References of the study. Written by PRISM Studio; a text or a list."
+    },
+    "name": {
+      "type": "string",
+      "description": "The project's display name in PRISM Studio."
+    },
+    "icon": {
+      "type": "string",
+      "description": "The project's icon in PRISM Studio."
+    },
+    "paths": {
+      "type": "object",
+      "description": "Where the project keeps its folders (e.g. sourcedata). Written by PRISM Studio."
+    },
+    "app": {
+      "type": "object",
+      "description": "PRISM Studio's own settings for this project (last opened, features). Not study metadata."
+    },
+    "governance": {
+      "type": "object",
+      "description": "Funding, ethics approvals, contacts, preregistration and data access notes. Written by PRISM Studio."
+    },
     "PRISM": {
       "type": "object",
       "description": "Says this folder is a PRISM project; Version is the PRISM that added the marker. Written by PRISM, never edited. Worldline reads it.",
@@ -504,6 +539,6 @@
       "additionalProperties": false
     }
   },
-  "required": ["Metadata", "Sessions", "TaskDefinitions"],
+  "required": ["TaskDefinitions"],
   "additionalProperties": false
 }
