@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Code maps for every importer** (`code/<modality>[_task-X][_ses-Y]_code_map.tsv`): the codes people typed are linked to participant numbers in surveys, biometrics, biosamples, environment data and raw files (physio, eyetracking, ...), in Studio and on the command line, as described in `docs/CODE_MAPS.md`. A code map is never exported, shared or committed (git is told to ignore it). In a project with code maps, a raw file whose modality has no map stops the import unless it already names a participant of a map; two files that end up as one output stop the save instead of overwriting; the Renamer uses the maps when it saves into a project. Batch convert and biometrics follow the project's session rule (one timepoint means `ses-1`; multiple timepoints stop on unmapped sessions). An existing `code/<modality>_code_map.tsv` is applied without being asked.
 - **PRISM projects say that they are PRISM projects**: `project.json` carries `"PRISM": {"Version": "..."}`, so other tools (Worldline) can tell them from plain BIDS datasets. New projects have it from the start. Studio adds it to your recent projects at start-up and to each project you open; **this changes `project.json`, which a DataLad project shows as modified until the next save.** On the command line: `prism_tools.py project mark --project <path>` or `--recent`.
 
 ### Fixed

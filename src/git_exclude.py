@@ -23,6 +23,8 @@ def _exclude_file(root: Path) -> tuple[Path, str] | None:
             if not target:  # not a git file after all
                 return None
             git = repo / target
+            if not git.is_dir():  # a stale or foreign path: never create folders there
+                return None
             if (git / "commondir").is_file():
                 git = git / (git / "commondir").read_text(encoding="utf-8").strip()
         prefix = "" if repo == root else root.relative_to(repo).as_posix() + "/"
