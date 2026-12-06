@@ -19,7 +19,10 @@ def _exclude_file(root: Path) -> tuple[Path, str] | None:
         if not git.exists():
             continue
         if git.is_file():  # "gitdir: <path>" (worktree, submodule)
-            git = repo / git.read_text(encoding="utf-8").partition("gitdir:")[2].strip()
+            target = git.read_text(encoding="utf-8").partition("gitdir:")[2].strip()
+            if not target:  # not a git file after all
+                return None
+            git = repo / target
             if (git / "commondir").is_file():
                 git = git / (git / "commondir").read_text(encoding="utf-8").strip()
         prefix = "" if repo == root else root.relative_to(repo).as_posix() + "/"
@@ -52,11 +55,14 @@ SENSITIVE_PATHS = ("code/anonymization_map.json", "code/logs", "code/**/*[Cc][Oo
 
 def tracked_sensitive_files(project_root: str | Path) -> list[str]:
     """Files from SENSITIVE_PATHS that git already tracks (empty if not a repo)."""
-    out = subprocess.run(
-        ["git", "-C", str(project_root), "ls-files", "--",
-         *(f":(glob){p}" if "*" in p else p for p in SENSITIVE_PATHS)],
-        capture_output=True, text=True, check=False,
-    )
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(project_root), "ls-files", "--",
+             *(f":(glob){p}" if "*" in p else p for p in SENSITIVE_PATHS)],
+            capture_output=True, text=True, check=False,
+        )
+    except OSError:  # git is not installed
+        return []
     return out.stdout.split("\n")[:-1] if out.returncode == 0 and out.stdout else []
 
 
