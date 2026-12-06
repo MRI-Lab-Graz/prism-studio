@@ -37,7 +37,7 @@ def _template(tmp_path, items, task="ads"):
 
 def _recipe(tmp_path, transforms=None, task="ads"):
     recipe = {
-        "RecipeVersion": "1.0.0",
+        "RecipeVersion": "1.0",
         "Kind": "survey",
         "Survey": {"Name": "ADS", "TaskName": task},
         "Scores": [{"Name": "Total", "Items": ["ADS01", "ADS02"], "Method": "sum"}],

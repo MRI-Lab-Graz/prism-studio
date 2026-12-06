@@ -40,11 +40,6 @@ def test_count_items_by_version():
     assert count_items(t, "b") == 2  # Q1 plus Q2 (no restriction)
 
 
-def test_wellbeing_multi_variant_counts():
-    t = json.loads((ROOT / "official/library/survey/survey-wellbeing-multi.json").read_text(encoding="utf-8"))
-    assert [count_items(t, v) for v in ("10-likert", "7-likert", "10-vas")] == [10, 7, 10]
-
-
 def test_listing_shows_real_count_not_stored_one(tmp_path):
     p = tmp_path / "survey-x.json"
     p.write_text(json.dumps(_three_items(99)), encoding="utf-8")

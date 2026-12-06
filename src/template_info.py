@@ -2,7 +2,7 @@ import json
 
 
 # Top-level keys of a template that are not items.
-TEMPLATE_SECTIONS = {"Technical", "Study", "Metadata", "I18n", "LimeSurvey", "Scoring", "Normative"}
+from src.template_languages import TEMPLATE_SECTIONS  # defined once, with no heavy imports
 _NOT_ITEMS = TEMPLATE_SECTIONS | {"_aliases", "_reverse_aliases", "_prismmeta", "@context"}
 
 
