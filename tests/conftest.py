@@ -67,6 +67,12 @@ def _no_user_app_settings(monkeypatch, tmp_path_factory):
     for module in list(sys.modules.values()):
         if getattr(module, "__name__", "").endswith("config") and hasattr(module, "_get_user_app_settings_dir"):
             monkeypatch.setattr(module, "_get_user_app_settings_dir", lambda: empty)
+    # The recent-projects list too, whichever module imported its path function by name (pytest temp folders
+    # once ended up in the developer's real list).
+    for module in list(sys.modules.values()):
+        for name in ("recent_projects_file", "_recent_projects_file"):
+            if getattr(module, "__name__", "").startswith(("src.", "tests.")) and hasattr(module, name):
+                monkeypatch.setattr(module, name, lambda: empty / "prism_recent_projects.json")
     yield
     shutil.rmtree(empty, ignore_errors=True)  # a test that saved settings must not leave them for the next one
 

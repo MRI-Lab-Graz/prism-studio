@@ -27,6 +27,37 @@ def recent_project_paths() -> list[str]:
     return [str(p["path"]) for p in data if isinstance(p, dict) and p.get("path")]
 
 
+def _is_gone(path: str) -> bool:
+    """True only when the folder is surely deleted: its parent is there and holds other things.
+
+    An unmounted USB stick or network drive has no parent (or an empty mount point), so it stays in the list.
+    """
+    try:
+        folder = Path(path).expanduser()
+        return not folder.exists() and folder.parent.is_dir() and any(folder.parent.iterdir())
+    except (OSError, RuntimeError):
+        return False
+
+
+def forget_missing_recent() -> list[str]:
+    """Drop the recent projects whose folder was deleted from the stored list; returns the dropped paths.
+
+    A project on a drive that is not mounted or reachable stays. Never raises.
+    """
+    # ponytail: no lock shared with the Studio writer; a project recorded in the same instant could be lost
+    file = recent_projects_file()
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+        if not isinstance(data, list):
+            return []
+        kept = [p for p in data if not (isinstance(p, dict) and p.get("path") and _is_gone(str(p["path"])))]
+        if len(kept) != len(data):
+            file.write_text(json.dumps(kept, indent=2), encoding="utf-8")
+        return [str(p["path"]) for p in data if p not in kept]
+    except (OSError, ValueError):
+        return []
+
+
 def record_recent(stored: list[dict], entry: dict) -> list[dict]:
     """`entry` moved to the front of `stored` (same path = same project), the list cut to RECENT_MAX."""
     return [entry, *(p for p in stored if p.get("path") != entry.get("path"))][:RECENT_MAX]
