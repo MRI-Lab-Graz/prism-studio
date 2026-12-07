@@ -623,6 +623,11 @@
     color: var(--studio-brand-primary);
 }
 
+/* Bootswatch paints links in an alert white, unreadable on these soft backgrounds. */
+.studio-theme :is(.alert-primary, .alert-secondary, .alert-light) a:not(.btn) {
+    color: inherit;
+}
+
 .studio-theme .list-group-item.active {
     background-color: var(--studio-semantic-primary);
     border-color: var(--studio-semantic-primary);

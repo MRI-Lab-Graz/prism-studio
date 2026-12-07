@@ -160,8 +160,8 @@
                         {{ field_label('Description, one sentence', for_id='spec-m-description') }}
                         <input id="spec-m-description" type="text" class="form-control" autocomplete="off">
                     </div>
-                    <div class="col-12" id="spec-m-kind-box" hidden>
-                        {{ field_label('What does it record?') }}
+                    <div class="col-12" id="spec-m-kind-box" role="group" aria-label="What does it record?" hidden>
+                        <div>{{ field_label('What does it record?') }}</div>
                         <div class="form-check form-check-inline">
                             <input class="form-check-input" type="radio" name="spec-m-kind" id="spec-m-kind-unit" value="unit" checked>
                             <label class="form-check-label small" for="spec-m-kind-unit">A number with a unit</label>
