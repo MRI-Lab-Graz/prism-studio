@@ -56,3 +56,16 @@ def test_cli_ensure_prints_the_notice_and_pins(tmp_path, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["success"] and out["pinned"] == {"survey": current_version("survey")}
     assert out["notice"].startswith("SchemaVersion is required")
+
+
+def test_cli_pin_without_names_reports_a_blocked_modality_and_fails(tmp_path, capsys):
+    from types import SimpleNamespace
+
+    import pytest
+
+    import src.cli.commands.modality_version as cmds
+
+    project = _project(tmp_path, broken=("old",))
+    with pytest.raises(SystemExit):
+        cmds.cmd_modality_version_pin(SimpleNamespace(project=str(project), names=[], json=False))
+    assert "survey-old.json" in capsys.readouterr().out

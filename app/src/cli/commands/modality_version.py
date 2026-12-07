@@ -70,9 +70,12 @@ def cmd_modality_version_list(args) -> None:
 
 
 def cmd_modality_version_pin(args) -> None:
+    if not args.names:  # no names: exactly what `ensure` does
+        cmd_modality_version_ensure(args)
+        return
     _require_project(args)
     try:
-        new = pin_modalities(args.project, args.names) if args.names else pin_unpinned_in_use(args.project)["pinned"]
+        new = pin_modalities(args.project, args.names)
     except (ModalityVersionError, OSError) as exc:
         _fail(args, str(exc))
         return
@@ -88,7 +91,9 @@ def cmd_modality_version_ensure(args) -> None:
     except (ModalityVersionError, OSError) as exc:
         _fail(args, str(exc))
         return
-    _emit(args, {"success": True, **result}, result["notice"] or "Every modality in use has a version pinned.")
+    _emit(args, {"success": not result["blocked"], **result}, result["notice"] or "Every modality in use has a version pinned.")
+    if result["blocked"]:
+        sys.exit(1)
 
 
 def _change(args, fn, verb: str) -> None:
