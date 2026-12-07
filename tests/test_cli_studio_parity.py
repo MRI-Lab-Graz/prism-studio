@@ -1007,6 +1007,7 @@ def test_the_missing_value_policy_writes_the_same_files_in_the_cli_and_in_studio
 @pytest.mark.parametrize("options", [
     {"missing_policy": "numeric-sentinel"},
     {"missing_policy": "bogus"},
+    {"missing_policy": "numeric-sentinel", "missing_numeric_value": "abc"},
 ])
 def test_a_bad_missing_value_policy_gets_the_same_message_in_the_cli_and_in_studio(tmp_path, capsys, options):
     _, _, cli_error, studio_error = _run_both_recipes(tmp_path, capsys, **options)

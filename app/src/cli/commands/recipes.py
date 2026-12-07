@@ -41,7 +41,7 @@ def run_recipes_job(
     include_recipe_prefix: bool = True,
     anonymized: bool = False,
     missing_policy: str = "system-missing",
-    missing_numeric_value: float | None = None,
+    missing_numeric_value: float | str | None = None,
     mask_questions: bool = False,
     id_length: int = 8,
     random_ids: bool = False,
@@ -127,12 +127,7 @@ def cmd_recipes_surveys(args):
     missing_policy = str(
         getattr(args, "missing_policy", "system-missing") or "system-missing"
     ).strip().lower()
-    missing_numeric_value_raw = getattr(args, "missing_numeric_value", None)
-    missing_numeric_value = (
-        float(missing_numeric_value_raw)
-        if missing_numeric_value_raw is not None
-        else None
-    )
+    missing_numeric_value = getattr(args, "missing_numeric_value", None)
 
     try:
         result = run_recipes_job(
@@ -231,12 +226,7 @@ def cmd_recipes_biometrics(args):
     missing_policy = str(
         getattr(args, "missing_policy", "system-missing") or "system-missing"
     ).strip().lower()
-    missing_numeric_value_raw = getattr(args, "missing_numeric_value", None)
-    missing_numeric_value = (
-        float(missing_numeric_value_raw)
-        if missing_numeric_value_raw is not None
-        else None
-    )
+    missing_numeric_value = getattr(args, "missing_numeric_value", None)
 
     try:
         result = run_recipes_job(

@@ -206,6 +206,16 @@ def _apply_declared_datatypes(df: Any, declared_datatypes: dict[str, Any]) -> An
     return out
 
 
+def _parse_missing_numeric_value(raw: Any) -> float | None:
+    """The sentinel as a number; nothing (None or blank text) stays None. The CLI and Studio hand over the raw value."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    try:
+        return float(str(raw).strip())
+    except ValueError:
+        raise ValueError("missing_numeric_value must be a number") from None
+
+
 def _apply_missing_export_policy(
     df: Any,
     *,

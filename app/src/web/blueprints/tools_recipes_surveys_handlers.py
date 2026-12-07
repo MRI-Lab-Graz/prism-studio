@@ -49,24 +49,6 @@ def _parse_id_length(raw_value: object, *, default: int = 8) -> tuple[int, str |
     return parsed, None
 
 
-def _parse_missing_numeric_value(raw_value: object) -> tuple[float | None, str | None]:
-    if raw_value is None:
-        return None, None
-
-    candidate: object
-    if isinstance(raw_value, str):
-        candidate = raw_value.strip()
-        if not candidate:
-            return None, None
-    else:
-        candidate = raw_value
-
-    try:
-        return float(str(candidate).strip()), None
-    except (TypeError, ValueError):
-        return None, "Invalid missing_numeric_value. Use a valid number."
-
-
 def _find_existing_recipe_output_files(
     *,
     derivatives_dir: Path,
@@ -176,11 +158,7 @@ def handle_api_recipes_surveys(data: dict):
     merge_all = bool(data.get("merge_all", False))
     include_recipe_prefix = bool(data.get("include_recipe_prefix", True))
     missing_policy = str(data.get("missing_policy") or "system-missing").strip().lower()  # the job validates it
-    missing_numeric_value, missing_numeric_error = _parse_missing_numeric_value(
-        data.get("missing_numeric_value")
-    )
-    if missing_numeric_error:
-        return jsonify({"error": missing_numeric_error}), 400
+    missing_numeric_value = data.get("missing_numeric_value")  # the job parses it
     anonymize = bool(data.get("anonymize", False))
     mask_questions = bool(data.get("mask_questions", False))
     id_length, id_length_error = _parse_id_length(data.get("id_length", 8))
@@ -304,7 +282,7 @@ def handle_api_recipes_surveys(data: dict):
             cmd_parts.append("--boilerplate")
         if missing_policy != "system-missing":
             cmd_parts.append(f"--missing-policy {missing_policy}")
-        if missing_numeric_value is not None:
+        if missing_numeric_value not in (None, ""):
             cmd_parts.append(f"--missing-numeric-value {missing_numeric_value}")
         if lang != "en":
             cmd_parts.append(f"--lang {lang}")

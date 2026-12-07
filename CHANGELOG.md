@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **The missing-value policy is validated once, in the job.** Studio no longer has its own copy of the check, so a bad
-  `--missing-policy` or a missing sentinel number gives the same message in the CLI and in Studio (parity test added).
+  `--missing-policy`, a missing sentinel number or a sentinel that is not a number gives the same message in the CLI and
+  in Studio (parity test added).
 - **A broken template no longer blocks a conversion that does not use it.** The survey converter's preview checked every
   template in `code/library/survey`, so an outdated template of another questionnaire stopped the conversion of a valid one.
   Only the templates the conversion uses are checked now.
