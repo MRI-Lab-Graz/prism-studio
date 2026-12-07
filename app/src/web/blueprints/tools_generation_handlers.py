@@ -121,7 +121,7 @@ def handle_generate_lss_endpoint():
             mimetype="application/xml",
         )
         if export_warnings:
-            from src.limesurvey_exporter import warnings_header
+            from src.web.utils import warnings_header
 
             response.headers["X-Export-Warnings"] = quote(warnings_header(export_warnings))
         return response

@@ -198,7 +198,7 @@ def handle_survey_customizer_export(data, project_path):
     if templates_saved:
         response.headers["X-Templates-Saved"] = str(templates_saved)
     if export_warnings:
-        from src.limesurvey_exporter import warnings_header
+        from src.web.utils import warnings_header
 
         response.headers["X-Export-Warnings"] = quote(warnings_header(export_warnings))
     response.headers["Access-Control-Expose-Headers"] = "X-Templates-Saved, X-Export-Warnings"

@@ -134,7 +134,7 @@ def test_a_caller_collecting_warnings_does_not_get_them_logged_too(tmp_path, cap
 
 
 def test_export_warning_header_is_capped():
-    from src.limesurvey_exporter import warnings_header
+    from src.web.utils import warnings_header
 
     assert warnings_header(["a", "b"]) == "a\nb"
     lines = [f"w{i}" for i in range(25)]
@@ -190,7 +190,7 @@ def test_customizer_relevance_override_gives_no_warning(tmp_path):
 
 
 def test_long_warning_lines_are_shortened_in_the_header():
-    from src.limesurvey_exporter import warnings_header
+    from src.web.utils import warnings_header
 
     [line] = warnings_header(["x" * 5000]).splitlines()
     assert len(line) <= 250 and line.endswith("...")

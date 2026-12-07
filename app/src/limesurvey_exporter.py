@@ -19,15 +19,6 @@ from src.survey_template_metadata import get_study_short_name
 logger = logging.getLogger(__name__)
 
 
-def warnings_header(lines, limit=20, width=250):
-    """The export warnings as one text for an HTTP header: at most ``limit`` lines of at most
-    ``width`` characters, then a count."""
-    shown = [line if len(line) <= width else line[: width - 3] + "..." for line in lines[:limit]]
-    if len(lines) > limit:
-        shown.append(f"... and {len(lines) - limit} more")
-    return "\n".join(shown)
-
-
 def add_row(parent, data):
     """Add a <row> element with child tags based on dictionary"""
     row = ET.SubElement(parent, "row")
