@@ -528,8 +528,10 @@ def _count_items(template: dict) -> int | None:
     """Count the number of items in a template.
 
     Delegates to :func:`get_template_item_count` (derived from the items).
-    Returns None if unknown.
+    Returns None if unknown, and for several forms: which one was used is not known here.
     """
+    if len((template.get("Study") or {}).get("VariantDefinitions") or []) > 1:
+        return None
     return get_template_item_count(template)
 
 
@@ -1248,6 +1250,7 @@ def generate_full_methods(
                         (r.get("score_defs") or [] for r in (processing or {}).get("recipes") or [] if r.get("task") == task_name),
                         [],
                     )
+                    defs = [d for d in defs if d.get("Method") != "irv"]  # a response-quality index, not a scale
                     if len(defs) > 1:  # one total is not a subscale
                         sentences.append(
                             f"The instrument has the subscales: {', '.join(score_label(d, lang) for d in defs)}."

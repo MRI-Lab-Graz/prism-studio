@@ -145,10 +145,14 @@ def migrate_reversed(template_path, recipe_path, *, dry_run: bool) -> dict:
     transforms["Invert"] = invert
     recipe["Transforms"] = transforms
 
-    errors = validate_recipe(
-        recipe, recipe_id=recipe_path.stem,
-        known_items=set(extract_items_from_template(str(template_path), modality="survey")) or None,
-    )
+    known = set(extract_items_from_template(str(template_path), modality="survey")) or None
+
+    def check(candidate):
+        return validate_recipe(candidate, recipe_id=recipe_path.stem, known_items=known)
+
+    # only what the new Invert breaks: a recipe may use things this command cannot know (participants.tsv columns)
+    before = set(check(json.loads(raw)))
+    errors = [error for error in check(recipe) if error not in before]
     if errors:
         result["invalid"] = errors
         return result
@@ -157,10 +161,24 @@ def migrate_reversed(template_path, recipe_path, *, dry_run: bool) -> dict:
     return result
 
 
+def legacy_reversal_warnings(template_path) -> list[str]:
+    """A template that still flags items as reversed: nothing reads the flag, so a new recipe must say it."""
+    items, _ = _reversed_items(Path(template_path))
+    if not items:
+        return []
+    return [
+        f"This template marks {len(items)} item(s) as reversed ({', '.join(items)}). The mark is no longer used: "
+        "mark these items as reversed in the recipe."
+    ]
+
+
 def migrate_library(templates_dir, recipes_dir, *, dry_run: bool) -> list[dict]:
     """``migrate_reversed`` for every template in ``templates_dir`` with Reversed items (or a non-boolean flag); the
     recipe is found by ``recipe_file_names``. A missing recipe is reported (``no_recipe``), never created; an
     unreadable file is reported (``unreadable``) and the other tasks still run."""
+    for folder in (templates_dir, recipes_dir):
+        if not Path(folder).is_dir():
+            raise ValueError(f"Folder not found: {folder}")
     results = []
     for template in sorted(Path(templates_dir).glob("*.json")):
         task = _task_from_template_filename(template.name, modality="survey")

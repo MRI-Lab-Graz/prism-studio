@@ -457,7 +457,11 @@ def cmd_recipes_migrate_reversed(args) -> None:
     from src.reversed_migration import migrate_library
 
     apply = bool(getattr(args, "apply", False))
-    results = migrate_library(Path(args.templates), Path(args.recipes), dry_run=not apply)
+    try:
+        results = migrate_library(Path(args.templates), Path(args.recipes), dry_run=not apply)
+    except ValueError as exc:
+        print(f"❌ {exc}")
+        sys.exit(1)
     totals = dict.fromkeys(_MIGRATE_REVERSED_LISTS, 0)
     changed = reformatted = 0
     for result in results:

@@ -2,6 +2,7 @@ import json
 
 
 # Top-level keys of a template that are not items.
+from src.survey_scale_inference import get_survey_item_map
 from src.template_languages import TEMPLATE_SECTIONS  # defined once, with no heavy imports
 _NOT_ITEMS = TEMPLATE_SECTIONS | {"_aliases", "_reverse_aliases", "_prismmeta", "@context"}
 
@@ -13,8 +14,8 @@ def count_items(template, version=None):
     lists it, or that have none.
     """
     n = 0
-    for key, item in template.items():
-        if key in _NOT_ITEMS or not isinstance(item, dict):
+    for key, item in get_survey_item_map(template).items():
+        if key in _NOT_ITEMS or not isinstance(item, dict) or item.get("AliasOf"):
             continue
         applicable = item.get("ApplicableVersions")
         if version is None or not applicable or version in applicable:

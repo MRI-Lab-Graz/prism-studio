@@ -583,6 +583,17 @@ def save_recipe_to_project(
         set(extract_items_from_template(matched_template["full_path"], modality=modality))
         or None
     )
+    for score in recipe.get("Scores") or []:
+        label = score.get("Label") if isinstance(score, dict) else None
+        if isinstance(label, dict):
+            score["Label"] = {
+                lang: text.strip() if isinstance(text, str) else text
+                for lang, text in label.items()
+                if not isinstance(text, str) or text.strip()
+            }
+            if not score["Label"]:
+                del score["Label"]
+
     validation_errors = validate_recipe(
         recipe,
         known_items=known_items,
@@ -674,8 +685,11 @@ def draft_from_template(dataset_path, task: str, *, modality: str = "survey", in
     )
     items = extract_items_from_template(path, modality=modality)
     item_names = {item.lower() for item in items}
+    from src.reversed_migration import legacy_reversal_warnings  # lazy: that module imports this one
+
     return {
         "items": items,
+        "warnings": legacy_reversal_warnings(path) if modality == "survey" else [],
         # an item of the same name wins, so such a column is not offered
         "participant_variables": [
             name for name in read_participant_variables(dataset_path) if name.lower() not in item_names

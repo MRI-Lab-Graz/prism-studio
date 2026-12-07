@@ -721,6 +721,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 );
             }
 
+            // what the backend says about the template of a recipe not written yet (it wins over the above)
+            if (!recipeData.recipe && (itemsData.warnings || []).length) {
+                showStatus(itemsData.warnings.map(_escHtml).join('<br>'), 'warning');
+            }
+
             configureItemInfoLanguageSelector(itemsData.template_language || '');
 
             // Now render with fully populated state
@@ -1678,8 +1683,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const title = document.createElement('div');
         title.className = 'form-text';
         row.appendChild(title);
-        const langs = [...new Set(['en', ...(state.itemDescriptionLanguages || []).map(l => String(l || '').trim()).filter(Boolean)])];
         scale.label = scale.label || {};
+        // also the languages the recipe already has, or one could never be cleared
+        const langs = [...new Set(['en', ...(state.itemDescriptionLanguages || []).map(l => String(l || '').trim()).filter(Boolean), ...Object.keys(scale.label)])];
         const syncNote = () => {
             const hasOther = Object.entries(scale.label).some(([l, t]) => l !== 'en' && String(t || '').trim());
             title.textContent = (!buildLabel(scale.label) && hasOther)
