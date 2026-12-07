@@ -70,6 +70,8 @@ def load_modality_schema(name: str, version: str, schema_dir=None) -> dict:
 def load_schema_for_project(name: str, project_root, schema_dir=None, version: str | None = "stable") -> dict | None:
     """The schema a project works against: its pin for ``name`` on the stable base, else what load_schema gives.
     One place, so the template editor, its save and the checks cannot disagree about the version."""
+    if version and VERSION_RE.fullmatch(version):  # an explicit number is that exact schema
+        return load_modality_schema(name, version, schema_dir)
     if version in (None, "stable") and project_root:
         pinned = read_pins(project_root)[0].get(name)
         if pinned:
@@ -200,13 +202,80 @@ def _require_pinned(name: str, pins: dict[str, str]) -> None:
         )
 
 
+def _template_files(project_root, name: str) -> list[Path]:
+    folder = Path(project_root) / "code" / "library" / name
+    return sorted(folder.glob("*.json")) if folder.is_dir() else []
+
+
+def check_update(project_root, name: str, schema_dir=None) -> dict:
+    """What moving ``name`` to its latest version would do, without writing: every template in
+    ``code/library/<name>`` validated against the target version (a template without Metadata.SchemaVersion
+    fails too). ``pinned`` is None for a project that has no pin yet. Versions are always explicit numbers."""
+    from src.constants import SUPPORTED_MODALITIES
+    from src.template_validate import validate_template_document
+
+    target = current_version(name, schema_dir)  # also validates the name
+    app_root = _dir(schema_dir).parent
+    templates = []
+    for path in _template_files(project_root, name) if name in SUPPORTED_MODALITIES else []:
+        try:
+            template = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(template, dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError) as exc:
+            templates.append({"file": path.name, "stamp": None, "problems": [f"not a readable template: {exc}"]})
+            continue
+        metadata = template.get("Metadata")
+        stamp = metadata.get("SchemaVersion") if isinstance(metadata, dict) else None
+        found = validate_template_document(template, modality=name, app_root=app_root, schema_version=target)
+        problems = [f"{e['path']}: {e['message']}" for e in found["errors"]]
+        if not isinstance(stamp, str):
+            problems.insert(0, "Metadata.SchemaVersion: missing (saving the template in the editor stamps it)")
+        templates.append({"file": path.name, "stamp": stamp if isinstance(stamp, str) else None, "problems": problems})
+    return {
+        "modality": name,
+        "pinned": read_pins(project_root)[0].get(name),
+        "target": target,
+        "templates": templates,
+        "ok": not any(t["problems"] for t in templates),
+    }
+
+
+def format_update_report(report: dict, limit: int = 3) -> str:
+    """The check as text: the move, then each failing template with its first few problems."""
+    lines = [f"{report['modality']}: {report['pinned'] or 'no version pinned'} -> {report['target']}"]
+    failing = [t for t in report["templates"] if t["problems"]]
+    lines.append(f"{len(report['templates'])} template(s) checked, {len(failing)} fail")
+    for t in failing:
+        lines.append(f"  {t['file']} (stamped {t['stamp'] or 'none'}): {len(t['problems'])} problem(s)")
+        lines += [f"    - {p}" for p in t["problems"][:limit]]
+        if len(t["problems"]) > limit:
+            lines.append(f"    - ... and {len(t['problems']) - limit} more")
+    return "\n".join(lines)
+
+
 def update_modality(project_root, name: str, schema_dir=None) -> str:
+    """Move ``name`` to its latest version, pinned as an explicit number. Refuses (writing nothing) while a
+    template in the project fails the new version; on success the templates are stamped with it."""
+    from src.utils.io import dump_json_text
+
+    report = check_update(project_root, name, schema_dir)
+    if not report["ok"]:
+        raise ModalityVersionError(
+            f"{format_update_report(report)}\nFix these templates in the template editor, then update again."
+        )
     pins, acknowledged = read_pins(project_root)
-    _require_pinned(name, pins)
-    latest = current_version(name, schema_dir)
-    pins[name] = acknowledged[name] = latest
+    target = report["target"]
+    if _read_project(project_root) is None:
+        raise ModalityVersionError(f"no readable project.json in {project_root}")
+    for path in _template_files(project_root, name):  # stamps first: the pin moves only when all of it worked
+        template = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(template, dict) and isinstance(template.get("Metadata"), dict) and template["Metadata"].get("SchemaVersion") != target:
+            template["Metadata"]["SchemaVersion"] = target
+            path.write_text(dump_json_text(template), encoding="utf-8")
+    pins[name] = acknowledged[name] = target
     _write_pins(project_root, pins, acknowledged)
-    return latest
+    return target
 
 
 def freeze_modality(project_root, name: str, schema_dir=None) -> str:

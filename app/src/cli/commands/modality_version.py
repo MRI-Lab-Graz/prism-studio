@@ -9,7 +9,9 @@ from pathlib import Path
 from src.modality_versions import (
     ModalityVersionError,
     available_versions,
+    check_update,
     current_version,
+    format_update_report,
     freeze_modality,
     modality_names,
     pending_updates,
@@ -86,7 +88,18 @@ def _change(args, fn, verb: str) -> None:
 
 
 def cmd_modality_version_update(args) -> None:
-    _change(args, update_modality, "Updated")
+    if not getattr(args, "check", False):
+        _change(args, update_modality, "Updated")
+        return
+    _require_project(args)
+    try:
+        report = check_update(args.project, args.name)
+    except (ModalityVersionError, OSError) as exc:
+        _fail(args, str(exc))
+        return
+    _emit(args, {"success": True, **report}, format_update_report(report) + ("" if report["ok"] else "\nNothing was changed."))
+    if not report["ok"]:
+        sys.exit(1)
 
 
 def cmd_modality_version_freeze(args) -> None:

@@ -40,10 +40,14 @@ When a newer version of a pinned modality exists, `prism.py` prints a hint on
 stderr after the validation. Decide with the command line:
 
 ```bash
-python prism_tools.py modality-version update <project> survey   # move to the latest
+python prism_tools.py modality-version update <project> survey --check   # what would break; writes nothing
+python prism_tools.py modality-version update <project> survey           # move to the latest
 python prism_tools.py modality-version freeze <project> survey   # keep the pinned version
 ```
 
+`update` checks the project's templates first: every one in `code/library/<modality>` must pass the new version and carry
+a `Metadata.SchemaVersion`, otherwise nothing changes and each failing template is listed. When all pass, the pin moves
+to the explicit version number and the templates are stamped with it. A modality without a pin is pinned the same way.
 Either choice is remembered in `SchemaVersionsAcknowledged`; freezing keeps the
 pin and only silences the hint until a still newer version is released. The
 Studio notice with "Update" and "Keep current version" buttons is coming; today

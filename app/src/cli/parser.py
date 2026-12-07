@@ -2440,7 +2440,7 @@ def build_prism_tools_parsers(
         "status": "Show pinned versions and available updates",
         "list": "List the available versions of one or all modalities",
         "pin": "Pin modalities (default: those present in the project)",
-        "update": "Move one pinned modality to the latest version",
+        "update": "Move one modality to the latest version (pins it if it has no pin); refuses while a template fails it",
         "freeze": "Keep one modality at its pinned version",
     }
     for mv_name, mv_help in mv_actions.items():
@@ -2453,6 +2453,11 @@ def build_prism_tools_parsers(
             mv_parser.add_argument("names", nargs="*", help="Modalities to pin")
         if mv_name in ("update", "freeze"):
             mv_parser.add_argument("name", help="Modality name")
+        if mv_name == "update":
+            mv_parser.add_argument(
+                "--check", action="store_true",
+                help="Only check: validate every template of the project against the latest version, write nothing",
+            )
         mv_parser.add_argument(
             "--json", action="store_true", help="Emit machine-readable JSON"
         )
