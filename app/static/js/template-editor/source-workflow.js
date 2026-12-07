@@ -10,6 +10,20 @@ export function templateStatusPrefix(templateMeta) {
   return '\u2754';
 }
 
+// The versions the editor can check against, as explicit numbers; it starts on the one the project uses.
+export async function refreshSchemaVersions(context) {
+  const data = await context.apiGet(
+    context.withProjectPathQuery(
+      `/api/template-editor/schema-versions?modality=${encodeURIComponent(context.modalityEl.value)}`,
+      context.getCurrentProjectPath()
+    )
+  );
+  context.schemaEl.innerHTML = data.versions
+    .map((v) => `<option value="${context.escapeHtml(v)}">${context.escapeHtml(v)}</option>`)
+    .join('');
+  context.schemaEl.value = data.selected;
+}
+
 export async function refreshTemplateList(context, { silent = false } = {}) {
   const modality = context.modalityEl.value;
   const requestProjectPath = context.getCurrentProjectPath();
@@ -920,6 +934,7 @@ export function bindTemplateEditorSourceWorkflowEvents(context) {
       return;
     }
     try {
+      await refreshSchemaVersions(context);
       await refreshTemplateList(context);
       await loadNewTemplate(context);
       context.hasExplicitTemplate = false;
@@ -1049,6 +1064,7 @@ export function bindTemplateEditorSourceWorkflowEvents(context) {
 }
 
 export async function initializeTemplateEditorSourceWorkflow(context) {
+  await refreshSchemaVersions(context);
   await context.refreshSchema();
   await refreshTemplateList(context);
   context.projectTemplateSelectEl.value = '';

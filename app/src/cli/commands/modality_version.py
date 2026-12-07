@@ -11,6 +11,7 @@ from src.modality_versions import (
     available_versions,
     check_update,
     current_version,
+    editor_versions,
     format_update_report,
     freeze_modality,
     modality_names,
@@ -58,11 +59,14 @@ def cmd_modality_version_list(args) -> None:
     try:
         names = [args.name] if args.name else modality_names()
         versions = {n: available_versions(n) for n in names}
+        project = getattr(args, "project", None)
+        editor = {n: editor_versions(n, project) for n in names} if project else {}
     except (ModalityVersionError, OSError) as exc:
         _fail(args, str(exc))
         return
-    _emit(args, {"success": True, "versions": versions},
-          "\n".join(f"{n}: {', '.join(v)} (latest {current_version(n)})" for n, v in versions.items()))
+    used = {n: f", this project uses {e['selected']}" for n, e in editor.items()}
+    _emit(args, {"success": True, "versions": versions, **({"editor": editor} if editor else {})},
+          "\n".join(f"{n}: {', '.join(v)} (latest {current_version(n)}{used.get(n, '')})" for n, v in versions.items()))
 
 
 def cmd_modality_version_pin(args) -> None:

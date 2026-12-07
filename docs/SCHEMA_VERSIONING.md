@@ -71,7 +71,9 @@ against the version the project is pinned to (a project without a pin: the lates
 `Metadata.SchemaVersion` with the version it was checked against. On the command line, `library template-validate` and
 `library template-score` take `--project <folder>` for the same behaviour (`library template-save` already has it). A
 legacy `--schema-version v0.x` choice ignores the pin, as for validation. Personal library templates are not tied to any
-project, so they always use the latest version.
+project, so they always use the latest version. The editor's schema-version selector lists explicit version numbers
+(newest first, then the legacy bundles `v0.1` and `v0.2`) and starts on the project's pin, or the latest; it never
+shows `stable`. `modality-version list <modality> --project <folder>` names the version a project uses.
 
 ### Overriding for one run
 

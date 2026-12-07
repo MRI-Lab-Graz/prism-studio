@@ -2447,6 +2447,7 @@ def build_prism_tools_parsers(
         mv_parser = mv_subparsers.add_parser(mv_name, help=mv_help)
         if mv_name == "list":
             mv_parser.add_argument("name", nargs="?", help="Modality (default: all)")
+            mv_parser.add_argument("--project", help="Project folder: also say which version it uses")
         else:
             mv_parser.add_argument("project", help="Project folder")
         if mv_name == "pin":

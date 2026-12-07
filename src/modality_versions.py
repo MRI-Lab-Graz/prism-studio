@@ -79,6 +79,18 @@ def load_schema_for_project(name: str, project_root, schema_dir=None, version: s
     return load_schema(name, str(_dir(schema_dir)), version)
 
 
+def editor_versions(name: str, project_root, schema_dir=None) -> dict:
+    """What the template editor offers for ``name``: explicit version numbers, newest first, then the legacy
+    schema bundles; and ``selected``, the version it starts on (the project's pin, else the latest)."""
+    from src.schema_manager import get_available_schema_versions
+
+    legacy = [v for v in get_available_schema_versions(str(_dir(schema_dir))) if v != "stable"]
+    return {
+        "versions": sorted(available_versions(name, schema_dir), key=parse_version, reverse=True) + legacy,
+        "selected": load_schema_for_project(name, project_root, schema_dir)["version"],
+    }
+
+
 def parse_overrides(items: list[str]) -> dict[str, str]:
     """['survey=1.0.3'] -> {'survey': '1.0.3'}; anything else is an error."""
     out: dict[str, str] = {}

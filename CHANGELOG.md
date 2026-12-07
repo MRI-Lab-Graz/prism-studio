@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Only the templates the conversion uses are checked now.
 
 ### Changed
+- **The Template Editor names its schema version as a number.** The selector lists explicit versions (newest first, then the legacy bundles) and starts on the project's pin, or the latest; it no longer says `stable`. `modality-version list --project` names the version a project uses. A flashed message with several lines (the list of templates that stop an update) keeps its line breaks.
 - **`modality-version update` checks the templates first.** Every template in `code/library/<modality>` is validated against the new version (one without `Metadata.SchemaVersion` fails too); while one fails, nothing changes and each is listed. `update --check` only reports. When all pass, the pin moves to the explicit version number, the templates are stamped with it, and a modality without a pin is pinned the same way.
 - **The template editor and the template checks use the project's pinned schema version.** Validate, Save, the
   completeness rings and the converter's template check ask the version pinned in `project.json` (the latest when the

@@ -48,20 +48,30 @@ def _normalize_template_for_validation(*, modality: str, template: dict) -> dict
 @tools_template_editor_bp.route("/template-editor")
 def template_editor():
     """Edit or create PRISM JSON templates (survey/biometrics) based on schemas."""
-    try:
-        from src.schema_manager import get_available_schema_versions
+    from src.modality_versions import editor_versions
 
-        schema_versions = get_available_schema_versions(
-            os.path.join(current_app.root_path, "schemas")
-        )
-    except Exception:
-        schema_versions = ["stable"]
-
+    offered = editor_versions(
+        "survey",
+        _resolve_requested_or_current_project_root(None),
+        os.path.join(current_app.root_path, "schemas"),
+    )
     return render_template(
         "template_editor.html",
-        schema_versions=schema_versions,
-        default_schema_version=(schema_versions[0] if schema_versions else "stable"),
+        schema_versions=offered["versions"],
+        default_schema_version=offered["selected"],
     )
+
+
+@tools_template_editor_bp.route("/api/template-editor/schema-versions", methods=["GET"])
+def api_template_editor_schema_versions():
+    """The versions the editor offers for a modality and the one it starts on (`modality-version list --project`)."""
+    from src.modality_versions import editor_versions
+
+    modality = (request.args.get("modality") or "").strip().lower()
+    if modality not in SUPPORTED_MODALITIES:
+        return jsonify({"error": "Invalid modality"}), 400
+    project_root = _resolve_requested_or_current_project_root(request.args.get("project_path"))
+    return jsonify(editor_versions(modality, project_root, os.path.join(current_app.root_path, "schemas"))), 200
 
 
 @tools_template_editor_bp.route("/api/template-editor/list-merged", methods=["GET"])
