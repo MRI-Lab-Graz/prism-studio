@@ -114,18 +114,11 @@ def test_no_participant_id_or_question_text_survives(tmp_path, out_format, merge
         include_raw=True,
         merge_all=merge_all,
         anonymized=True,
-    )
-
-    count, mapping_file = anonymize_recipe_output(
-        dataset_path=project_root,
-        out_root=result.out_root,
-        out_format=out_format,
-        anonymize_participant_ids=True,
         mask_questions=True,
     )
 
-    assert count > 0
-    assert mapping_file is not None and mapping_file.exists()
+    assert result.anonymized_count > 0
+    assert result.mapping_file is not None and result.mapping_file.exists()
 
     leaks = _leaking_files(result.out_root, PARTICIPANTS + [QUESTION_TEXT])
     assert leaks == {}, f"{out_format}/merge_all={merge_all} leaked: {leaks}"
@@ -203,3 +196,112 @@ def test_participant_id_missing_from_participants_tsv_is_still_anonymized(tmp_pa
     written = (out_root / "wb.tsv").read_text()
     assert "sub-999" not in written
     assert "sub-999" in json.loads(mapping_file.read_text())["mapping"]
+
+
+def _ids_under_derivatives(project_root: Path) -> list[str]:
+    """Files/folders under derivatives/ that name a real ID in path or content."""
+    root = project_root / "derivatives"
+    found = []
+    for path in sorted(root.rglob("*")):
+        text = str(path.relative_to(root))
+        if path.is_file():
+            text += _searchable_text(path)
+        if any(pid in text for pid in PARTICIPANTS):
+            found.append(str(path.relative_to(root)))
+    return found
+
+
+def _run_anonymized(tmp_path, project_root, recipe_dir, **kwargs):
+    return compute_survey_recipes(
+        prism_root=project_root,
+        repo_root=tmp_path,
+        recipe_dir=recipe_dir,
+        anonymized=True,
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize("out_format", ["flat", "prism", "csv", "xlsx", "sav"])
+def test_anonymized_run_leaves_no_real_id_under_derivatives(tmp_path, out_format):
+    if out_format == "sav":
+        pytest.importorskip("pyreadstat")
+    project_root, recipe_dir = _setup_project(tmp_path)
+
+    result = _run_anonymized(tmp_path, project_root, recipe_dir, out_format=out_format)
+
+    assert _ids_under_derivatives(project_root) == []
+    assert result.anonymized_count > 0
+    assert result.mapping_file.exists()
+    if result.flat_out_path:
+        assert result.flat_out_path.is_relative_to(result.out_root)
+        assert result.flat_out_path.exists()
+
+
+@pytest.mark.parametrize("out_format", ["flat", "prism", "csv"])
+def test_failing_anonymizer_leaves_no_output(tmp_path, monkeypatch, out_format):
+    import src.recipes_surveys as rs
+
+    project_root, recipe_dir = _setup_project(tmp_path)
+
+    def _boom(**_kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(rs, "anonymize_recipe_output", _boom)
+
+    with pytest.raises(ValueError, match="Anonymization failed: disk full"):
+        _run_anonymized(tmp_path, project_root, recipe_dir, out_format=out_format)
+
+    assert _ids_under_derivatives(project_root) == []
+    assert not (project_root / "derivatives" / "survey" / "long_en_anon").exists()
+
+
+def test_datalad_saves_only_after_anonymizing(tmp_path, monkeypatch):
+    import src.recipes_surveys as rs
+
+    project_root, recipe_dir = _setup_project(tmp_path)
+    seen_at_save = []
+    monkeypatch.setattr(rs, "is_datalad_dataset", lambda _root: True)
+    monkeypatch.setattr(rs, "resolve_datalad_executable", lambda: "datalad")
+    monkeypatch.setattr(
+        rs,
+        "run_datalad_save",
+        lambda *_a, **_k: seen_at_save.append(_ids_under_derivatives(project_root))
+        or {"success": True},
+    )
+
+    _run_anonymized(tmp_path, project_root, recipe_dir, out_format="csv")
+
+    assert seen_at_save == [[]]
+
+
+def test_anonymized_rerun_keeps_edits_and_pseudonyms(tmp_path):
+    project_root, recipe_dir = _setup_project(tmp_path)
+    first = _run_anonymized(tmp_path, project_root, recipe_dir, out_format="csv")
+    desc = first.out_root / "dataset_description.json"
+    edited = json.loads(desc.read_text())
+    edited["Name"] = "My name"
+    desc.write_text(json.dumps(edited), encoding="utf-8")
+    scores = (first.out_root / "wb.csv").read_text()
+
+    second = _run_anonymized(tmp_path, project_root, recipe_dir, out_format="csv")
+
+    assert json.loads(desc.read_text())["Name"] == "My name"
+    assert (second.out_root / "wb.csv").read_text() == scores
+
+
+def test_mask_questions_works_without_anonymizing_ids(tmp_path):
+    project_root, recipe_dir = _setup_project(tmp_path)
+
+    result = compute_survey_recipes(
+        prism_root=project_root,
+        repo_root=tmp_path,
+        recipe_dir=recipe_dir,
+        out_format="csv",
+        include_raw=True,
+        mask_questions=True,
+    )
+
+    assert result.out_root.name == "long_en"
+    assert result.mapping_file is None
+    assert _leaking_files(result.out_root, [QUESTION_TEXT]) == {}
+    assert "sub-001" in (result.out_root / "wb.csv").read_text()

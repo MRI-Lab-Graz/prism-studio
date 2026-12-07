@@ -335,6 +335,14 @@ def handle_api_recipes_surveys(data: dict):
             cmd_parts.append(f"--missing-numeric-value {missing_numeric_value}")
         if lang != "en":
             cmd_parts.append(f"--lang {lang}")
+        if anonymize:
+            cmd_parts.append("--anonymized")
+        if mask_questions:
+            cmd_parts.append("--mask-questions")
+        if anonymize and id_length != 8:
+            cmd_parts.append(f"--id-length {id_length}")
+        if anonymize and random_ids:
+            cmd_parts.append("--random-ids")
 
         cli_cmd = " ".join(cmd_parts)
         emit_backend_action(
@@ -360,51 +368,12 @@ def handle_api_recipes_surveys(data: dict):
                 anonymized=anonymize,
                 missing_policy=missing_policy,
                 missing_numeric_value=missing_numeric_value,
+                mask_questions=mask_questions,
+                id_length=id_length,
+                random_ids=random_ids,
             )
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
-
-        mapping_file: str | None = None
-        anonymized_count = 0
-        if anonymize or mask_questions:
-            try:
-                from src.recipes_surveys import anonymize_recipe_output
-
-                print(f"[ANONYMIZATION] Anonymizing files in: {result.out_root}")
-                print(f"[ANONYMIZATION] Output format: {out_format}")
-
-                anonymized_count, mapping_file_path = anonymize_recipe_output(
-                    dataset_path=dataset_path,
-                    out_root=result.out_root,
-                    out_format=out_format,
-                    id_length=id_length,
-                    random_ids=random_ids,
-                    anonymize_participant_ids=anonymize,
-                    mask_questions=mask_questions,
-                )
-
-                if anonymize:
-                    print(f"[ANONYMIZATION] ✓ Anonymized {anonymized_count} file(s)")
-                if mask_questions:
-                    print("[ANONYMIZATION] ✓ Masked copyrighted question text")
-                if mapping_file_path is not None:
-                    mapping_file = str(mapping_file_path)
-
-            except Exception as anon_error:
-                import traceback
-
-                error_trace = traceback.format_exc()
-                print(f"\n{'=' * 70}\n❌ ANONYMIZATION ERROR\n{'=' * 70}")
-                print(error_trace)
-                print(f"{'=' * 70}\n")
-                return (
-                    jsonify(
-                        {
-                            "error": f"Anonymization failed: {str(anon_error)}\n\nSee terminal for full traceback."
-                        }
-                    ),
-                    500,
-                )
 
     except Exception as e:
         import traceback
@@ -450,6 +419,8 @@ def handle_api_recipes_surveys(data: dict):
         _recipes_from_project = False
     recipe_source = "project" if _recipes_from_project else "official"
 
+    mapping_file = str(result.mapping_file) if result.mapping_file else None
+    anonymized_count = result.anonymized_count
     if anonymize and mapping_file:
         if anonymized_count > 0:
             msg += f"\n🔒 Anonymized {anonymized_count} file(s) with {'random' if random_ids else 'deterministic'} IDs (length: {id_length})"
