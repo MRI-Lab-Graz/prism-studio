@@ -40,10 +40,18 @@ When a newer version of a pinned modality exists, `prism.py` prints a hint on
 stderr after the validation. Decide with the command line:
 
 ```bash
-python prism_tools.py modality-version update <project> survey   # move to the latest
+python prism_tools.py modality-version update <project> survey --check   # what would break; writes nothing
+python prism_tools.py modality-version update <project> survey           # move to the latest
 python prism_tools.py modality-version freeze <project> survey   # keep the pinned version
 ```
 
+`update` checks the project's templates first: every one in `code/library/<modality>` must pass the new version and carry
+a `Metadata.SchemaVersion`, otherwise nothing changes and each failing template is listed. When all pass, the pin moves
+to the explicit version number and the templates are stamped with it. A modality without a pin is pinned the same way.
+
+Opening a project in Studio (or `modality-version ensure`) does this for every modality in use that has no pin: the
+user is told that SchemaVersion is required, and the latest version is pinned as an explicit number. A modality whose
+templates fail that version stays unpinned and the notice names the failing templates.
 Either choice is remembered in `SchemaVersionsAcknowledged`; freezing keeps the
 pin and only silences the hint until a still newer version is released. The
 Studio notice with "Update" and "Keep current version" buttons is coming; today
@@ -59,6 +67,17 @@ python prism_tools.py modality-version pin <project> [survey ...]
 ```
 
 All five accept `--json`. See [CLI reference](CLI_REFERENCE.md).
+
+### Templates follow the pin
+
+The template editor, its Validate and Save, the completeness rings and the survey converter's template check all work
+against the version the project is pinned to (a project without a pin: the latest). Saving a template stamps
+`Metadata.SchemaVersion` with the version it was checked against. On the command line, `library template-validate` and
+`library template-score` take `--project <folder>` for the same behaviour (`library template-save` already has it). A
+legacy `--schema-version v0.x` choice ignores the pin, as for validation. Personal library templates are not tied to any
+project, so they always use the latest version. The editor's schema-version selector lists explicit version numbers
+(newest first, then the legacy bundles `v0.1` and `v0.2`) and starts on the project's pin, or the latest; it never
+shows `stable`. `modality-version list <modality> --project <folder>` names the version a project uses.
 
 ### Overriding for one run
 

@@ -158,7 +158,7 @@ def dispatch_prism_tools(
         else:
             parsers["terms"].print_help()
     elif args.command == "modality-version":
-        if args.action in ("status", "list", "pin", "update", "freeze"):
+        if args.action in ("status", "list", "pin", "ensure", "update", "freeze"):
             handlers[f"modality_version_{args.action}"](args)
         else:
             parsers["modality-version"].print_help()
@@ -348,6 +348,8 @@ def dispatch_prism_tools(
             handlers["library_template_check"](args)
         elif args.action == "save-templates":
             handlers["library_save_templates"](args)
+        elif args.action == "template-schema":
+            handlers["library_template_schema"](args)
         elif args.action == "template-validate":
             handlers["library_template_validate"](args)
         elif args.action == "template-add-language":

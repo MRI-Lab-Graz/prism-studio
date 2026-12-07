@@ -103,11 +103,11 @@ def _project_template_folder(
     return folder
 
 
-def _load_prism_schema(*, modality: str, schema_version: str | None) -> dict:
-    from src.schema_manager import load_schema
+def _load_prism_schema(*, modality: str, schema_version: str | None, project_root=None) -> dict:
+    from src.modality_versions import load_schema_for_project
 
     schema_dir = os.path.join(current_app.root_path, "schemas")
-    schema = load_schema(modality, schema_dir=schema_dir, version=schema_version)
+    schema = load_schema_for_project(modality, project_root, schema_dir, schema_version)
     if not schema:
         raise FileNotFoundError(
             f"No schema found for modality={modality} version={schema_version}"
@@ -184,8 +184,8 @@ def _schema_example(schema: dict) -> object:
     return ""
 
 
-def _new_template_from_schema(*, modality: str, schema_version: str | None) -> dict:
-    schema = _load_prism_schema(modality=modality, schema_version=schema_version)
+def _new_template_from_schema(*, modality: str, schema_version: str | None, project_root=None) -> dict:
+    schema = _load_prism_schema(modality=modality, schema_version=schema_version, project_root=project_root)
     out: dict[str, object] = {}
 
     raw_properties = schema.get("properties")

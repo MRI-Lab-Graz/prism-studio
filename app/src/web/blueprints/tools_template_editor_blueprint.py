@@ -48,20 +48,30 @@ def _normalize_template_for_validation(*, modality: str, template: dict) -> dict
 @tools_template_editor_bp.route("/template-editor")
 def template_editor():
     """Edit or create PRISM JSON templates (survey/biometrics) based on schemas."""
-    try:
-        from src.schema_manager import get_available_schema_versions
+    from src.modality_versions import editor_versions
 
-        schema_versions = get_available_schema_versions(
-            os.path.join(current_app.root_path, "schemas")
-        )
-    except Exception:
-        schema_versions = ["stable"]
-
+    offered = editor_versions(
+        "survey",
+        _resolve_requested_or_current_project_root(None),
+        os.path.join(current_app.root_path, "schemas"),
+    )
     return render_template(
         "template_editor.html",
-        schema_versions=schema_versions,
-        default_schema_version=(schema_versions[0] if schema_versions else "stable"),
+        schema_versions=offered["versions"],
+        default_schema_version=offered["selected"],
     )
+
+
+@tools_template_editor_bp.route("/api/template-editor/schema-versions", methods=["GET"])
+def api_template_editor_schema_versions():
+    """The versions the editor offers for a modality and the one it starts on (`modality-version list --project`)."""
+    from src.modality_versions import editor_versions
+
+    modality = (request.args.get("modality") or "").strip().lower()
+    if modality not in SUPPORTED_MODALITIES:
+        return jsonify({"error": "Invalid modality"}), 400
+    project_root = _resolve_requested_or_current_project_root(request.args.get("project_path"))
+    return jsonify(editor_versions(modality, project_root, os.path.join(current_app.root_path, "schemas"))), 200
 
 
 @tools_template_editor_bp.route("/api/template-editor/list-merged", methods=["GET"])
@@ -87,7 +97,7 @@ def api_template_editor_list_merged():
     schema = None
     library_schema = None  # relaxed schema for global/library templates
     try:
-        schema = _load_prism_schema(modality=modality, schema_version=schema_version)
+        schema = _load_prism_schema(modality=modality, schema_version=schema_version, project_root=project_root)
         library_schema = _relax_schema_for_library_template(schema)
     except Exception:
         schema = None
@@ -229,7 +239,9 @@ def api_template_editor_new():
 
     try:
         template = _new_template_from_schema(
-            modality=modality, schema_version=schema_version
+            modality=modality,
+            schema_version=schema_version,
+            project_root=_resolve_requested_or_current_project_root(request.args.get("project_path")),
         )
 
     except Exception as e:
@@ -304,6 +316,7 @@ def api_template_editor_validate():
             app_root=current_app.root_path,
             schema_version=(payload.get("schema_version") or "stable").strip(),
             is_global=bool(payload.get("is_global", False)),
+            project_root=_resolve_requested_or_current_project_root(payload.get("project_path")),
         )
         return jsonify(result), 200
     except ValueError as e:  # not a supported modality, not a JSON object
@@ -351,6 +364,7 @@ def api_template_editor_completeness():
             app_root=Path(current_app.root_path),
             schema_version=(payload.get("schema_version") or "stable").strip(),
             project=not bool(payload.get("is_global", False)),
+            project_root=_resolve_requested_or_current_project_root(payload.get("project_path")),
         )
     )
 
@@ -363,7 +377,11 @@ def api_template_editor_schema():
         return jsonify({"error": "Invalid modality"}), 400
 
     try:
-        schema = _load_prism_schema(modality=modality, schema_version=schema_version)
+        schema = _load_prism_schema(
+            modality=modality,
+            schema_version=schema_version,
+            project_root=_resolve_requested_or_current_project_root(request.args.get("project_path")),
+        )
         return jsonify({"ok": True, "schema": schema}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500

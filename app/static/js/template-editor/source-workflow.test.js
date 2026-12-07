@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { finishImport, importNotesHtml, loadNewTemplate, offerShare, readImportJson, refreshTemplateList, saveNotesHtml, templateStatusPrefix, validateCurrent } from './source-workflow.js';
+import { finishImport, importNotesHtml, loadNewTemplate, offerShare, readImportJson, refreshSchemaVersions, refreshTemplateList, saveNotesHtml, templateStatusPrefix, validateCurrent } from './source-workflow.js';
 
 const REQUIRED = [{ path: 'Study', message: "'TaskName' is a required property" }];
 const REAL_ERROR = [...REQUIRED, { path: 'Study.Authors', message: "1 is not of type 'string'" }];
@@ -441,5 +441,25 @@ describe('loadNewTemplate at start-up', () => {
         const context = startUpContext((c) => { c.hasExplicitTemplate = true; });
         await loadNewTemplate(context);
         expect(context.renderAll).toHaveBeenCalledOnce();
+    });
+});
+
+
+describe('refreshSchemaVersions', () => {
+    it('offers the explicit versions the server names and starts on the one in use', async () => {
+        const urls = [];
+        const context = {
+            modalityEl: { value: 'survey' }, schemaEl: { innerHTML: '', value: '' },
+            getCurrentProjectPath: () => '/p',
+            withProjectPathQuery: (url, path) => `${url}&project_path=${path}`,
+            apiGet: async (url) => { urls.push(url); return { versions: ['2.1.8', '2.1.7', 'v0.2'], selected: '2.1.7' }; },
+            escapeHtml: (text) => text,
+        };
+
+        await refreshSchemaVersions(context);
+
+        expect(urls).toEqual(['/api/template-editor/schema-versions?modality=survey&project_path=/p']);
+        expect(context.schemaEl.innerHTML).toBe('<option value="2.1.8">2.1.8</option><option value="2.1.7">2.1.7</option><option value="v0.2">v0.2</option>');
+        expect(context.schemaEl.value).toBe('2.1.7');
     });
 });

@@ -7,7 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A project without a SchemaVersion is pinned when it is opened.** Studio (and `modality-version ensure`) tells the user
+  that SchemaVersion is required and pins the latest version, as an explicit number, for every modality in use that has
+  no pin; templates are checked and stamped first, and a failing one blocks that modality and is named.
+
+### Fixed
+- **A broken template no longer blocks a conversion that does not use it.** The survey converter's preview checked every
+  template in `code/library/survey`, so an outdated template of another questionnaire stopped the conversion of a valid one.
+  Only the templates the conversion uses are checked now.
+
 ### Changed
+- **The Validate page flags a modality in use that has no pinned version.** It shows "<modality> has no version pinned" with an Update button: the same `modality-version update` (it checks the project's templates first, then pins an explicit number).
+- **The Template Editor names its schema version as a number.** The selector lists explicit versions (newest first, then the legacy bundles) and starts on the project's pin, or the latest; it no longer says `stable`. `modality-version list --project` names the version a project uses. A flashed message with several lines (the list of templates that stop an update) keeps its line breaks.
+- **`modality-version update` checks the templates first.** Every template in `code/library/<modality>` is validated against the new version (one without `Metadata.SchemaVersion` fails too); while one fails, nothing changes and each is listed. `update --check` only reports. When all pass, the pin moves to the explicit version number, the templates are stamped with it, and a modality without a pin is pinned the same way.
+- **The template editor and the template checks use the project's pinned schema version.** Validate, Save, the
+  completeness rings and the converter's template check ask the version pinned in `project.json` (the latest when the
+  project has no pin), and a saved template's `Metadata.SchemaVersion` is the version it was checked against.
+  `library template-validate` and `library template-score` have `--project` for the same.
 - **The Propose changes page looks like the project page.** It has its own heading ("Propose changes"), its fields use the
   theme's field headings (uppercase label, OPTIONAL badge, ⓘ tip that the keyboard reaches) in the
   project page's field size, and the side menu's group headings are small again. The theme now colours `alert-primary`,

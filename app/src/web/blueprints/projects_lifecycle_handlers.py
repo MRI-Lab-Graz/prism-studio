@@ -248,6 +248,9 @@ def handle_set_current(
 
     autosave_previous = set_current_project(path, resolved_name)
     session["current_project_icon"] = resolved_icon
+    from src.modality_versions import pin_unpinned_in_use  # same function as `modality-version ensure`
+
+    schema_notice = pin_unpinned_in_use(path)["notice"]
     save_last_project(path, resolved_name)
 
     if metadata_only or defer_datalad_status:
@@ -270,6 +273,8 @@ def handle_set_current(
         "current": current,
         "project_summary": summary,
     }
+    if schema_notice:
+        response_payload["schema_notice"] = schema_notice
     if isinstance(autosave_previous, dict):
         response_payload["autosave_previous"] = autosave_previous
 

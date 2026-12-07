@@ -9,12 +9,15 @@ from pathlib import Path
 from src.modality_versions import (
     ModalityVersionError,
     available_versions,
+    check_update,
     current_version,
+    editor_versions,
+    format_update_report,
     freeze_modality,
     modality_names,
     pending_updates,
     pin_modalities,
-    pin_present_modalities,
+    pin_unpinned_in_use,
     read_pins,
     update_modality,
 )
@@ -56,22 +59,41 @@ def cmd_modality_version_list(args) -> None:
     try:
         names = [args.name] if args.name else modality_names()
         versions = {n: available_versions(n) for n in names}
+        project = getattr(args, "project", None)
+        editor = {n: editor_versions(n, project) for n in names} if project else {}
     except (ModalityVersionError, OSError) as exc:
         _fail(args, str(exc))
         return
-    _emit(args, {"success": True, "versions": versions},
-          "\n".join(f"{n}: {', '.join(v)} (latest {current_version(n)})" for n, v in versions.items()))
+    used = {n: f", this project uses {e['selected']}" for n, e in editor.items()}
+    _emit(args, {"success": True, "versions": versions, **({"editor": editor} if editor else {})},
+          "\n".join(f"{n}: {', '.join(v)} (latest {current_version(n)}{used.get(n, '')})" for n, v in versions.items()))
 
 
 def cmd_modality_version_pin(args) -> None:
+    if not args.names:  # no names: exactly what `ensure` does
+        cmd_modality_version_ensure(args)
+        return
     _require_project(args)
     try:
-        new = pin_modalities(args.project, args.names) if args.names else pin_present_modalities(args.project)
+        new = pin_modalities(args.project, args.names)
     except (ModalityVersionError, OSError) as exc:
         _fail(args, str(exc))
         return
     _emit(args, {"success": True, "pinned": new},
           "\n".join(f"Pinned {n} {v}" for n, v in new.items()) or "Nothing to pin.")
+
+
+def cmd_modality_version_ensure(args) -> None:
+    """What Studio runs when a project is opened: pin the latest exact version of every modality in use."""
+    _require_project(args)
+    try:
+        result = pin_unpinned_in_use(args.project)
+    except (ModalityVersionError, OSError) as exc:
+        _fail(args, str(exc))
+        return
+    _emit(args, {"success": not result["blocked"], **result}, result["notice"] or "Every modality in use has a version pinned.")
+    if result["blocked"]:
+        sys.exit(1)
 
 
 def _change(args, fn, verb: str) -> None:
@@ -86,7 +108,18 @@ def _change(args, fn, verb: str) -> None:
 
 
 def cmd_modality_version_update(args) -> None:
-    _change(args, update_modality, "Updated")
+    if not getattr(args, "check", False):
+        _change(args, update_modality, "Updated")
+        return
+    _require_project(args)
+    try:
+        report = check_update(args.project, args.name)
+    except (ModalityVersionError, OSError) as exc:
+        _fail(args, str(exc))
+        return
+    _emit(args, {"success": True, **report}, format_update_report(report) + ("" if report["ok"] else "\nNothing was changed."))
+    if not report["ok"]:
+        sys.exit(1)
 
 
 def cmd_modality_version_freeze(args) -> None:

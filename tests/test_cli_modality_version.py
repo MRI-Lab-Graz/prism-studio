@@ -52,9 +52,9 @@ def test_status_lists_pins_and_pending(project, capsys):
     assert out["success"] and "survey" in out["pins"] and out["pending"] == []
 
 
-def test_update_unpinned_modality_exits_1_with_json_error(project, capsys):
+def test_update_unknown_modality_exits_1_with_json_error(project, capsys):
     with pytest.raises(SystemExit) as exc:
-        cmds.cmd_modality_version_update(_args(project, name="survey", json=True))
+        cmds.cmd_modality_version_update(_args(project, name="nope", json=True))
     assert exc.value.code == 1
     assert json.loads(capsys.readouterr().out)["success"] is False
 

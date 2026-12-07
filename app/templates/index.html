@@ -89,6 +89,11 @@
                                             <button type="submit" form="schemaVersionForm" name="choice" value="freeze {{ schema.name }}" class="btn btn-outline-secondary btn-sm py-0">Keep {{ schema.version }}</button>
                                         </span>
                                         {% endif %}
+                                        {% if not schema.pinned %}
+                                        <span class="text-nowrap">{{ schema.name }} has no version pinned:
+                                            <button type="submit" form="schemaVersionForm" name="choice" value="update {{ schema.name }}" class="btn btn-success btn-sm py-0">Update to {{ schema.version }}</button>
+                                        </span>
+                                        {% endif %}
                                         {% endfor %}
                                         {% if project_schemas.local_additions %}
                                         <span class="badge bg-warning text-dark fw-normal" title="Local terms and additions in code/specification/">+{{ project_schemas.local_additions }} local</span>

@@ -64,6 +64,7 @@ from src.cli.commands.library import (
     cmd_library_template_remove_language,
     cmd_library_template_score,
     cmd_library_save_templates,
+    cmd_library_template_schema,
     cmd_library_template_validate,
 )
 from src.cli.commands.participants import (
@@ -191,6 +192,7 @@ from src.cli.commands.spec import (
 from src.cli.commands.lookup import cmd_doi_lookup, cmd_orcid_search
 from src.cli.commands.terms import cmd_terms_check_links, cmd_terms_coverage, cmd_terms_export_links, cmd_terms_freeze, cmd_terms_list, cmd_terms_propose, cmd_terms_resolve, cmd_terms_show, cmd_terms_suggest
 from src.cli.commands.modality_version import (
+    cmd_modality_version_ensure,
     cmd_modality_version_freeze,
     cmd_modality_version_list,
     cmd_modality_version_pin,
@@ -262,6 +264,7 @@ def main() -> None:
             "modality_version_status": cmd_modality_version_status,
             "modality_version_list": cmd_modality_version_list,
             "modality_version_pin": cmd_modality_version_pin,
+            "modality_version_ensure": cmd_modality_version_ensure,
             "modality_version_update": cmd_modality_version_update,
             "modality_version_freeze": cmd_modality_version_freeze,
             "convert_physio": cmd_convert_physio,
@@ -372,6 +375,7 @@ def main() -> None:
             "library_template_add_language": cmd_library_template_add_language,
             "library_template_remove_language": cmd_library_template_remove_language,
             "library_template_score": cmd_library_template_score,
+            "library_template_schema": cmd_library_template_schema,
             "library_template_validate": cmd_library_template_validate,
             "library_save_templates": cmd_library_save_templates,
             "library_share_template": cmd_library_share_template,

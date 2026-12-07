@@ -9,6 +9,7 @@ import pytest
 
 from src.modality_versions import (
     ModalityVersionError,
+    current_version,
     format_pending_hint,
     freeze_modality,
     pending_updates,
@@ -123,11 +124,15 @@ def test_update_moves_the_pin_and_clears_the_notice(tmp_path, schema_dir):
     assert pending_updates(root, schema_dir) == []
 
 
-def test_update_and_freeze_need_a_pin(tmp_path, schema_dir):
+def test_freeze_needs_a_pin(tmp_path, schema_dir):
+    with pytest.raises(ModalityVersionError, match="pin"):
+        freeze_modality(_project(tmp_path), "survey", schema_dir)
+
+
+def test_update_pins_a_modality_that_has_no_pin(tmp_path, schema_dir):
     root = _project(tmp_path)
-    for fn in (update_modality, freeze_modality):
-        with pytest.raises(ModalityVersionError, match="pin"):
-            fn(root, "survey", schema_dir)
+    assert update_modality(root, "survey", schema_dir) == current_version("survey", schema_dir)
+    assert read_pins(root)[0] == {"survey": current_version("survey", schema_dir)}
 
 
 def test_malformed_pin_values_are_ignored(tmp_path):

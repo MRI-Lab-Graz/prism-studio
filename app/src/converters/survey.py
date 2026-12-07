@@ -1708,7 +1708,9 @@ def _convert_survey_dataframe_to_prism_dataset(
             )
     for task in sorted(tasks_with_data):  # a template that is used is a project template: it must be complete
         try:
-            require_complete_template(templates[task]["json"], source=str(templates[task]["path"]))
+            require_complete_template(
+                templates[task]["json"], source=str(templates[task]["path"]), project_root=project_path
+            )
         except TemplateIncomplete as error:
             source = str(templates[task]["path"])
             refusals.extend({**e, "task": task, "source": source} for e in error.errors)

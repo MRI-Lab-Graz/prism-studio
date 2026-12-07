@@ -191,6 +191,14 @@ fields are not required), `--json` prints the result as JSON:
 python prism_tools.py library template-score --template survey-mytask.json
 ```
 
+**`library template-schema`** — print the schema a template is checked against, as Studio's Template Editor
+uses it. With `--project <folder>` that is the version pinned in the project's `project.json`, otherwise the
+latest. `library template-validate` and `library template-score` take the same `--project`:
+
+```bash
+python prism_tools.py library template-schema --modality survey --project /path/to/project
+```
+
 The generated Methods boilerplate summarizes richer schema metadata (DOIs, licenses,
 age ranges, administration/scoring times, item counts, access levels) alongside
 citations.
@@ -1067,17 +1075,18 @@ Per-modality schema versions and the pins in a project's `project.json`
 (see [Schema versioning](SCHEMA_VERSIONING.md)).
 
     python prism_tools.py modality-version status <project> [--json]
-    python prism_tools.py modality-version list [<name>] [--json]
+    python prism_tools.py modality-version list [<name>] [--project <folder>] [--json]
     python prism_tools.py modality-version pin <project> [<name> ...] [--json]
-    python prism_tools.py modality-version update <project> <name> [--json]
+    python prism_tools.py modality-version ensure <project> [--json]
+    python prism_tools.py modality-version update <project> <name> [--check] [--json]
     python prism_tools.py modality-version freeze <project> <name> [--json]
 
 - `status`: the pinned versions and the updates not yet decided.
-- `list`: the available versions of one modality, or of all.
-- `pin`: pin the named modalities, or those with data in the project; modalities already pinned are left alone. For projects created before pinning existed.
-- `update`: move a pinned modality to the latest version.
+- `list`: the available versions of one modality, or of all; with `--project` also the version the project uses (its pin, else the latest).
+- `pin`: pin the named modalities, or (no names) the same as `ensure`; modalities already pinned are left alone. For projects created before pinning existed.
+- `ensure`: pin the latest version, as an explicit number, of every modality in use (data or templates) that has no pin, and print one notice saying so. Studio runs it when a project is opened. A modality whose templates fail the new version stays unpinned and the failing templates are listed and the exit code is 1.
+- `update`: move a modality to the latest version, pinned as an explicit number (a modality without a pin gets one). It first checks every template in the project's `code/library/<name>` against that version; a template that fails, or has no `Metadata.SchemaVersion`, stops the update and nothing is written. On success the templates are stamped with the new version. `--check` only reports (the versions, and each failing template with its first problems) and writes nothing; exit 1 when something fails.
 - `freeze`: keep the pinned version and stop reporting the newer one.
 - `--json`: machine-readable output (`{"success": true, ...}`, or `{"success": false, "error": ...}`).
 
-`<project>` must contain a readable `project.json`. `update` and `freeze` fail
-for a modality that is not pinned. Exit code 0 on success, 1 on error.
+`<project>` must contain a readable `project.json`. `freeze` fails for a modality that is not pinned. Exit code 0 on success, 1 on error.

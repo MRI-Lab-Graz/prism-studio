@@ -2440,19 +2440,26 @@ def build_prism_tools_parsers(
         "status": "Show pinned versions and available updates",
         "list": "List the available versions of one or all modalities",
         "pin": "Pin modalities (default: those present in the project)",
-        "update": "Move one pinned modality to the latest version",
+        "update": "Move one modality to the latest version (pins it if it has no pin); refuses while a template fails it",
+        "ensure": "Pin the latest version of every modality in use that has no pin (what Studio does on project open)",
         "freeze": "Keep one modality at its pinned version",
     }
     for mv_name, mv_help in mv_actions.items():
         mv_parser = mv_subparsers.add_parser(mv_name, help=mv_help)
         if mv_name == "list":
             mv_parser.add_argument("name", nargs="?", help="Modality (default: all)")
+            mv_parser.add_argument("--project", help="Project folder: also say which version it uses")
         else:
             mv_parser.add_argument("project", help="Project folder")
         if mv_name == "pin":
             mv_parser.add_argument("names", nargs="*", help="Modalities to pin")
         if mv_name in ("update", "freeze"):
             mv_parser.add_argument("name", help="Modality name")
+        if mv_name == "update":
+            mv_parser.add_argument(
+                "--check", action="store_true",
+                help="Only check: validate every template of the project against the latest version, write nothing",
+            )
         mv_parser.add_argument(
             "--json", action="store_true", help="Emit machine-readable JSON"
         )
@@ -3082,6 +3089,16 @@ def build_prism_tools_parsers(
     )
     parser_lib_save_templates.add_argument("--json", action="store_true", help="Print the result as JSON")
 
+    parser_lib_template_schema = subparsers_library.add_parser(
+        "template-schema",
+        help="Print the schema a template is checked against (the project's pinned version, else the latest).",
+    )
+    parser_lib_template_schema.add_argument("--modality", default="survey", choices=["survey", "biometrics"])
+    parser_lib_template_schema.add_argument(
+        "--project", help="Project root: use the schema version pinned in its project.json"
+    )
+    parser_lib_template_schema.add_argument("--schema-version", default="stable", help="Schema version")
+
     parser_lib_template_validate = subparsers_library.add_parser(
         "template-validate",
         help="Check one template the way Studio's Template Editor Validate does: schema errors, item rules, warnings.",
@@ -3092,6 +3109,9 @@ def build_prism_tools_parsers(
         "--is-global", action="store_true", help="Validate as a library template (project-level fields not required)"
     )
     parser_lib_template_validate.add_argument("--schema-version", default="stable", help="Schema version")
+    parser_lib_template_validate.add_argument(
+        "--project", help="Project root: check against the schema versions pinned in its project.json"
+    )
     parser_lib_template_validate.add_argument("--json", action="store_true", help="Print the result as JSON")
 
     parser_lib_template_add_language = subparsers_library.add_parser(
@@ -3122,6 +3142,9 @@ def build_prism_tools_parsers(
         help="Score as a library template (the project-level fields are not required)",
     )
     parser_lib_template_score.add_argument("--schema-version", default="stable", help="Schema version")
+    parser_lib_template_score.add_argument(
+        "--project", help="Project root: check against the schema versions pinned in its project.json"
+    )
     parser_lib_template_score.add_argument("--json", action="store_true", help="Print the result as JSON")
 
     parser_lib_template_delete = subparsers_library.add_parser(

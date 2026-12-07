@@ -598,6 +598,11 @@
     background-color: var(--studio-brand-accent);
 }
 
+/* A flashed message can list several things, one per line. */
+.studio-theme .flash-message {
+    white-space: pre-line;
+}
+
 .studio-theme .alert-success {
     background-color: var(--studio-semantic-success-soft);
     border-color: #b9e3cc;

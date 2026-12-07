@@ -72,7 +72,9 @@ def validate_project_templates_for_tasks(
         normalized_payload = normalize_paper_software_platform(payload)
 
         try:
-            require_complete_template(normalized_payload, source=str(template_path), schema_version=schema_version)
+            require_complete_template(
+                normalized_payload, source=str(template_path), schema_version=schema_version, project_root=project_root
+            )
         except TemplateIncomplete as incomplete:  # the backend gate: the one set of rules
             issues.extend({"file": str(template_path), "message": e["message"]} for e in incomplete.errors)
 

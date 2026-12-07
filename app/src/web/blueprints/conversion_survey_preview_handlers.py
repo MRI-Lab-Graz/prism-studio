@@ -82,31 +82,12 @@ def _collect_project_template_issues(
     if not project_path:
         return []
 
-    project_template_issues = validate_project_templates_for_tasks(
+    # Only the templates this conversion uses can block it; the others in the project are not its business.
+    return validate_project_templates_for_tasks(
         tasks=tasks,
         project_path=str(project_path),
         schema_version=schema_version,
     )
-
-    template_dir = project_path / "code" / "library" / "survey"
-    if not template_dir.is_dir():
-        return project_template_issues
-
-    all_local_tasks = [
-        path.stem.replace("survey-", "")
-        for path in template_dir.glob("survey-*.json")
-        if path.is_file()
-    ]
-    extra_tasks = [task for task in all_local_tasks if task not in tasks]
-    if not extra_tasks:
-        return project_template_issues
-
-    extra_issues = validate_project_templates_for_tasks(
-        tasks=extra_tasks,
-        project_path=str(project_path),
-        schema_version=schema_version,
-    )
-    return project_template_issues + extra_issues
 
 
 def _collect_task_manual_review_payloads(
