@@ -69,3 +69,23 @@ def test_cli_pin_without_names_reports_a_blocked_modality_and_fails(tmp_path, ca
     with pytest.raises(SystemExit):
         cmds.cmd_modality_version_pin(SimpleNamespace(project=str(project), names=[], json=False))
     assert "survey-old.json" in capsys.readouterr().out
+
+
+def test_a_write_error_is_a_blocked_modality_not_an_exception(tmp_path, monkeypatch):
+    import src.modality_versions as mv
+
+    def boom(*a, **k):
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(mv, "update_modality", boom)
+    result = pin_unpinned_in_use(_project(tmp_path))
+
+    assert "survey" in result["blocked"] and "read-only" in result["notice"]
+
+
+def test_the_editor_starts_on_the_latest_version_when_the_pin_is_stale(tmp_path):
+    from src.modality_versions import editor_versions
+
+    project = _project(tmp_path, pins={"survey": "9.9.9"})
+
+    assert editor_versions("survey", project)["selected"] == current_version("survey")

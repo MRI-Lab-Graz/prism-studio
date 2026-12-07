@@ -85,9 +85,13 @@ def editor_versions(name: str, project_root, schema_dir=None) -> dict:
     from src.schema_manager import get_available_schema_versions
 
     legacy = [v for v in get_available_schema_versions(str(_dir(schema_dir))) if v != "stable"]
+    try:
+        selected = load_schema_for_project(name, project_root, schema_dir)["version"]
+    except (ModalityVersionError, KeyError, TypeError):  # a pin to a version that is gone: start on the latest
+        selected = current_version(name, schema_dir)
     return {
         "versions": sorted(available_versions(name, schema_dir), key=parse_version, reverse=True) + legacy,
-        "selected": load_schema_for_project(name, project_root, schema_dir)["version"],
+        "selected": selected,
     }
 
 
@@ -303,7 +307,7 @@ def pin_unpinned_in_use(project_root, schema_dir=None) -> dict:
     for name in sorted(in_use - set(pins)):
         try:
             pinned[name] = update_modality(project_root, name, schema_dir)
-        except ModalityVersionError as exc:
+        except (ModalityVersionError, OSError) as exc:  # a read-only project is "could not pin", not a crash
             blocked[name] = str(exc)
     lines = []
     if pinned:

@@ -250,10 +250,7 @@ def handle_set_current(
     session["current_project_icon"] = resolved_icon
     from src.modality_versions import pin_unpinned_in_use  # same function as `modality-version ensure`
 
-    try:
-        schema_notice = pin_unpinned_in_use(path)["notice"]
-    except Exception as exc:  # a broken project.json must not stop the project from opening
-        schema_notice = f"Could not check SchemaVersion: {exc}"
+    schema_notice = pin_unpinned_in_use(path)["notice"]
     save_last_project(path, resolved_name)
 
     if metadata_only or defer_datalad_status:
