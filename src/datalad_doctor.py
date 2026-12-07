@@ -109,10 +109,8 @@ def datalad_preflight(project, *, which: Callable[[str], Optional[str]] = shutil
         problems.append(f"PRISM cannot write to {project}. Check that the folder exists and that you own it.")
         return problems
 
-    sync_root = next(
-        (d for d in (project, *project.parents) if any(d.glob(".sync_*.db")) or any(d.glob(".*csync_journal.db")) or (d / ".nextcloudsync.log").exists()),
-        None,
-    )
+    sync_markers = (".nextcloudsync.log", ".sync_*.db", ".csync_journal.db")  # what a Nextcloud sync root holds
+    sync_root = next((d for d in (project, *project.parents) if any(any(d.glob(m)) for m in sync_markers)), None)
     if sync_root:
         problems.append(
             f"This folder is inside a Nextcloud sync folder ({sync_root}). Syncing rewrites DataLad's .git/annex "
