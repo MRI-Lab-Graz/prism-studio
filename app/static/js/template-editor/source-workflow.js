@@ -240,7 +240,7 @@ function noteBoxHtml(title, itemsHtml, kind = 'warning') {
   }
   const ul = (items) => `<ul class="mb-0">${items.join('')}</ul>`;
   const rest = itemsHtml.slice(NOTES_SHOWN);
-  const heading = `<strong>${title}</strong>${rest.length ? ` (${itemsHtml.length})` : ''}`;
+  const heading = `<strong>${title}${rest.length ? ` (${itemsHtml.length})` : ''}</strong>`;
   const folded = rest.length ? `<details><summary>Show ${rest.length} more</summary>${ul(rest)}</details>` : '';
   return `<div class="alert alert-${kind} mt-2 mb-0">${heading}${ul(itemsHtml.slice(0, NOTES_SHOWN))}${folded}</div>`;
 }
