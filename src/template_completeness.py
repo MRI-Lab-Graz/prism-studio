@@ -27,12 +27,12 @@ def _percent(filled: int, total: int) -> int:
 
 
 def template_completeness(
-    template: dict, *, source: str, app_root=None, schema_version: str = "stable", project: bool = True
+    template: dict, *, source: str, app_root=None, schema_version: str = "stable", project: bool = True, project_root=None
 ) -> dict:
     """``required`` / ``recommended`` (``total``, ``filled``, ``missing`` paths), ``problems`` (other errors that stop
     the template from being used, for example a language it uses but does not declare), ``complete`` (usable) and
     ``percent``. ``project=True`` is a project copy; ``project=False`` a library template (global fields only)."""
-    schema = gate_schema(app_root=app_root, schema_version=schema_version, project=project)
+    schema = gate_schema(app_root=app_root, schema_version=schema_version, project=project, project_root=project_root)
     required = required_field_paths(schema)
     errors = gate_findings(template, source=source, schema=schema)
     missing = [e["path"] for e in errors if e["path"] in required]
@@ -51,7 +51,7 @@ def template_completeness(
         # Fields the schema requires only in a project copy: reported here, never in ``required``.
         paths = [
             f"{section}/{field}"
-            for section, fields in gate_schema(app_root=app_root, schema_version=schema_version, project=True)
+            for section, fields in gate_schema(app_root=app_root, schema_version=schema_version, project=True, project_root=project_root)
             .get("x-prism", {}).get("projectOnlyRequired", {}).items()
             for field in fields
         ]

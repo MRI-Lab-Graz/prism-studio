@@ -64,6 +64,7 @@ from src.cli.commands.library import (
     cmd_library_template_remove_language,
     cmd_library_template_score,
     cmd_library_save_templates,
+    cmd_library_template_schema,
     cmd_library_template_validate,
 )
 from src.cli.commands.participants import (
@@ -372,6 +373,7 @@ def main() -> None:
             "library_template_add_language": cmd_library_template_add_language,
             "library_template_remove_language": cmd_library_template_remove_language,
             "library_template_score": cmd_library_template_score,
+            "library_template_schema": cmd_library_template_schema,
             "library_template_validate": cmd_library_template_validate,
             "library_save_templates": cmd_library_save_templates,
             "library_share_template": cmd_library_share_template,

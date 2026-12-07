@@ -87,7 +87,7 @@ def api_template_editor_list_merged():
     schema = None
     library_schema = None  # relaxed schema for global/library templates
     try:
-        schema = _load_prism_schema(modality=modality, schema_version=schema_version)
+        schema = _load_prism_schema(modality=modality, schema_version=schema_version, project_root=project_root)
         library_schema = _relax_schema_for_library_template(schema)
     except Exception:
         schema = None
@@ -229,7 +229,9 @@ def api_template_editor_new():
 
     try:
         template = _new_template_from_schema(
-            modality=modality, schema_version=schema_version
+            modality=modality,
+            schema_version=schema_version,
+            project_root=_resolve_requested_or_current_project_root(request.args.get("project_path")),
         )
 
     except Exception as e:
@@ -304,6 +306,7 @@ def api_template_editor_validate():
             app_root=current_app.root_path,
             schema_version=(payload.get("schema_version") or "stable").strip(),
             is_global=bool(payload.get("is_global", False)),
+            project_root=_resolve_requested_or_current_project_root(payload.get("project_path")),
         )
         return jsonify(result), 200
     except ValueError as e:  # not a supported modality, not a JSON object
@@ -351,6 +354,7 @@ def api_template_editor_completeness():
             app_root=Path(current_app.root_path),
             schema_version=(payload.get("schema_version") or "stable").strip(),
             project=not bool(payload.get("is_global", False)),
+            project_root=_resolve_requested_or_current_project_root(payload.get("project_path")),
         )
     )
 
@@ -363,7 +367,11 @@ def api_template_editor_schema():
         return jsonify({"error": "Invalid modality"}), 400
 
     try:
-        schema = _load_prism_schema(modality=modality, schema_version=schema_version)
+        schema = _load_prism_schema(
+            modality=modality,
+            schema_version=schema_version,
+            project_root=_resolve_requested_or_current_project_root(request.args.get("project_path")),
+        )
         return jsonify({"ok": True, "schema": schema}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500

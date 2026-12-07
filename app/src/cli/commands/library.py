@@ -163,6 +163,24 @@ def cmd_library_save_templates(args) -> None:
         sys.exit(1)
 
 
+def cmd_library_template_schema(args) -> None:
+    """Print the schema a template is checked against: the project's pinned version, else the latest (the same
+    function answers Studio's Template Editor)."""
+    from src.modality_versions import load_schema_for_project
+
+    try:
+        schema = load_schema_for_project(
+            args.modality, args.project, str(Path(_APP_ROOT_FOR_SCHEMAS) / "schemas"), args.schema_version
+        )
+    except (OSError, ValueError) as exc:
+        print(f"Error: {exc}")
+        sys.exit(1)
+    if not schema:
+        print(f"Error: no schema found for {args.modality} version {args.schema_version}")
+        sys.exit(1)
+    print(json.dumps(schema, indent=2, ensure_ascii=False))
+
+
 def cmd_library_template_validate(args) -> None:
     """Check one template the way Studio's Template Editor "Validate" does (the same function runs both):
     schema errors, item rules, and the language and item warnings. Exit 1 when there are errors."""
@@ -173,6 +191,7 @@ def cmd_library_template_validate(args) -> None:
         result = validate_template_document(
             template, modality=args.modality, app_root=_APP_ROOT_FOR_SCHEMAS,
             schema_version=args.schema_version, is_global=bool(args.is_global),
+            project_root=args.project,
         )
     except (OSError, json.JSONDecodeError, ValueError, FileNotFoundError) as exc:
         print(f"Error: {exc}")
@@ -237,6 +256,7 @@ def cmd_library_template_score(args) -> None:
         app_root=_APP_ROOT_FOR_SCHEMAS,
         schema_version=args.schema_version,
         project=not args.is_global,
+        project_root=args.project,
     )
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))

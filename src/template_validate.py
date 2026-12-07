@@ -9,19 +9,19 @@ from __future__ import annotations
 import src.prism_template_validation as _p
 
 
-def load_template_schema(modality: str, *, app_root, schema_version: str) -> dict:
+def load_template_schema(modality: str, *, app_root, schema_version: str, project_root=None) -> dict:
     import os
 
-    from src.schema_manager import load_schema
+    from src.modality_versions import load_schema_for_project
 
-    schema = load_schema(modality, schema_dir=os.path.join(app_root, "schemas"), version=schema_version)
+    schema = load_schema_for_project(modality, project_root, os.path.join(app_root, "schemas"), schema_version)
     if not schema:
         raise FileNotFoundError(f"No schema found for modality={modality} version={schema_version}")
     return schema
 
 
 def validate_template_document(
-    template: dict, *, modality: str, app_root, schema_version: str = "stable", is_global: bool = False
+    template: dict, *, modality: str, app_root, schema_version: str = "stable", is_global: bool = False, project_root=None
 ) -> dict:
     """What Studio's Template Editor "Validate" and `library template-validate` answer: schema errors, the
     language and item warnings, and the item rules that are errors. One function, so the two cannot differ."""
@@ -37,7 +37,7 @@ def validate_template_document(
     template = _p.strip_template_editor_internal_keys(template)
     if modality == "survey":
         template = normalize_survey_template_for_validation(template)
-    schema = load_template_schema(modality, app_root=app_root, schema_version=schema_version)
+    schema = load_template_schema(modality, app_root=app_root, schema_version=schema_version, project_root=project_root)
     if is_global:
         schema = _p.relax_schema_for_library_template(schema)
     errors = _p.validate_template_against_schema(instance=template, schema=schema)

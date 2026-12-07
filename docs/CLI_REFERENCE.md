@@ -191,6 +191,14 @@ fields are not required), `--json` prints the result as JSON:
 python prism_tools.py library template-score --template survey-mytask.json
 ```
 
+**`library template-schema`** — print the schema a template is checked against, as Studio's Template Editor
+uses it. With `--project <folder>` that is the version pinned in the project's `project.json`, otherwise the
+latest. `library template-validate` and `library template-score` take the same `--project`:
+
+```bash
+python prism_tools.py library template-schema --modality survey --project /path/to/project
+```
+
 The generated Methods boilerplate summarizes richer schema metadata (DOIs, licenses,
 age ranges, administration/scoring times, item counts, access levels) alongside
 citations.

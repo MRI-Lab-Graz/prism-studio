@@ -60,6 +60,15 @@ python prism_tools.py modality-version pin <project> [survey ...]
 
 All five accept `--json`. See [CLI reference](CLI_REFERENCE.md).
 
+### Templates follow the pin
+
+The template editor, its Validate and Save, the completeness rings and the survey converter's template check all work
+against the version the project is pinned to (a project without a pin: the latest). Saving a template stamps
+`Metadata.SchemaVersion` with the version it was checked against. On the command line, `library template-validate` and
+`library template-score` take `--project <folder>` for the same behaviour (`library template-save` already has it). A
+legacy `--schema-version v0.x` choice ignores the pin, as for validation. Personal library templates are not tied to any
+project, so they always use the latest version.
+
 ### Overriding for one run
 
 ```bash

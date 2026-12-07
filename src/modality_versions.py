@@ -67,6 +67,16 @@ def load_modality_schema(name: str, version: str, schema_dir=None) -> dict:
     return schema
 
 
+def load_schema_for_project(name: str, project_root, schema_dir=None, version: str | None = "stable") -> dict | None:
+    """The schema a project works against: its pin for ``name`` on the stable base, else what load_schema gives.
+    One place, so the template editor, its save and the checks cannot disagree about the version."""
+    if version in (None, "stable") and project_root:
+        pinned = read_pins(project_root)[0].get(name)
+        if pinned:
+            return load_modality_schema(name, pinned, schema_dir)
+    return load_schema(name, str(_dir(schema_dir)), version)
+
+
 def parse_overrides(items: list[str]) -> dict[str, str]:
     """['survey=1.0.3'] -> {'survey': '1.0.3'}; anything else is an error."""
     out: dict[str, str] = {}

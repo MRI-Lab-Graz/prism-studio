@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Only the templates the conversion uses are checked now.
 
 ### Changed
+- **The template editor and the template checks use the project's pinned schema version.** Validate, Save, the
+  completeness rings and the converter's template check ask the version pinned in `project.json` (the latest when the
+  project has no pin), and a saved template's `Metadata.SchemaVersion` is the version it was checked against.
+  `library template-validate` and `library template-score` have `--project` for the same.
 - **The Propose changes page looks like the project page.** It has its own heading ("Propose changes"), its fields use the
   theme's field headings (uppercase label, OPTIONAL badge, ⓘ tip that the keyboard reaches) in the
   project page's field size, and the side menu's group headings are small again. The theme now colours `alert-primary`,

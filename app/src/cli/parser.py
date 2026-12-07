@@ -3082,6 +3082,16 @@ def build_prism_tools_parsers(
     )
     parser_lib_save_templates.add_argument("--json", action="store_true", help="Print the result as JSON")
 
+    parser_lib_template_schema = subparsers_library.add_parser(
+        "template-schema",
+        help="Print the schema a template is checked against (the project's pinned version, else the latest).",
+    )
+    parser_lib_template_schema.add_argument("--modality", default="survey", choices=["survey", "biometrics"])
+    parser_lib_template_schema.add_argument(
+        "--project", help="Project root: use the schema version pinned in its project.json"
+    )
+    parser_lib_template_schema.add_argument("--schema-version", default="stable", help="Schema version")
+
     parser_lib_template_validate = subparsers_library.add_parser(
         "template-validate",
         help="Check one template the way Studio's Template Editor Validate does: schema errors, item rules, warnings.",
@@ -3092,6 +3102,9 @@ def build_prism_tools_parsers(
         "--is-global", action="store_true", help="Validate as a library template (project-level fields not required)"
     )
     parser_lib_template_validate.add_argument("--schema-version", default="stable", help="Schema version")
+    parser_lib_template_validate.add_argument(
+        "--project", help="Project root: check against the schema versions pinned in its project.json"
+    )
     parser_lib_template_validate.add_argument("--json", action="store_true", help="Print the result as JSON")
 
     parser_lib_template_add_language = subparsers_library.add_parser(
@@ -3122,6 +3135,9 @@ def build_prism_tools_parsers(
         help="Score as a library template (the project-level fields are not required)",
     )
     parser_lib_template_score.add_argument("--schema-version", default="stable", help="Schema version")
+    parser_lib_template_score.add_argument(
+        "--project", help="Project root: check against the schema versions pinned in its project.json"
+    )
     parser_lib_template_score.add_argument("--json", action="store_true", help="Print the result as JSON")
 
     parser_lib_template_delete = subparsers_library.add_parser(

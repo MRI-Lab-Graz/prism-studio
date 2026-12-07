@@ -16,7 +16,8 @@ from src.prism_template_validation import (
     validate_template_against_schema,
     with_default_task_name,
 )
-from src.schema_manager import apply_schema_validation_profile, load_schema
+from src.modality_versions import load_schema_for_project
+from src.schema_manager import apply_schema_validation_profile
 from src.survey_export_settings import strip_export_settings
 from src.survey_template_normalization import normalize_survey_template_for_validation
 from src.utils.io import dump_json_text
@@ -56,14 +57,12 @@ class TemplateIncomplete(TemplateInvalid):
 _MISSING_HINTS = {"Technical/Respondent": " – set who answered the questionnaire (self, parent, clinician, …)"}
 
 
-def gate_schema(*, app_root=None, schema_version: str = "stable", project: bool = True) -> dict:
+def gate_schema(*, app_root=None, schema_version: str = "stable", project: bool = True, project_root=None) -> dict:
     """The survey schema a template used for converting (``project=True``: a project copy) or exporting
     (``project=False``: the global fields only) must satisfy."""
     schema = apply_schema_validation_profile(
-        load_schema(
-            "survey",
-            **({"schema_dir": str(Path(app_root) / "schemas")} if app_root else {}),
-            version=schema_version,
+        load_schema_for_project(
+            "survey", project_root, str(Path(app_root) / "schemas") if app_root else None, schema_version
         ),
         profile="project",
     )
@@ -79,14 +78,14 @@ def gate_findings(template: dict, *, source: str, schema: dict) -> list[dict]:
 
 
 def require_complete_template(
-    template: dict, *, source: str, app_root=None, schema_version: str = "stable", project: bool = True
+    template: dict, *, source: str, app_root=None, schema_version: str = "stable", project: bool = True, project_root=None
 ) -> None:
     """Raise ``TemplateIncomplete`` unless ``template`` has every field the survey schema requires and no
     declared-language error. Saving never needs this; using a template does. A template used in a project
     (``project=True``, converting data) is a project copy and needs the project-level fields (Respondent,
     AdministrationMethod, SoftwarePlatform) too; an export of a template (``project=False``) needs the global
     fields only."""
-    schema = gate_schema(app_root=app_root, schema_version=schema_version, project=project)
+    schema = gate_schema(app_root=app_root, schema_version=schema_version, project=project, project_root=project_root)
     errors = [
         {"path": f["path"], "message": f"{f['message']} in {source}{_MISSING_HINTS.get(f['path'], '')}"}
         for f in gate_findings(template, source=source, schema=schema)
@@ -132,9 +131,13 @@ def save_template(
         template, removed = strip_export_settings(template)
         template = normalize_survey_template_for_validation(template)
 
-    schema = load_schema(modality, schema_dir=str(Path(app_root) / "schemas"), version=schema_version)
+    schema = load_schema_for_project(
+        modality, project_root if target == "project" else None, str(Path(app_root) / "schemas"), schema_version
+    )
     if not schema:
         raise FileNotFoundError(f"No schema found for modality={modality} version={schema_version}")
+    if isinstance(template.get("Metadata"), dict) and isinstance(schema.get("version"), str):
+        template = {**template, "Metadata": {**template["Metadata"], "SchemaVersion": schema["version"]}}  # what it was checked against
     relaxed = relaxed or target == "personal"
     if relaxed:
         schema = relax_schema_for_library_template(schema)

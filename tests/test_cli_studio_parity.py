@@ -360,7 +360,7 @@ def test_validating_a_template_answers_the_same_in_the_cli_and_in_studio(tmp_pat
     code = 0
     try:
         cmd_library_template_validate(SimpleNamespace(
-            template=str(source), modality="survey", schema_version="stable", is_global=False, json=True,
+            template=str(source), modality="survey", schema_version="stable", is_global=False, json=True, project=None,
         ))
     except SystemExit as exc:
         code = exc.code
