@@ -94,6 +94,7 @@ class TemplateValidator:
         "AliasOf",
         "Score",
         "ApplicableVersions",
+        "QuestionText",
         "VariantScales",
         "MinValue",
         "MaxValue",

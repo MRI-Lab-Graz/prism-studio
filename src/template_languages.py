@@ -30,6 +30,8 @@ def _text_slots(tpl: dict):
         if key in NOT_ITEMS or not isinstance(item, dict):
             continue
         yield item, "Description"
+        if "QuestionText" in item:
+            yield item, "QuestionText"
         variants = item.get("VariantScales")
         level_sets = [item.get("Levels")] + [s.get("Levels") for s in variants if isinstance(s, dict)] if isinstance(variants, list) else [item.get("Levels")]
         for levels in level_sets:

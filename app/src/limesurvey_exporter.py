@@ -1117,7 +1117,7 @@ def generate_lss_from_customization(
         # otherwise they stay single.
         def _shared_help(q):
             item = _get_question_from_source(q) or q.get("originalData", {})
-            return json.dumps(item.get("Help") or "", sort_keys=True)
+            return json.dumps([item.get("Help") or "", item.get("QuestionText") or ""], sort_keys=True)
 
         merged = []  # [questions, key]
         for q_group in grouped_questions:
@@ -1240,8 +1240,8 @@ def generate_lss_from_customization(
 
                 for lang in languages:
                     m_help = ""
-                    if short_texts_parent:  # ponytail: the template keeps no question text of a short-texts question
-                        m_text = ""
+                    if short_texts_parent:
+                        m_text = _text_in(original_data.get("QuestionText") or "", lang, source_i18n, f"{first_q.get('questionCode')}.QuestionText") or ""
                         m_help = _text_in(original_data.get("Help") or "", lang, source_i18n, f"{first_q.get('questionCode')}.Help") or ""
                     else:
                         m_text = _get_matrix_text(lang)
@@ -1448,6 +1448,9 @@ def generate_lss_from_customization(
                     )
                     if not desc:
                         desc = q.get("description", q_code)
+                    if orig.get("QuestionText") and not tool_ov.get("questionText"):  # exported on its own
+                        stem = _text_in(orig["QuestionText"], lang, i18n_data, f"{q_code}.QuestionText")
+                        desc = f"{stem} {desc}" if stem else desc
                     desc = _apply_ls_styling(desc)
                     h_text = tool_ov.get("helpText") or _text_in(
                         item_help(orig), lang, i18n_data, f"{q_code}.Help"

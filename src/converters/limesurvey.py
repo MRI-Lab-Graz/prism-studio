@@ -679,6 +679,9 @@ def _row_items(q_data, ls_props, languages, language):
 
     def item(texts, extra_levels=None, **props):
         entry = {"Description": texts, "LimeSurvey": {**ls_props, **props}}
+        # arrays keep the question in Study.Instructions, ranking in Description
+        if q_type in ("M", "P", "Q") and any(stem.values()):
+            entry["QuestionText"] = dict(stem)
         if extra_levels:
             entry["Levels"] = extra_levels
         return entry

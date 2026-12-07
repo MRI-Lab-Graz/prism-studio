@@ -67,3 +67,37 @@ def test_renumbering_rewrites_showwhen_too():
     }
     apply_answer_numbers(template, {"A1": "1", "A2": "2"})
     assert template["f"]["ConditionalDisplay"]["showWhen"] == "THQ01 == 1"
+
+
+def _with_stem(source=None):
+    source = source or _lss()
+    changed = source.replace(
+        b"<qid><![CDATA[20]]></qid><question><![CDATA[]]></question>",
+        b"<qid><![CDATA[20]]></qid><question><![CDATA[Before age 18?]]></question>",
+    )
+    assert changed != source
+    [(_info, template)] = _build_questionnaires(changed, "survey")[1]
+    return template
+
+
+def test_the_question_above_the_inputs_is_kept_in_its_own_field_and_exported_again(tmp_path):
+    template = _with_stem()
+    assert template["THQJ01"]["QuestionText"] == {"en": "Before age 18?"}
+    assert template["THQJ01"]["Description"] == {"en": "How often?"}
+    path, _ = _template_file(tmp_path, template)
+    row = _rows(generate_lss([str(path)], language="en", matrix_mode=False))["THQ01J"]
+    assert row["text"] == "Before age 18?" and row["subs"][0] == ("THQJ01", "How often?")
+    [(_info, back)] = _build_questionnaires(generate_lss([str(path)], language="en", matrix_mode=False).encode(), "survey")[1]
+    assert back["THQJ01"]["QuestionText"] == {"en": "Before age 18?"}
+
+
+def test_an_item_exported_alone_still_shows_its_question(tmp_path):
+    root = _export(tmp_path, {"a": _item("Times", QuestionText={"en": "Before age 18?"})})
+    assert any("Before age 18? Times" in (r.findtext("question") or "") for r in root.findall("question_l10ns/rows/row"))
+
+
+def test_removing_a_language_removes_it_from_the_question_text_too():
+    from src.template_languages import _text_slots
+
+    template = {"a": {"Description": "x", "QuestionText": {"en": "q", "de": "f"}}}
+    assert (template["a"], "QuestionText") in list(_text_slots(template))
