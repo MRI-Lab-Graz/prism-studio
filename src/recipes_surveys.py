@@ -23,6 +23,8 @@ import hashlib
 import os
 import re
 import shutil
+import tempfile
+import functools
 import json
 from typing import Any, Dict, Optional, cast
 
@@ -75,6 +77,8 @@ class SurveyRecipesResult:
     raw_only_tasks: tuple[str, ...] = ()
     """Input tasks exported as raw-only because no matching recipe was available."""
     data_warnings: tuple[str, ...] = ()
+    anonymized_count: int = 0
+    mapping_file: Path | None = None
     """Things that look wrong in the scored data (out-of-scale answers, partial sums)."""
 
 
@@ -2010,6 +2014,7 @@ def _finalize_flat_output(
     layout: str,
     output_prism_root: Path,
     fallback_note: str | None,
+    out_dir: Path | None = None,
 ) -> tuple[Path, str | None, list[str]]:
     """Assemble the global flat_rows into a single TSV file (long or wide)."""
     import pandas as pd
@@ -2018,7 +2023,7 @@ def _finalize_flat_output(
     fixed_set = {"participant_id", "session", modality, "run"}
     fixed = ["participant_id", "session"] + (["run"] if has_run else []) + [modality]
     score_cols = sorted({k for r in flat_rows for k in r.keys() if k not in fixed_set})
-    out_root = (
+    out_root = out_dir or (
         output_prism_root
         / "derivatives"
         / ("survey" if modality == "survey" else "biometrics")
@@ -2101,6 +2106,26 @@ def _resolve_variant_for_path(
     return None
 
 
+def _with_staging_dir(func):
+    """Give each run a private folder outside the project, removed afterwards."""
+
+    @functools.wraps(func)
+    def wrapper(**kwargs):
+        with tempfile.TemporaryDirectory(prefix="prism-recipes-") as stage:
+            return func(**kwargs, stage_dir=Path(stage))
+
+    return wrapper
+
+
+def _move_into(source: Path, target_root: Path) -> None:
+    for path in sorted(p for p in source.rglob("*") if p.is_file()):
+        target = target_root / path.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.unlink(missing_ok=True)  # may be a locked git-annex link
+        shutil.move(str(path), str(target))
+
+
+@_with_staging_dir
 def compute_survey_recipes(
     *,
     prism_root: str | Path,
@@ -2119,6 +2144,10 @@ def compute_survey_recipes(
     anonymized: bool = False,
     missing_policy: str = "system-missing",
     missing_numeric_value: float | None = None,
+    mask_questions: bool = False,
+    id_length: int = 8,
+    random_ids: bool = False,
+    stage_dir: Path,
 ) -> SurveyRecipesResult:
     """Compute survey scores in a PRISM dataset using recipes.
 
@@ -2136,14 +2165,14 @@ def compute_survey_recipes(
             merge_all: If True, combine all surveys into one output file.
             include_recipe_prefix: If True, prefix combined-export columns with the
                 recipe name when possible.
-            anonymized: If True, append '_anon' to output subfolder name.
-                This only affects the folder name — it does not anonymize
-                the written data. Callers that want real anonymization
-                (participant-ID pseudonymization, optional question
-                masking) must additionally call `anonymize_recipe_output`
-                on this function's `SurveyRecipesResult.out_root` after it
-                returns; both the CLI's `--anonymized` flag and the Studio
-                GUI's "Anonymize" option do so.
+            anonymized: If True, pseudonymize participant IDs (see
+                `anonymize_recipe_output`) and append '_anon' to the output
+                subfolder.
+            mask_questions: If True, replace question text with "[MASKED]".
+            id_length: Length of the random portion of new pseudonyms.
+            random_ids: If True, pseudonyms are not deterministic.
+                Anonymized or masked output is built in `stage_dir` (set by the
+                decorator) and moved into the project only once it is clean.
             missing_policy: Missing-value export policy for csv/xlsx/sav
                 (system-missing, text-na, text-nan, numeric-sentinel).
             missing_numeric_value: Numeric sentinel used when policy is
@@ -2226,6 +2255,14 @@ def compute_survey_recipes(
         / ("survey" if modality == "survey" else "biometrics")
         / subfolder_name
     )
+    final_root = out_root
+    staged = anonymized or mask_questions
+    if staged:
+        out_root = stage_dir
+        # Carry over hand-edits (see _write_recipes_dataset_description).
+        description = final_root / "dataset_description.json"
+        if description.is_file():
+            shutil.copyfile(description, out_root / description.name)
     flat_rows: list[dict] = []
     flat_key_to_idx: dict[tuple, int] = {}
     nan_report: dict[str, list[str]] = {}
@@ -2829,6 +2866,7 @@ def compute_survey_recipes(
             layout=layout,
             output_prism_root=output_prism_root,
             fallback_note=fallback_note,
+            out_dir=out_root if anonymized else None,
         )
         if flat_nan_cols:
             nan_report["flat_output"] = flat_nan_cols
@@ -2869,6 +2907,37 @@ def compute_survey_recipes(
             applied_recipes=applied_recipes_list, out_path=boilerplate_path, lang=lang
         )
         boilerplate_html_path = boilerplate_path.with_suffix(".html")
+
+    anonymized_count, mapping_file = 0, None
+    if staged:
+        clean = functools.partial(
+            anonymize_recipe_output,
+            dataset_path=output_prism_root,
+            out_format=final_format,
+            id_length=id_length,
+            random_ids=random_ids,
+            anonymize_participant_ids=anonymized,
+            mask_questions=mask_questions,
+        )
+        try:
+            if anonymized:
+                _adopt_legacy_mapping_key(final_root, output_prism_root)
+            anonymized_count, mapping_file = clean(out_root=out_root)
+            if final_root.is_dir():  # what earlier runs left there
+                clean(out_root=final_root)
+        except Exception as e:
+            raise ValueError(f"Anonymization failed: {e}") from e
+        _move_into(out_root, final_root)
+
+        def _final(path: Path | None) -> Path | None:
+            if path is None or not path.is_relative_to(stage_dir):
+                return path
+            return final_root / path.relative_to(stage_dir)
+
+        flat_out_path = _final(flat_out_path)
+        boilerplate_path = _final(boilerplate_path)
+        boilerplate_html_path = _final(boilerplate_html_path)
+        out_root = final_root
 
     if is_datalad_dataset(output_prism_root):
         datalad_executable = resolve_datalad_executable()
@@ -2913,6 +2982,8 @@ def compute_survey_recipes(
         missing_input_tasks=missing_input_tasks,
         raw_only_tasks=tuple(sorted(raw_only_tasks)),
         data_warnings=tuple(data_warnings),
+        anonymized_count=anonymized_count,
+        mapping_file=mapping_file,
     )
 
 
@@ -3141,6 +3212,19 @@ def _anonymize_provenance_sidecars(
             _write_json(path, provenance)
 
 
+def _mapping_key_path(dataset_path: str | Path) -> Path:
+    return Path(dataset_path) / "code" / "anonymization" / "participants_mapping.json"
+
+
+def _adopt_legacy_mapping_key(out_root: Path, dataset_path: str | Path) -> None:
+    """Move a key an older version left in the shareable output folder."""
+    legacy_key = out_root / "participants_mapping.json"
+    target = _mapping_key_path(dataset_path)
+    if legacy_key.exists() and not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(legacy_key), str(target))
+
+
 def anonymize_recipe_output(
     *,
     dataset_path: str | Path,
@@ -3202,6 +3286,8 @@ def anonymize_recipe_output(
         if pd.isna(value):
             return value
         text = str(value).strip()
+        if text in ("", "n/a"):
+            return value
         if text in mapping:
             return mapping[text]
         key = _canonical_pid_for_anonymization(text)
@@ -3260,13 +3346,8 @@ def anonymize_recipe_output(
         # The key re-identifies every participant, so it lives in the project's
         # code/ folder (never exported) and not in the shareable output folder.
         # Same filename: the export code already excludes it by name.
-        mapping_file_path = (
-            Path(dataset_path) / "code" / "anonymization" / "participants_mapping.json"
-        )
-        legacy_key = out_root / "participants_mapping.json"
-        if legacy_key.exists() and not mapping_file_path.exists():
-            mapping_file_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(legacy_key), str(mapping_file_path))
+        mapping_file_path = _mapping_key_path(dataset_path)
+        _adopt_legacy_mapping_key(out_root, dataset_path)
         if mapping_file_path.exists():
             with open(mapping_file_path, "r", encoding="utf-8") as f:
                 mapping_data = json.load(f)
@@ -3281,6 +3362,13 @@ def anonymize_recipe_output(
                 id_length=id_length,
                 deterministic=not random_ids,
             )
+        # Pseudonyms become file names, and both files they come from travel
+        # with a shared project.
+        for anonymized_id in participant_mapping.values():
+            if re.search(r"[/\\:]", anonymized_id) or not anonymized_id.strip("."):
+                raise ValueError(
+                    f"{mapping_file_path}: '{anonymized_id}' is not a valid participant ID"
+                )
         for original_id, anonymized_id in participant_mapping.items():
             key = _canonical_pid_for_anonymization(original_id)
             if key and key not in canonical_mapping:
@@ -3297,7 +3385,7 @@ def anonymize_recipe_output(
             except (OSError, ValueError, json.JSONDecodeError):
                 secret_key = None
 
-    anonymized_count = 0
+    changed_files: set[Path] = set()
 
     def _map_column(frame: Any) -> bool:
         """Pseudonymize `participant_id` in `frame`; True if anything changed."""
@@ -3335,7 +3423,7 @@ def anonymize_recipe_output(
             pyreadstat = _load_pyreadstat()
             df_data, meta = pyreadstat.read_sav(file_path)
             if _map_column(df_data):
-                anonymized_count += 1
+                changed_files.add(path)
 
             if mask_questions:
                 # SAV question text is stored as a variable label; the
@@ -3362,10 +3450,10 @@ def anonymize_recipe_output(
 
         elif suffix in (".csv", ".tsv") and not path.stem.endswith("_codebook"):
             sep = "\t" if suffix == ".tsv" else ","
-            df_data = pd.read_csv(file_path, sep=sep)
+            df_data = pd.read_csv(file_path, sep=sep, dtype=str, keep_default_na=False)
             changed = _map_column(df_data)
             if changed:
-                anonymized_count += 1
+                changed_files.add(path)
 
             if mask_questions and "question" in df_data.columns:
                 df_data["question"] = "[MASKED]"
@@ -3400,11 +3488,31 @@ def anonymize_recipe_output(
                     )
 
             if file_had_participant_ids:
-                anonymized_count += 1
+                changed_files.add(path)
             if mask_questions:
                 _mask_question_sidecars(path, dataset_path)
 
     if anonymize_participant_ids:
+        # The "prism" format names folders and files after the participant.
+        for path in sorted(p for p in out_root.rglob("*") if p.is_file()):
+            relative = path.relative_to(out_root).as_posix()
+            renamed = re.sub(
+                r"(?<![A-Za-z0-9])sub-[A-Za-z0-9]+",
+                lambda m: _map_pid(m.group(0), participant_mapping, canonical_mapping),
+                relative,
+            )
+            if renamed == relative:
+                continue
+            target = out_root / renamed
+            target.parent.mkdir(parents=True, exist_ok=True)
+            path.replace(target)
+            changed_files.discard(path)
+            changed_files.add(target)
+            for parent in path.parents:
+                if parent == out_root or any(parent.iterdir()):
+                    break
+                parent.rmdir()
+
         if minted_ids and mapping_file_path is not None:
             payload = {}
             try:
@@ -3421,7 +3529,7 @@ def anonymize_recipe_output(
             out_root, participant_mapping, canonical_mapping
         )
 
-    return anonymized_count, mapping_file_path
+    return len(changed_files), mapping_file_path
 
 
 def _r_str(value: object) -> str:

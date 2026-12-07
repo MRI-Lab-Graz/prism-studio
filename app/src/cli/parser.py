@@ -1530,7 +1530,7 @@ def build_prism_tools_parsers(
     parser_deriv_surveys.add_argument(
         "--mask-questions",
         action="store_true",
-        help="With --anonymized, also replace question/item text columns with '[MASKED]'",
+        help="Replace question/item text columns with '[MASKED]'",
     )
     parser_deriv_surveys.add_argument(
         "--id-length",
@@ -1645,7 +1645,7 @@ def build_prism_tools_parsers(
     parser_deriv_biometrics.add_argument(
         "--mask-questions",
         action="store_true",
-        help="With --anonymized, also replace question/item text columns with '[MASKED]'",
+        help="Replace question/item text columns with '[MASKED]'",
     )
     parser_deriv_biometrics.add_argument(
         "--id-length",

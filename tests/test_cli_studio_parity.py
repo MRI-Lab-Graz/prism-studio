@@ -863,3 +863,50 @@ def test_marking_a_prism_project_writes_the_same_file_in_the_cli_and_in_studio(t
     marked = (cli_project / "project.json").read_bytes()
     assert b'"PRISM"' in marked
     assert (studio_project / "project.json").read_bytes() == marked
+
+
+@pytest.mark.parametrize("out_format", ["flat", "prism", "csv"])
+def test_anonymized_scores_are_the_same_files_in_the_cli_and_in_studio(tmp_path, capsys, out_format):
+    from flask import Flask
+
+    from src.cli.commands.recipes import cmd_recipes_surveys
+    from src.web.blueprints.tools_recipes_surveys_handlers import handle_api_recipes_surveys
+    from tests.test_recipes_anonymize_every_output import _setup_project
+
+    cli_project, recipes = _setup_project(tmp_path)
+    studio_project = tmp_path / "studio" / cli_project.name
+    shutil.copytree(cli_project, studio_project)
+
+    cmd_recipes_surveys(SimpleNamespace(
+        prism=str(cli_project), repo=str(tmp_path), recipes=str(recipes), survey=None, sessions=None,
+        format=out_format, lang="en", layout="long", anonymized=True, mask_questions=True,
+        id_length=8, random_ids=False,
+    ))
+    # Same secret key, so both draw the same pseudonyms.
+    shutil.copytree(cli_project / "code" / "anonymization", studio_project / "code" / "anonymization")
+    app = Flask(__name__, root_path=str(Path(__file__).resolve().parents[1] / "app"))
+    with app.app_context():
+        response = handle_api_recipes_surveys({
+            "dataset_path": str(studio_project), "recipe_dir": str(recipes), "modality": "survey",
+            "format": out_format, "anonymize": True, "mask_questions": True,
+        })
+
+    assert response.get_json()["ok"] is True
+
+    def _scores(project):
+        root = project / "derivatives" / "survey" / "long_en_anon"
+        return {
+            p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
+            for p in root.rglob("*")
+            if p.suffix in (".tsv", ".csv")
+        }
+
+    assert _scores(cli_project) == _scores(studio_project) != {}
+    assert "sub-001" not in str(_scores(studio_project))
+
+    with app.app_context():
+        mask_only = handle_api_recipes_surveys({
+            "dataset_path": str(studio_project), "recipe_dir": str(recipes), "modality": "survey",
+            "format": out_format, "mask_questions": True,
+        })
+    assert "Masked" in mask_only.get_json()["message"]

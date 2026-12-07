@@ -142,6 +142,10 @@ When scoring runs successfully, outputs may include recipe-specific output folde
 `survey_scores.tsv`, derivative metadata (`dataset_description.json`), and
 methods-related outputs when enabled.
 
+With **Anonymize** (`--anonymized`) every output, including `survey_scores.tsv`, is
+written to the `<layout>_<lang>_anon` folder, with pseudonyms in the data and in file
+names. If anonymizing fails, nothing is written there.
+
 ## Response variability (IRV)
 
 Tick **Add response variability (IRV) per subject** in the Recipe Builder (or add

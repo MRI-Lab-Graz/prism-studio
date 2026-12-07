@@ -46,6 +46,10 @@ def _setup_minimal_project(
     survey_tsv = survey_dir / f"sub-001_ses-1_task-{task_name}_survey.tsv"
     survey_tsv.write_text("Q1\n5\n", encoding="utf-8")
 
+    (project_root / "participants.tsv").write_text(
+        "participant_id\nsub-001\n", encoding="utf-8"
+    )
+
     # Create recipe
     recipe_dir.mkdir(parents=True)
     _write_minimal_recipe(recipe_dir / f"recipe-{task_name}.json", task_name)
@@ -765,6 +769,9 @@ class TestBiometricsModality:
             encoding="utf-8",
         )
 
+        (project_root / "participants.tsv").write_text(
+            "participant_id\nsub-001\n", encoding="utf-8"
+        )
         return project_root, recipe_dir
 
     def test_biometrics_uses_subfolder(self, tmp_path: Path) -> None:

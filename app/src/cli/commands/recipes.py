@@ -8,7 +8,7 @@ from pathlib import Path
 
 from src.config import get_effective_library_paths
 from src.recipe_validation import read_participant_variables, validate_recipe
-from src.recipes_surveys import anonymize_recipe_output, compute_survey_recipes
+from src.recipes_surveys import compute_survey_recipes
 
 _APP_ROOT = Path(__file__).resolve().parents[3]
 
@@ -42,6 +42,9 @@ def run_recipes_job(
     anonymized: bool = False,
     missing_policy: str = "system-missing",
     missing_numeric_value: float | None = None,
+    mask_questions: bool = False,
+    id_length: int = 8,
+    random_ids: bool = False,
 ):
     """Run recipe computation using the same adapter path as prism_tools CLI."""
     return compute_survey_recipes(
@@ -61,40 +64,26 @@ def run_recipes_job(
         anonymized=anonymized,
         missing_policy=missing_policy,
         missing_numeric_value=missing_numeric_value,
+        mask_questions=mask_questions,
+        id_length=id_length,
+        random_ids=random_ids,
     )
 
 
-def _run_anonymization_if_requested(args, *, prism_root: Path, result) -> None:
-    """Anonymize recipe output when --anonymized was passed.
+def _anonymization_options(args) -> dict:
+    return {
+        "mask_questions": bool(getattr(args, "mask_questions", False)),
+        "id_length": int(getattr(args, "id_length", 8)),
+        "random_ids": bool(getattr(args, "random_ids", False)),
+    }
 
-    Shared by cmd_recipes_surveys/cmd_recipes_biometrics so the CLI's
-    --anonymized flag anonymizes participant IDs the same way the Studio
-    GUI's Recipes page "Anonymize" option does, instead of only renaming
-    the output folder (see docs/_archive/GUI_BACKEND_AUDIT_2026-08-07.md,
-    P1-3).
-    """
-    if not bool(getattr(args, "anonymized", False)):
-        return
 
-    mask_questions = bool(getattr(args, "mask_questions", False))
-    id_length = int(getattr(args, "id_length", 8) or 8)
-    random_ids = bool(getattr(args, "random_ids", False))
-
-    try:
-        anonymized_count, mapping_file_path = anonymize_recipe_output(
-            dataset_path=prism_root,
-            out_root=result.out_root,
-            out_format=result.out_format,
-            id_length=id_length,
-            random_ids=random_ids,
-            mask_questions=mask_questions,
+def _print_anonymization(args, result) -> None:
+    if result.mapping_file:
+        print(
+            f"🔒 Anonymized {result.anonymized_count} file(s); mapping: {result.mapping_file}"
         )
-    except Exception as e:
-        print(f"❌ Anonymization failed: {e}")
-        sys.exit(1)
-
-    print(f"🔒 Anonymized {anonymized_count} file(s); mapping: {mapping_file_path}")
-    if mask_questions:
+    if getattr(args, "mask_questions", False):
         print("🔒 Masked question/item text columns")
 
 
@@ -162,11 +151,12 @@ def cmd_recipes_surveys(args):
             anonymized=anonymized,
             missing_policy=missing_policy,
             missing_numeric_value=missing_numeric_value,
+            **_anonymization_options(args),
         )
         print(
             f"✅ Survey recipe scoring complete: {result.written_files} file(s) written"
         )
-        _run_anonymization_if_requested(args, prism_root=prism_root, result=result)
+        _print_anonymization(args, result)
         if result.flat_out_path:
             print(f"   Flat output: {result.flat_out_path}")
         if result.fallback_note:
@@ -264,11 +254,12 @@ def cmd_recipes_biometrics(args):
             anonymized=anonymized,
             missing_policy=missing_policy,
             missing_numeric_value=missing_numeric_value,
+            **_anonymization_options(args),
         )
         print(
             f"✅ Biometric recipe scoring complete: {result.written_files} file(s) written"
         )
-        _run_anonymization_if_requested(args, prism_root=prism_root, result=result)
+        _print_anonymization(args, result)
         if result.flat_out_path:
             print(f"   Flat output: {result.flat_out_path}")
         if result.fallback_note:
