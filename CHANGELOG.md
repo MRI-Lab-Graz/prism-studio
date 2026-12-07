@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A broken template no longer blocks a conversion that does not use it.** The survey converter's preview checked every
+  template in `code/library/survey`, so an outdated template of another questionnaire stopped the conversion of a valid one.
+  Only the templates the conversion uses are checked now.
+
 ### Changed
 - **The Propose changes page looks like the project page.** It has its own heading ("Propose changes"), its fields use the
   theme's field headings (uppercase label, OPTIONAL badge, ⓘ tip that the keyboard reaches) in the
