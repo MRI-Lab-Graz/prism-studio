@@ -295,7 +295,7 @@ def _pick_references(study: dict, lang: str = "en") -> dict:
     return out
 
 
-def _instrument_additional_metadata(study: dict) -> list[str]:
+def _instrument_additional_metadata(study: dict, item_count: int | None = None) -> list[str]:
     if not isinstance(study, dict):
         return []
 
@@ -334,8 +334,7 @@ def _instrument_additional_metadata(study: dict) -> list[str]:
     if scoring_time:
         extras.append(scoring_time)
 
-    item_count = study.get("ItemCount") or study.get("NumberOfItems")
-    if isinstance(item_count, int):
+    if item_count:  # derived by the caller; callers whose text already says "N items" pass none
         extras.append(f"Item count: {item_count}.")
 
     access = (study.get("Access") or "").strip()
@@ -528,9 +527,11 @@ def _get_translation_citation(study: dict) -> str:
 def _count_items(template: dict) -> int | None:
     """Count the number of items in a template.
 
-    Delegates to :func:`get_template_item_count` (canonical + legacy + derived).
-    Returns None if unknown.
+    Delegates to :func:`get_template_item_count` (derived from the items).
+    Returns None if unknown, and for several forms: which one was used is not known here.
     """
+    if len((template.get("Study") or {}).get("VariantDefinitions") or []) > 1:
+        return None
     return get_template_item_count(template)
 
 
@@ -1243,9 +1244,17 @@ def generate_full_methods(
                         sentences.extend(_instrument_additional_metadata(study))
 
                 if not is_brief and study and lang != "de":
-                    subscales = study.get("Subscales") or []
-                    if subscales:
-                        sentences.append(f"The instrument has the subscales: {', '.join(subscales)}.")
+                    from src.recipes_surveys import score_label  # lazy: recipes_surveys imports this module
+
+                    defs = next(
+                        (r.get("score_defs") or [] for r in (processing or {}).get("recipes") or [] if r.get("task") == task_name),
+                        [],
+                    )
+                    defs = [d for d in defs if d.get("Method") != "irv"]  # a response-quality index, not a scale
+                    if len(defs) > 1:  # one total is not a subscale
+                        sentences.append(
+                            f"The instrument has the subscales: {', '.join(score_label(d, lang) for d in defs)}."
+                        )
                     license_text = _get_i18n_text_strict(study.get("License"), lang)
                     # converters write "Proprietary / Copyright protected. Please ensure ..." as a reminder, not a license
                     if license_text and not license_text.upper().startswith(
@@ -1535,7 +1544,7 @@ def generate_methods_text(
                 sentences.append(f"The instrument is based on {refs['primary']}.")
             if refs["translation"]:
                 sentences.append(f"The translation used is {refs['translation']}.")
-            sentences.extend(_instrument_additional_metadata(study))
+            sentences.extend(_instrument_additional_metadata(study, _count_items(s)))
             if sentences:
                 paragraph = " ".join(sentences).strip()
                 text += f"{paragraph}\n"

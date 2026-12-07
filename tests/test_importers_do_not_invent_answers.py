@@ -139,7 +139,7 @@ def test_pavlovia_import_invents_no_respondent_and_declares_its_language():
     assert "Respondent" not in t["Technical"]
     assert t["Metadata"]["SchemaVersion"] == current_survey_schema_version()
     assert t["I18n"]["Languages"] == ["de"]
-    assert t["Study"]["ItemCount"] == 2
+    assert "ItemCount" not in t["Study"]
 
 
 def test_pavlovia_import_without_language_omits_it():

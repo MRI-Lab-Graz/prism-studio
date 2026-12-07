@@ -57,6 +57,14 @@ document.addEventListener('DOMContentLoaded', function () {
         } = mod);
     });
 
+    // Per-language score Label (modules/recipe-builder/score-label.js).
+    let buildLabel, labelInputsFromScore, labelProblem;
+    const scoreLabelReady = import(
+        new URL('./modules/recipe-builder/score-label.js', recipeBuilderScriptUrl).href
+    ).then(mod => {
+        ({ buildLabel, labelInputsFromScore, labelProblem } = mod);
+    });
+
     // What the modality list says: failed vs. empty (modules/recipe-builder/modality-state.js).
     let modalityListState, modalityOptions;
     const modalityStateReady = import(
@@ -646,7 +654,7 @@ document.addEventListener('DOMContentLoaded', function () {
         compatibilityNotice.innerHTML = '';
 
         try {
-            await Promise.all([missingDataReady, recipeMergeReady, formulaScoreReady]);
+            await Promise.all([missingDataReady, recipeMergeReady, formulaScoreReady, scoreLabelReady]);
             const [itemsResponse, recipeResponse] = await Promise.all([
                 fetchWithApiFallback(
                     '/api/recipe-builder/items?task=' + encodeURIComponent(task) +
@@ -668,7 +676,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // Full state reset
             state.allItems         = itemsData.items || [];
             state.participantVariables = itemsData.participant_variables || [];
-            state.inverted         = new Set(itemsData.template_reversed_items || []);
+            state.inverted         = new Set();
             state.scaleRanges      = itemsData.scale_ranges || {};
             state.itemRanges       = itemsData.item_ranges  || {};
             state.itemDescriptions = itemsData.item_descriptions || {};
@@ -711,6 +719,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     '. Reverse scoring may be unreliable for these items.',
                     'warning'
                 );
+            }
+
+            // what the backend says about the template of a recipe not written yet (it wins over the above)
+            if (!recipeData.recipe && (itemsData.warnings || []).length) {
+                showStatus(itemsData.warnings.map(_escHtml).join('<br>'), 'warning');
             }
 
             configureItemInfoLanguageSelector(itemsData.template_language || '');
@@ -782,6 +795,7 @@ document.addEventListener('DOMContentLoaded', function () {
             name:        rawScore.Name        || '',
             method:      method,
             description: rawScore.Description || '',
+            label:       labelInputsFromScore(rawScore),
             formula:     rawScore.Formula     || '',
             items:       Array.isArray(rawScore.Items) ? [...rawScore.Items] : [],
             policy:      policy,
@@ -819,6 +833,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (scale.description) score.Description = scale.description;
         else delete score.Description;
+        const label = buildLabel(scale.label);
+        if (label) score.Label = label;
+        else delete score.Label;
         return score;
     }
 
@@ -1648,7 +1665,7 @@ document.addEventListener('DOMContentLoaded', function () {
         methodSelect.addEventListener('change', syncMethodView);
         syncMethodView();
 
-        body.append(nameRow, methodRow, missingNote, formulaBox.el, dropZone, addSelBtn, descInput);
+        body.append(nameRow, methodRow, missingNote, formulaBox.el, dropZone, addSelBtn, descInput, buildLabelRow(scale));
         if (scale.isLocked && scale.lockReason) {
             const lockNote = document.createElement('div');
             lockNote.className = 'rb-scale-lock-note';
@@ -1657,6 +1674,36 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         card.append(header, body);
         scaleCanvas.appendChild(card);
+    }
+
+    // One text input per template language; English is required for a Label.
+    function buildLabelRow(scale) {
+        const row = document.createElement('div');
+        row.className = 'rb-scale-label mt-1';
+        const title = document.createElement('div');
+        title.className = 'form-text';
+        row.appendChild(title);
+        scale.label = scale.label || {};
+        // also the languages the recipe already has, or one could never be cleared
+        const langs = [...new Set(['en', ...(state.itemDescriptionLanguages || []).map(l => String(l || '').trim()).filter(Boolean), ...Object.keys(scale.label)])];
+        const syncNote = () => {
+            const hasOther = Object.entries(scale.label).some(([l, t]) => l !== 'en' && String(t || '').trim());
+            title.textContent = (!buildLabel(scale.label) && hasOther)
+                ? 'Label: English is needed, otherwise no Label is saved.'
+                : 'Label (shown instead of the score name; English required)';
+        };
+        langs.forEach(lang => {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'form-control form-control-sm rb-scale-label-input mt-1';
+            input.placeholder = `Label (${lang.toUpperCase()})${lang === 'en' ? ' - required' : ''}`;
+            input.value = scale.label[lang] || '';
+            input.disabled = scale.isLocked;
+            input.addEventListener('input', () => { scale.label[lang] = input.value; syncNote(); });
+            row.appendChild(input);
+        });
+        syncNote();
+        return row;
     }
 
     function appendChip(dropZone, scale, item, onItemsChanged) {
@@ -1805,6 +1852,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!selectedTask) {
             showStatus('No ' + modalityTemplateLabel() + ' selected.', 'warning');
             return;
+        }
+
+        for (const scales of Object.values(state.scales)) {
+            for (const sc of scales) {
+                const problem = !sc.isLocked && labelProblem(sc.label);
+                if (problem) { showStatus(`Score ${_escHtml(sc.name || '(unnamed)')}: ${problem}`, 'danger'); return; }
+            }
         }
 
         const recipe = buildRecipeJSON();

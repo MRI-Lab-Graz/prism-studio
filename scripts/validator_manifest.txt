@@ -62,6 +62,7 @@ src/survey_fingerprints.py
 src/survey_localize.py
 src/survey_terms.py
 src/survey_template_drift.py
+src/template_info.py
 src/term_proposal.py
 src/template_languages.py
 src/term_registry.py

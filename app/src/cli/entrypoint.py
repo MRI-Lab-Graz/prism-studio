@@ -141,6 +141,7 @@ from src.cli.commands.recipes import (
     cmd_recipes_formula_check,
     cmd_recipes_formula_latex,
     cmd_recipes_load,
+    cmd_recipes_migrate_reversed,
     cmd_recipes_save,
     cmd_recipes_modalities,
     cmd_recipes_templates,
@@ -391,6 +392,7 @@ def main() -> None:
             "recipes_surveys": cmd_recipes_surveys,
             "recipes_biometrics": cmd_recipes_biometrics,
             "recipes_validate_file": cmd_recipes_validate_file,
+            "recipes_migrate_reversed": cmd_recipes_migrate_reversed,
         },
     )
 

@@ -214,7 +214,6 @@ VARIANT_GROUP_ALIASES = set(GROUP_ALIASES) | {
     "instrument",
 }
 VARIANT_ID_ALIASES = {"variantid", "variant_id", "version", "versionid", "version_id"}
-VARIANT_ITEMCOUNT_ALIASES = {"itemcount", "item_count", "nitems", "items"}
 VARIANT_SCALETYPE_ALIASES = {"scaletype", "scale_type", "variantscale", "variant_scale"}
 VARIANT_DESCRIPTION_ALIASES = {
     "description",
@@ -560,10 +559,6 @@ def _build_variant_definitions(variables, versions, explicit_variant_defs=None):
 
         entry = {"VariantID": variant_id}
 
-        explicit_item_count = _parse_float(raw.get("ItemCount"))
-        if explicit_item_count is not None and float(explicit_item_count).is_integer():
-            entry["ItemCount"] = int(explicit_item_count)
-
         scale_type = _clean_cell(raw.get("ScaleType"))
         if scale_type:
             entry["ScaleType"] = scale_type
@@ -584,15 +579,12 @@ def _build_variant_definitions(variables, versions, explicit_variant_defs=None):
 
         entry = dict(explicit_by_id.get(version_id, {"VariantID": version_id}))
 
-        if "ItemCount" not in entry:
-            entry["ItemCount"] = len(scoped_items)
         if not _clean_cell(entry.get("ScaleType")):
             entry["ScaleType"] = _infer_variant_scale_type(
                 scoped_items, version_id=version_id
             )
         if not _has_non_empty_text(entry.get("Description")):
-            item_count = entry.get("ItemCount", len(scoped_items))
-            entry["Description"] = {"en": f"{version_id} form ({item_count} items)"}
+            entry["Description"] = {"en": f"{version_id} form ({len(scoped_items)} items)"}
 
         definitions.append(entry)
 
@@ -641,7 +633,6 @@ def _extract_variants_sheet_payload(sheets):
     applicable_versions_col = _find_column_name(
         data_rows.columns, APPLICABLE_VERSIONS_ALIASES
     )
-    item_count_col = _find_column_name(data_rows.columns, VARIANT_ITEMCOUNT_ALIASES)
     scale_type_col = _find_column_name(data_rows.columns, VARIANT_SCALETYPE_ALIASES)
     description_col = _find_column_name(data_rows.columns, VARIANT_DESCRIPTION_ALIASES)
     scale_col = _find_column_name(data_rows.columns, SCALE_ALIASES)
@@ -793,10 +784,6 @@ def _extract_variants_sheet_payload(sheets):
 
         for variant_id in variant_ids:
             definition = {"VariantID": variant_id}
-
-            item_count_value = _parse_float(row.get(item_count_col)) if item_count_col else None
-            if item_count_value is not None and float(item_count_value).is_integer():
-                definition["ItemCount"] = int(item_count_value)
 
             if scale_type_value:
                 definition["ScaleType"] = scale_type_value

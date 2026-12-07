@@ -147,7 +147,7 @@ class TestParseLsqXml:
     def test_study_metadata_present(self):
         result = parse_lsq_xml(_MINIMAL_LSQ.encode("utf-8"))
         study = result.get("Study") or {}
-        assert study.get("ItemCount") == 1
+        assert "ItemCount" not in study
         assert "lsq" in (study.get("Description") or "")
 
 
@@ -218,7 +218,7 @@ class TestBuildPrismTemplateFromParsed:
     def test_empty_input_yields_metadata_only_template(self):
         template = _build_prism_template_from_parsed({}, {}, ["en"], "en", "lsq")
         assert template["Technical"]["SoftwarePlatform"] == "LimeSurvey"
-        assert template["Study"]["ItemCount"] == 0
+        assert "ItemCount" not in template["Study"]
 
     def test_multilingual_adds_i18n_section(self):
         template = _build_prism_template_from_parsed(

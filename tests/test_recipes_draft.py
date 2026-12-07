@@ -49,7 +49,7 @@ def _args(project, **kw):
 def test_the_draft_is_the_analysis_of_the_template(project):
     draft = rb.draft_from_template(project, "ads", modality="survey")
     assert draft["items"] == ["ADS01", "ADS02", "ADS03"]
-    assert draft["template_reversed_items"] == ["ADS01"]
+    assert "template_reversed_items" not in draft
     assert draft["items_missing_ranges"] == ["ADS03"]
 
 

@@ -443,6 +443,52 @@ def cmd_recipes_load(args) -> None:
     _print_json({"recipe": found[0], "path": str(found[1])} if found else {"recipe": None})
 
 
+_MIGRATE_REVERSED_LISTS = (
+    "added", "already", "no_scale", "ambiguous_scale", "scale_conflict", "unexpected_flag_type", "no_recipe",
+    "invalid", "unreadable",
+)
+# What needs the user (ambiguous_scale is a subset of no_scale).
+_MIGRATE_REVERSED_ATTENTION = ("no_scale", "scale_conflict", "unexpected_flag_type", "no_recipe", "invalid", "unreadable")
+
+
+def cmd_recipes_migrate_reversed(args) -> None:
+    """Copy each template's Reversed items into its recipe's Transforms.Invert (dry run unless --apply).
+    Exits 1 when anything needs the user."""
+    from src.reversed_migration import migrate_library
+
+    apply = bool(getattr(args, "apply", False))
+    try:
+        results = migrate_library(Path(args.templates), Path(args.recipes), dry_run=not apply)
+    except ValueError as exc:
+        print(f"❌ {exc}")
+        sys.exit(1)
+    totals = dict.fromkeys(_MIGRATE_REVERSED_LISTS, 0)
+    changed = reformatted = 0
+    for result in results:
+        lines = [f"  {key}: {', '.join(result[key])}" for key in _MIGRATE_REVERSED_LISTS if result.get(key)]
+        if result.get("added") and not result.get("scale_conflict") and not result.get("invalid"):
+            changed += 1
+            if result.get("reformatted"):
+                reformatted += 1
+                lines.append("  reformatted: the file was not indent-2 JSON, its layout changes too")
+        for key in _MIGRATE_REVERSED_LISTS:
+            totals[key] += len(result.get(key) or [])
+        if lines:
+            print(result["task"])
+            print("\n".join(lines))
+    labels = {"invalid": "validation errors", "unreadable": "unreadable files"}
+    print(("Applied" if apply else "Dry run (nothing written, use --apply)") + ":")
+    print(f"  templates with Reversed items: {len(results)}")
+    print(f"  recipes {'changed' if apply else 'that would change'}: {changed} ({reformatted} reformatted)")
+    print(f"  tasks without a recipe: {sum(1 for r in results if 'no_recipe' in r)}")
+    for key in _MIGRATE_REVERSED_LISTS:
+        print(f"  {labels.get(key, key + ' items')}: {totals[key]}")
+    attention = sum(totals[key] for key in _MIGRATE_REVERSED_ATTENTION)
+    if attention:
+        print(f"{attention} item(s) need attention")
+        sys.exit(1)
+
+
 def cmd_recipes_formula_check(args) -> None:
     """Evaluate a score formula on sample values (JSON: ok, result, message)."""
     from src.recipes_formula_tools import check_formula, validate_formula_args

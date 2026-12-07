@@ -19,6 +19,7 @@
     "app/schemas/archive/physio/1.2.0.schema.json": "16c7217c030766092a2d73cd79365579dc977952ffc45747f04273d0ac5fd312",
     "app/schemas/archive/physio/1.2.1.schema.json": "4640c76107cd25d39793b9f49ba54a3cbd61df0a932413e6c861885b10f392bb",
     "app/schemas/archive/recipe.survey/1.0.0.schema.json": "6875a1da1a84b495ab866abdfdabd35c8c1602eef8636149290c12a54b1661e7",
+    "app/schemas/archive/recipe.survey/1.0.1.schema.json": "eb189c53b0e5b1312958fa118054f67fc66726fcdc35a4a97cd186115bba1237",
     "app/schemas/archive/survey/1.1.1.schema.json": "0f4e812b4fce6004d80e391b2a84588fff5f2e06d12353d9471ccff9c82371df",
     "app/schemas/archive/survey/2.0.0.schema.json": "f7c569751463f915f9c94ef4fd150a3ce409b930774abe9883f1f5e3d60a6a6f",
     "app/schemas/archive/survey/2.1.0.schema.json": "816159227b362debe53c881b398614de9d7c1c8691416215975febf512cdb7c8",
@@ -35,7 +36,7 @@
     "app/schemas/stable/environment.schema.json": "d891b3ca180bc1fa654a919948db6f0fd94f93dc65164d99cf88582f3095b1f4",
     "app/schemas/stable/events.schema.json": "1b2cd87d95b16e210ce2070d3029c9b680dc5ee3b89caf266e50d13971202ec2",
     "app/schemas/stable/physio.schema.json": "4be861d6a1cf0cf3c6bd4efb49e4f71b8338de400f740cd3d6ec2d460f30711c",
-    "app/schemas/stable/recipe.survey.schema.json": "eb189c53b0e5b1312958fa118054f67fc66726fcdc35a4a97cd186115bba1237",
+    "app/schemas/stable/recipe.survey.schema.json": "063a25e0a3f34a8ba02f983d577cd41ec425e23958808b43b14ac4f7e3f4b982",
     "app/schemas/stable/survey.schema.json": "76509232d671cc23a2af4523586511b91ecf3e6799e0a9860b5dcca8cdf490f2",
     "app/schemas/v0.1/dataset_description.schema.json": "4adbaad54bad705f37fb6d3a41b34af85ef732fd2248067ae0b5fd25185ebd87",
     "app/schemas/v0.1/survey.schema.json": "00d3da4d4a38c42fc3db87e1a861e937a7280169dfd90ff4d6c6fe36188e5900",
@@ -54,7 +55,7 @@
     "docs/specs/instrument-ids.md": "59c3eb938bcf9db0ad373ba952d23d184e0906eb84f026e4f6e258b74ab345cb",
     "docs/specs/mappings.md": "f215121a0754d566adeaa7af63953552f300555a9664193178aebf80e412bab6",
     "docs/specs/physio.md": "b9a08f26b9d73c94e1bb513b82248493236da9bef98c9ae19a35035a0f83e9fd",
-    "docs/specs/survey.md": "183a46130402f7200a85f2bf1de71622ca4305eea1573b006ca80084b3839935",
+    "docs/specs/survey.md": "2b837e859e8b84d5bc8bf89de7660a1bf984c42e971e47da8c96d6abc7de415b",
     "official/library/NOTICE_SPECIFICATION.md": "9f272dcd569b51b287fda46a73c3dca7bcfaf9dca9fe604b1f3d651cc025ea04",
     "official/library/mappings/biosample/crp.json": "aac16faacb4fe112824d3878915af3c2d02ae21bc43366678ca374eb1cb1b02c",
     "official/library/mappings/biosample/estradiol.json": "0d914d0a3591041de639c66a5aec7ea21bd742943b1e3a1605a0808721f0d179",
@@ -318,5 +319,5 @@
     "scripts/specification/term_proposal.py": "809acebf280f7a57ed1e124c4a5cc2d97e614a7e82fbc4eba24eb95aa1fcd5d2"
   },
   "repository": "MRI-Lab-Graz/prism-specification",
-  "tag": "v1.5.28"
+  "tag": "v1.5.29"
 }

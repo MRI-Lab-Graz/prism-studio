@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://prism.org/schemas/recipe/survey/v1.0.1",
-  "version": "1.0.1",
+  "$id": "https://prism.org/schemas/recipe/survey/v1.0.2",
+  "version": "1.0.2",
   "title": "Survey Recipe Schema",
   "description": "Schema for survey scoring and analysis recipes. Recipes define transformations, score calculations, and psychometric properties separate from survey metadata.",
   "type": "object",
@@ -123,6 +123,13 @@
           "Formula": {
             "type": "string",
             "description": "Custom formula (when Method is 'custom')"
+          },
+          "Label": {
+            "type": "object",
+            "properties": {"en": {"type": "string", "minLength": 1}},
+            "required": ["en"],
+            "additionalProperties": {"type": "string"},
+            "description": "Display name per language (English required, other language codes optional)"
           },
           "Description": {
             "type": "string",

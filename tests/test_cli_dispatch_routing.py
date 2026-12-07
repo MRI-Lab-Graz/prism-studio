@@ -145,6 +145,7 @@ DISPATCH_CASES = [
     (dict(command="recipes", kind="biometrics"), "recipes_biometrics"),
     (dict(command="recipes", kind="biometric"), "recipes_biometrics"),
     (dict(command="recipes", kind="validate-file"), "recipes_validate_file"),
+    (dict(command="recipes", kind="migrate-reversed"), "recipes_migrate_reversed"),
 ]
 
 ALL_HANDLER_KEYS = sorted({key for _, key in DISPATCH_CASES})

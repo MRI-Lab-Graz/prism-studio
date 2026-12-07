@@ -205,7 +205,7 @@ def _build(survey: dict, split: str, language: str | None = None) -> list[tuple[
         for el in els:
             for item_id, item in _expand(el, lang, lambda text, el=el: notes.append(f"{name} / '{el['name']}': {text}")):
                 template[item_id] = item
-        template["Study"]["ItemCount"] = count = len(template) - 3  # not Technical, Study, Metadata
+        count = len(template) - 3  # not Technical, Study, Metadata
         if lang:  # the file names no language itself: without one it is not invented
             template["I18n"] = {"Languages": [lang]}
         results.append(({"key": key, "name": name, "item_count": count}, template, notes))

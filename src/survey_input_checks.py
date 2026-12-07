@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
+from src.template_info import count_items
 from src.code_maps import without_project_code_maps
 from src.converters.file_reader import expected_delimiter_for_suffix
 from src.survey_library_resolution import resolve_survey_library
@@ -137,7 +138,11 @@ def collect_multivariant_tasks_from_library(
             "versions": versions,
             "default_version": default_version,
             "selected_version": requested_versions.get(task_name, default_version),
-            "variant_definitions": study.get("VariantDefinitions", []),
+            "variant_definitions": [
+                {**d, "ItemCount": count_items(payload, d.get("VariantID"))}
+                for d in study.get("VariantDefinitions") or []
+                if isinstance(d, dict)
+            ],
         }
     return result
 

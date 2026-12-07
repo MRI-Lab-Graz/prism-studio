@@ -1707,6 +1707,15 @@ def build_prism_tools_parsers(
         "--json", action="store_true", help="Emit machine-readable JSON"
     )
 
+    parser_recipes_migrate_reversed = recipes_subparsers.add_parser(
+        "migrate-reversed",
+        help="Copy each survey template's Reversed items into its recipe's Transforms.Invert. "
+        "Dry run by default; items without one clear scale range are reported, never guessed.",
+    )
+    parser_recipes_migrate_reversed.add_argument("--templates", required=True, help="Folder of survey templates (survey-<task>.json)")
+    parser_recipes_migrate_reversed.add_argument("--recipes", required=True, help="Folder of survey recipes (recipe-<task>.json)")
+    parser_recipes_migrate_reversed.add_argument("--apply", action="store_true", help="Write the recipes (default: only show what would change)")
+
     for _name, _help in (
         ("templates", "List the templates the Recipe Builder offers (JSON)"),
         ("draft", "What a new recipe for a task starts from: items, descriptions, scale ranges (JSON)"),
