@@ -149,6 +149,13 @@ def test_anonymizing_replaces_the_ids_consistently_and_keeps_the_scores(app_page
     out = scored_project / "derivatives/survey/long_en_anon"
 
     run_and_wait_for(app_page, out / "e2e_demo.csv")
+    originals = {"sub-P001", "sub-P002"}
+
+    def rewritten():  # the scores are written first and the IDs replaced afterwards
+        found = [row[0] for row in read_rows(out / "e2e_demo.csv")[1:]]
+        return len(found) == 3 and not originals & set(found)
+
+    assert eventually(rewritten, app_page), read_rows(out / "e2e_demo.csv")
 
     rows = read_rows(out / "e2e_demo.csv")[1:]
     ids = [row[0] for row in rows]
