@@ -1551,7 +1551,6 @@ def build_prism_tools_parsers(
     )
     parser_deriv_surveys.add_argument(
         "--missing-numeric-value",
-        type=float,
         help="Numeric sentinel used when --missing-policy is numeric-sentinel (e.g., -99)",
     )
 
@@ -1629,7 +1628,6 @@ def build_prism_tools_parsers(
     )
     parser_deriv_biometrics.add_argument(
         "--missing-numeric-value",
-        type=float,
         help="Numeric sentinel used when --missing-policy is numeric-sentinel (e.g., -99)",
     )
     parser_deriv_biometrics.add_argument(
