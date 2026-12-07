@@ -58,14 +58,14 @@ def test_shortened_answer_code_is_used_in_condition(tmp_path):
     assert _relevance(root, "THQ02") == '((THQ01.NAOK == "cores"))'
 
 
-def test_old_raw_reference_is_reported_and_always_shown(tmp_path, caplog):
+def test_old_raw_reference_is_reported_and_passed_through(tmp_path, caplog):
     expr = '693582X59737X795583.NAOK == "A1"'
     with caplog.at_level(logging.WARNING):
         root = _export(tmp_path, {
             "THQ01": _item("Glasses?", {"1": "yes", "2": "no"}),
             "THQ02": _item("Which?", Relevance=expr),
         })
-    assert _relevance(root, "THQ02") == "1"
+    assert _relevance(root, "THQ02") == expr  # passed through, as before the translator
     assert any(f"THQ02: {expr}" in r.getMessage() for r in caplog.records)
 
 
@@ -75,7 +75,7 @@ def test_condition_referencing_a_later_item_is_reported(tmp_path, caplog):
             "THQ02": _item("Which?", Relevance="THQ01 == 1"),
             "THQ01": _item("Glasses?", {"1": "yes", "2": "no"}),
         })
-    assert _relevance(root, "THQ02") == "1"
+    assert _relevance(root, "THQ02") == "THQ01 == 1"
     assert any("THQ02: THQ01 == 1" in r.getMessage() for r in caplog.records)
 
 
@@ -92,7 +92,7 @@ def test_conditional_item_is_never_grouped_into_a_matrix(tmp_path, caplog):
         assert "THQ02" in titles and _relevance(root, "THQ02") == '((THQ00.NAOK == "2"))'
         if first_conditional:
             assert _relevance(root, "THQ01") == '((THQ00.NAOK == "1"))'
-        assert not [r for r in caplog.records if "Condition not exported" in r.getMessage()]
+        assert not [r for r in caplog.records if "Condition not translated" in r.getMessage()]
 
 
 def test_matrix_round_trip_keeps_relevance(tmp_path):
@@ -116,7 +116,7 @@ def test_unexported_condition_is_returned_in_warnings(tmp_path):
     }), encoding="utf-8")
     warnings = []
     generate_lss([str(path)], language="en", matrix_mode=False, warnings=warnings)
-    assert warnings == ["Condition not exported, question is always shown: THQ02: THQ01 == 1"]
+    assert warnings == ["Condition not translated, written as it is (check it in LimeSurvey): THQ02: THQ01 == 1"]
 
 
 def test_a_caller_collecting_warnings_does_not_get_them_logged_too(tmp_path, caplog):
@@ -130,7 +130,7 @@ def test_a_caller_collecting_warnings_does_not_get_them_logged_too(tmp_path, cap
     with caplog.at_level(logging.WARNING):
         generate_lss([str(path)], language="en", matrix_mode=False, warnings=warnings)
     assert len(warnings) == 1
-    assert not [r for r in caplog.records if "Condition not exported" in r.getMessage()]
+    assert not [r for r in caplog.records if "Condition not translated" in r.getMessage()]
 
 
 def test_export_warning_header_is_capped():
@@ -205,7 +205,7 @@ def test_condition_on_the_other_option_is_reported(tmp_path):
         "THQ02": _item("Which other?", Relevance='THQ01 == "other"'),
     }), encoding="utf-8")
     root = DET.fromstring(generate_lss([str(path)], language="en", matrix_mode=False, warnings=warnings))
-    assert _relevance(root, "THQ02") == "1"
+    assert _relevance(root, "THQ02") == 'THQ01 == "other"'
     assert any('THQ02: THQ01 == "other"' in w for w in warnings)
 
 

@@ -721,7 +721,7 @@ def test_limesurvey_export_warnings_are_the_same_in_the_cli_and_in_studio(tmp_pa
             ),
             {},
         )
-    expected = "Condition not exported, question is always shown: follow: gate == 1"
+    expected = "Condition not translated, written as it is (check it in LimeSurvey): follow: gate == 1"
     cli_lines = [line.removeprefix("Warning: ") for line in capsys.readouterr().out.splitlines() if line.startswith("Warning: ")]
     assert cli_lines == [expected]
     assert unquote(response.headers["X-Export-Warnings"]).splitlines() == [expected]

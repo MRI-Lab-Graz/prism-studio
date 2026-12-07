@@ -543,15 +543,15 @@ item IDs and answer codes, never LimeSurvey question IDs.
 - On export, these items become one multiple short text question again (`THQ01J`, the condition on the question),
   when at least two of them follow each other and all have the same condition; its sub-question codes stay as they
   were (`THQJ01`, up to 15 characters, otherwise shortened to 5), so a round trip keeps the item names. Otherwise they
-  stay separate text questions: an item with a condition of its own, a lone item, or cells of a two-dimensional array.
-- **Export** writes `Relevance` back with the codes actually used in the survey. A conditional item is never grouped
-  into a matrix, so its condition always has a question of its own to sit on. A condition on a question that was
+  stay separate text questions: an item with a different condition from its neighbours, a lone item, or cells of a two-dimensional array.
+- **Export** writes `Relevance` back with the codes actually used in the survey. Items are grouped into a matrix only
+  when they share one condition. A condition on a question that was
   grouped into a matrix uses LimeSurvey's matrix-row variable (for example `MTHQ01_THQ01.NAOK`); this form has not
   been tested in a live LimeSurvey.
 - **Not translated**: anything else (functions, comparisons other than `==`/`!=`, a source question in another group
   when importing split by group, an unknown item). On import the condition is dropped and noted
-  (`<group> / <question>: condition <expression> was not imported`); on export the item is always shown and the CLI
-  prints `Warning: Condition not exported, ...` lines; Studio shows the same lines in the page (quick export alert,
+  (`<group> / <question>: condition <expression> was not imported`); on export the expression is written as it is
+  (check it in LimeSurvey) and the CLI prints `Warning: Condition not translated, ...` lines; Studio shows the same lines in the page (quick export alert,
   customizer banner).
 - A template imported before this existed may hold a raw reference such as `693582X59737X795583.NAOK`. It cannot be
   repaired in place: import the `.lsa`/`.lss` again.

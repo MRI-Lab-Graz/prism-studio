@@ -441,7 +441,8 @@ def _build_relevance_equation(q_data, ls_codes, value_codes, unresolved, item):
 
     ``ls_codes`` / ``value_codes`` hold the question codes and answer codes already written; a
     condition that names anything else (a later item, a raw LimeSurvey question ID) or is not
-    translatable is added to ``unresolved`` as "<item>: <expr>" (``item``: its PRISM code) and the item is always shown.
+    translatable is added to ``unresolved`` as "<item>: <expr>" (``item``: its PRISM code) and written as it
+    is: it may be an expression LimeSurvey understands (``age >= 18``).
     """
     from src.survey_relevance import to_limesurvey
 
@@ -451,7 +452,7 @@ def _build_relevance_equation(q_data, ls_codes, value_codes, unresolved, item):
     translated = to_limesurvey(expr, ls_codes, value_codes)
     if translated is None:
         unresolved.append(f"{item}: {expr}")
-        return "1"
+        return expr
     return translated
 
 
@@ -1528,7 +1529,7 @@ def generate_lss_from_customization(
         _fill_metadata_cells(meta_cells, metadata_kwargs, code_map)
 
     for entry in unresolved:
-        message = f"Condition not exported, question is always shown: {entry}"
+        message = f"Condition not translated, written as it is (check it in LimeSurvey): {entry}"
         if warnings is None:  # a caller that collects them reports them itself
             logger.warning(message)
         else:

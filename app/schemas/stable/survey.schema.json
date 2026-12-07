@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://prism.org/schemas/survey/v2.1.7",
-  "version": "2.1.7",
+  "$id": "https://prism.org/schemas/survey/v2.1.8",
+  "version": "2.1.8",
   "x-prism": {
     "projectOnlyRequired": {
       "Technical": ["Respondent", "AdministrationMethod", "SoftwarePlatform"]
@@ -536,6 +536,10 @@
           "Help": {
             "type": ["string", "object"],
             "description": "Help text shown with the question"
+          },
+          "QuestionText": {
+            "type": ["string", "object"],
+            "description": "The question shared by the items of one multi-part question (for example several text inputs under one question). Description holds the item's own text."
           },
           "RecallPeriod": {
             "type": ["string", "object"],
