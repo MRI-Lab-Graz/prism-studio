@@ -1718,7 +1718,10 @@ def _drive_roots(bitmask: int) -> list[dict]:
 
 
 def _is_hidden(entry) -> bool:
-    """Dot-name, or the Windows hidden/system attribute ($RECYCLE.BIN, AppData...)."""
+    """Dot-name, or the Windows hidden attribute ($RECYCLE.BIN, AppData...).
+
+    Not the system attribute alone: Nextcloud sets it on its sync folder.
+    """
     if entry.name.startswith("."):
         return True
     try:
@@ -1726,7 +1729,7 @@ def _is_hidden(entry) -> bool:
         attrs = getattr(entry.stat(follow_symlinks=False), "st_file_attributes", 0)
     except OSError:
         return False
-    return bool(attrs & 0x6)  # FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
+    return bool(attrs & 0x2)  # FILE_ATTRIBUTE_HIDDEN
 
 
 @tools_bp.route("/api/fs/browse")
