@@ -28,7 +28,7 @@ the project-local copy is what matters.
 - **Items** are their own top-level keys (e.g. `DEMO01`, `DEMO03`). Required:
   `Description` (string or object with an `en` key). Optional: `Levels` (response
   options, numeric keys, each a string or i18n object — keep level text as plain
-  labels, scoring logic belongs in recipe files), `Reversed` (boolean), `Range`
+  labels, scoring logic belongs in recipe files), `Range`
   (`{"min": 0, "max": 100}`), `DataType`, `Required`, `Instructions`, `Aliases`,
   `AliasOf`.
 
@@ -54,8 +54,7 @@ the project-local copy is what matters.
   },
   "DM01": {
     "Description": "Current mood",
-    "Levels": { "0": "Very positive", "1": "Mostly positive", "2": "Neutral", "3": "Mostly negative" },
-    "Reversed": false
+    "Levels": { "0": "Very positive", "1": "Mostly positive", "2": "Neutral", "3": "Mostly negative" }
   }
 }
 ```
@@ -142,8 +141,7 @@ ERRORS (2):
 Error types returned by the API: **`json_parse`** (unparseable — trailing commas,
 missing quotes, unescaped characters); **`missing_study`** (no `Study` section);
 **`study_validation`** (missing required fields, invalid formats/types);
-**`item_validation`** (not an object, missing `Description`, invalid `Levels`/
-`Reversed`); **`i18n_validation`** (missing language keys, invalid codes,
+**`item_validation`** (not an object, missing `Description`, invalid `Levels`); **`i18n_validation`** (missing language keys, invalid codes,
 inconsistent translations).
 
 Template validation is separate from dataset validation — use them together:
@@ -213,3 +211,6 @@ using the `Questions` structure — both forms are valid).
 - [Template Editor](studio/template_editor.md)
 - [Survey Import](studio/converter_survey.md)
 - [Validator](studio/validator.md) · [specs/survey](specs/survey)
+
+Reversal is not part of a template: reverse-coded items are set in the recipe (`Transforms.Invert`).
+Old templates that still carry an item `Reversed` flag validate; convert them with `recipes migrate-reversed`.

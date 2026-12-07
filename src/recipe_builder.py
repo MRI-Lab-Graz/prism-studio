@@ -466,31 +466,6 @@ def extract_item_ranges_from_template(json_path: str, *, modality: str) -> dict:
     return result
 
 
-def extract_template_reversed_items(json_path: str, *, modality: str) -> list[str]:
-    """Return item IDs with template flag Reversed=true."""
-    path = Path(json_path)
-    if not path.is_file():
-        return []
-    try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
-    except Exception:
-        return []
-    if not isinstance(data, dict):
-        return []
-
-    items_src = _template_item_map(data, modality=modality)
-    reversed_items: list[str] = []
-    for item_id, item_def in items_src.items():
-        if item_id in _RESERVED_KEYS or not isinstance(item_def, dict):
-            continue
-        if item_def.get("_exclude", False):
-            continue
-        if bool(item_def.get("Reversed", False)):
-            reversed_items.append(item_id)
-    return reversed_items
-
-
 def extract_items_missing_ranges_from_template(
     json_path: str, *, modality: str
 ) -> list[str]:
@@ -608,6 +583,17 @@ def save_recipe_to_project(
         set(extract_items_from_template(matched_template["full_path"], modality=modality))
         or None
     )
+    for score in recipe.get("Scores") or []:
+        label = score.get("Label") if isinstance(score, dict) else None
+        if isinstance(label, dict):
+            score["Label"] = {
+                lang: text.strip() if isinstance(text, str) else text
+                for lang, text in label.items()
+                if not isinstance(text, str) or text.strip()
+            }
+            if not score["Label"]:
+                del score["Label"]
+
     validation_errors = validate_recipe(
         recipe,
         known_items=known_items,
@@ -688,7 +674,7 @@ def list_builder_modalities(dataset_path) -> list[dict]:
 
 
 def draft_from_template(dataset_path, task: str, *, modality: str = "survey", include_global: bool = False, global_root=None) -> dict:
-    """What a new recipe for ``task`` starts from: its items, descriptions, scale ranges, reversed items, study metadata."""
+    """What a new recipe for ``task`` starts from: its items, descriptions, scale ranges, study metadata."""
     templates = find_templates(str(dataset_path), modality=modality, include_global=include_global, global_root=global_root)
     match = next((t for t in templates if t["task"] == task), None)
     if match is None:
@@ -699,8 +685,11 @@ def draft_from_template(dataset_path, task: str, *, modality: str = "survey", in
     )
     items = extract_items_from_template(path, modality=modality)
     item_names = {item.lower() for item in items}
+    from src.reversed_migration import legacy_reversal_warnings  # lazy: that module imports this one
+
     return {
         "items": items,
+        "warnings": legacy_reversal_warnings(path) if modality == "survey" else [],
         # an item of the same name wins, so such a column is not offered
         "participant_variables": [
             name for name in read_participant_variables(dataset_path) if name.lower() not in item_names
@@ -711,10 +700,14 @@ def draft_from_template(dataset_path, task: str, *, modality: str = "survey", in
         "template_language": template_language,
         "scale_ranges": detect_scale_ranges(path, modality=modality),
         "item_ranges": extract_item_ranges_from_template(path, modality=modality),
-        "template_reversed_items": extract_template_reversed_items(path, modality=modality),
         "items_missing_ranges": extract_items_missing_ranges_from_template(path, modality=modality),
         "template_metadata": extract_template_study_metadata(path, modality=modality),
     }
+
+
+def recipe_file_names(task: str, *, modality: str) -> tuple[str, str]:
+    """The file names a recipe for ``task`` may have, in the order they are looked up."""
+    return (f"recipe-{task}.json", f"recipe-{task}_{modality}.json")
 
 
 def load_recipe(dataset_path, task: str, *, modality: str = "survey") -> tuple[dict, Path] | None:
@@ -723,7 +716,7 @@ def load_recipe(dataset_path, task: str, *, modality: str = "survey") -> tuple[d
         raise RecipeSaveError("Invalid task")
     root = Path(dataset_path)
     for folder in (root / "code" / "recipes" / modality, root / "recipe" / modality):
-        for name in (f"recipe-{task}.json", f"recipe-{task}_{modality}.json"):
+        for name in recipe_file_names(task, modality=modality):
             if (candidate := folder / name).is_file():
                 return json.loads(candidate.read_text(encoding="utf-8")), candidate
     return None

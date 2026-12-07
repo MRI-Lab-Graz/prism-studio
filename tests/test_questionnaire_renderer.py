@@ -314,3 +314,14 @@ def test_every_answer_in_the_word_file_is_in_the_preview():
         for label in ("Female", "Male", "Other", "Language 7"):
             if label in text:
                 assert label in html
+
+
+def test_reversed_item_flag_is_not_marked_in_print(likert_template):
+    """Reversal is a recipe fact; a questionnaire for participants never marks it."""
+    import io
+    from docx import Document
+    from src.questionnaire_renderer import render_questionnaire_docx, render_questionnaire_html
+
+    docx_text = "\n".join(p.text for p in Document(io.BytesIO(render_questionnaire_docx(likert_template, language="en").getvalue())).paragraphs)
+    assert "(R)" not in docx_text
+    assert "(R)" not in render_questionnaire_html(likert_template, language="en")

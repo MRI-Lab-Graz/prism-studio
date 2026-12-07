@@ -266,35 +266,6 @@ class TemplateValidator:
                                 )
                             )
 
-                # 6c. VariantDefinitions.ItemCount must match actual item count for that version
-                if isinstance(variant_defs, list):
-                    for vd in variant_defs:
-                        if not isinstance(vd, dict):
-                            continue
-                        vid = vd.get("VariantID", "")
-                        declared_count = vd.get("ItemCount")
-                        if vid and declared_count is not None:
-                            actual_count = sum(
-                                1
-                                for idef in items.values()
-                                if isinstance(idef, dict)
-                                and isinstance(idef.get("ApplicableVersions"), list)
-                                and vid in idef["ApplicableVersions"]
-                            )
-                            if actual_count > 0 and actual_count != declared_count:
-                                errors.append(
-                                    TemplateValidationError(
-                                        file=file_name,
-                                        error_type="study_validation",
-                                        message=(
-                                            f"VariantDefinitions '{vid}': ItemCount={declared_count} "
-                                            f"but {actual_count} item(s) have this version in "
-                                            f"ApplicableVersions"
-                                        ),
-                                        severity="warning",
-                                    )
-                                )
-
                 for item_id, item_def in items.items():
                     if not isinstance(item_def, dict):
                         continue
@@ -437,28 +408,6 @@ class TemplateValidator:
                         file=file_name,
                         error_type="study_validation",
                         message="Study.DOI should start with '10.' or 'https://doi.org/'",
-                        severity="warning",
-                    )
-                )
-
-        if "NumberOfItems" in study_data and study_data["NumberOfItems"]:
-            if not isinstance(study_data["NumberOfItems"], int):
-                errors.append(
-                    TemplateValidationError(
-                        file=file_name,
-                        error_type="study_validation",
-                        message="Study.NumberOfItems must be an integer",
-                        severity="warning",
-                    )
-                )
-
-        if "ItemCount" in study_data and study_data["ItemCount"]:
-            if not isinstance(study_data["ItemCount"], int):
-                errors.append(
-                    TemplateValidationError(
-                        file=file_name,
-                        error_type="study_validation",
-                        message="Study.ItemCount must be an integer",
                         severity="warning",
                     )
                 )

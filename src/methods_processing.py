@@ -23,11 +23,11 @@ def processing_summary(project_path: Path) -> dict:
             continue
         survey = recipe.get("Survey") if isinstance(recipe, dict) else None
         task = (survey or {}).get("TaskName") if isinstance(survey, dict) else None
-        scores = [
-            str(s["Name"]) for s in (recipe.get("Scores") or []) if isinstance(s, dict) and s.get("Name")
-        ]
-        if task and scores:
-            recipes.append({"task": str(task), "scores": scores})
+        defs = [s for s in (recipe.get("Scores") or []) if isinstance(s, dict) and s.get("Name")]
+        if task and defs:
+            recipes.append(
+                {"task": str(task), "scores": [str(s["Name"]) for s in defs], "score_defs": defs}
+            )
     return {
         "recipes": recipes,
         "software": {"prism_version": __version__, "modality_schemas": read_pins(project_path)[0]},

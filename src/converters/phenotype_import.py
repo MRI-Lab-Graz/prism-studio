@@ -6,7 +6,7 @@ thing: every phenotype/*.tsv file becomes one PRISM task with no acquisition
 variant, every non-structural column becomes a survey item with only the
 metadata the phenotype .json sidecar (if any) actually provides - there is
 no attempt to fuzzy-match columns against the instrument library or to
-recover scale semantics (Reversed, MinValue/MaxValue, ...) that were never
+recover scale semantics (MinValue/MaxValue, ...) that were never
 present in phenotype/ to begin with. Import is designed to run
 automatically and silently (see ProjectManager.init_on_existing_bids), so
 it must never guess in a way that could silently misrepresent data.
@@ -80,7 +80,6 @@ def _build_minimal_sidecar(
         column_meta = phenotype_sidecar.get(column)
         item_def: dict[str, Any] = {
             "Description": column,
-            "Reversed": False,
         }
         if isinstance(column_meta, dict):
             if column_meta.get("Description"):

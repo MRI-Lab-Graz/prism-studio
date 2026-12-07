@@ -418,12 +418,6 @@ def render_questionnaire_docx(
                 dr = p.add_run(desc)
                 dr.font.size = Pt(base_font)
 
-                if item.get("Reversed"):
-                    rr = p.add_run(" (R)")
-                    rr.font.size = Pt(base_font - 3)
-                    rr.font.color.rgb = LIGHT_GRAY
-                    rr.italic = True
-
                 # Radio cells with circles
                 for ci in range(n_cols):
                     rc = row.cells[ci + 1]
@@ -459,12 +453,6 @@ def render_questionnaire_docx(
             desc = _get_localized(item.get("Description"), language)
             dr = p.add_run(desc)
             dr.font.size = Pt(base_font)
-
-            if item.get("Reversed"):
-                rr = p.add_run(" (R)")
-                rr.font.size = Pt(base_font - 3)
-                rr.font.color.rgb = LIGHT_GRAY
-                rr.italic = True
 
             # Item instructions
             item_instr = _get_localized(item.get("Instructions"), language)
@@ -605,9 +593,8 @@ def render_questionnaire_html(
 
     def label(key, item, num):
         code = f' <span style="color:#999;font-size:0.8rem;">[{esc(key)}]</span>' if show_codes else ""
-        reversed_ = ' <em style="color:#999;font-size:0.8rem;">(R)</em>' if item.get("Reversed") else ""
         desc = esc(_get_localized(item.get("Description"), language))
-        return f'<span style="font-weight:700;color:#1f8b5c;">{num}.</span>{code} {desc}{reversed_}'
+        return f'<span style="font-weight:700;color:#1f8b5c;">{num}.</span>{code} {desc}'
 
     num = 0
     for group_type, block in _question_groups(

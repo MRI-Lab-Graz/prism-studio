@@ -2546,27 +2546,9 @@
           hdr.appendChild(rmBtn);
           card.appendChild(hdr);
 
-          // ItemCount + ScaleType row
+          // ScaleType row
           const detailRow = document.createElement('div');
           detailRow.className = 'd-flex gap-3 align-items-center mb-2 flex-wrap';
-
-          // ItemCount
-          const icLabel = document.createElement('label');
-          icLabel.className = 'form-label mb-0 small';
-          icLabel.textContent = 'ItemCount';
-          const icInput = document.createElement('input');
-          icInput.type = 'number';
-          icInput.className = 'form-control form-control-sm';
-          icInput.style.width = '80px';
-          icInput.min = '0';
-          icInput.value = (def.ItemCount !== undefined && def.ItemCount !== null) ? def.ItemCount : '';
-          icInput.addEventListener('change', () => {
-            const n = parseInt(icInput.value, 10);
-            def.ItemCount = isNaN(n) ? null : n;
-            markTemplateDirty(); renderJsonDiff();
-          });
-          detailRow.appendChild(icLabel);
-          detailRow.appendChild(icInput);
 
           // ScaleType
           const stLabel = document.createElement('label');
@@ -2620,7 +2602,7 @@
         addBtn.innerHTML = '<i class="fas fa-plus me-1"></i>Add variant definition';
         addBtn.addEventListener('click', () => {
           if (!Array.isArray(targetObj[name])) targetObj[name] = defsArr;
-          defsArr.push({ VariantID: singleVersionId || '', ItemCount: 0, ScaleType: 'likert', Description: { en: '' } });
+          defsArr.push({ VariantID: singleVersionId || '', ScaleType: 'likert', Description: { en: '' } });
           markTemplateDirty(); renderJsonDiff(); renderDefs();
         });
         container.appendChild(addBtn);
@@ -2696,7 +2678,7 @@
         let changed = false;
         v.forEach(vid => {
           if (vid && !existingIds.has(vid)) {
-            existingDefs.push({ VariantID: vid, ItemCount: 0, ScaleType: 'likert', Description: { en: `${vid} form` } });
+            existingDefs.push({ VariantID: vid, ScaleType: 'likert', Description: { en: `${vid} form` } });
             existingIds.add(vid);
             changed = true;
           }
@@ -4068,14 +4050,6 @@
     numSpan.textContent = `${num}.`;
     codeEl.appendChild(numSpan);
     codeEl.appendChild(document.createTextNode(' ' + key));
-    if (item.Reversed === true) {
-      const badge = document.createElement('span');
-      badge.className = 'badge preview-badge-reversed ms-1';
-      badge.textContent = 'R';
-      badge.title = 'Reversed';
-      codeEl.appendChild(document.createTextNode(' '));
-      codeEl.appendChild(badge);
-    }
     const isMandatory = item.LimeSurvey?.mandatory === true || item.Required === true || item.Mandatory !== false;
     if (isMandatory) {
       const star = document.createElement('span');
@@ -4176,14 +4150,6 @@
       }
       tdItem.appendChild(descSpan);
 
-      if (item.Reversed === true) {
-        const badge = document.createElement('span');
-        badge.className = 'badge preview-badge-reversed ms-1';
-        badge.style.fontSize = '0.65rem';
-        badge.textContent = 'R';
-        badge.title = 'Reversed';
-        tdItem.appendChild(badge);
-      }
       tr.appendChild(tdItem);
 
       // Radio cells

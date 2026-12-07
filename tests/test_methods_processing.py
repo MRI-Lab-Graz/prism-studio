@@ -23,7 +23,8 @@ def _recipe(root, name, task, scores):
 def test_recipes_listed_with_scores(tmp_path):
     _recipe(tmp_path, "dass21", "dass21", ["Depression", "Anxiety"])
     s = processing_summary(tmp_path)
-    assert s["recipes"] == [{"task": "dass21", "scores": ["Depression", "Anxiety"]}]
+    assert [(r["task"], r["scores"]) for r in s["recipes"]] == [("dass21", ["Depression", "Anxiety"])]
+    assert [d["Name"] for d in s["recipes"][0]["score_defs"]] == ["Depression", "Anxiety"]
     assert s["software"]["prism_version"]
 
 

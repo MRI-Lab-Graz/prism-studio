@@ -125,7 +125,7 @@ ERROR_CODES: Dict[str, Dict[str, str]] = {
     },
     "PRISM008": {
         "message": "Template consistency error",
-        "fix_hint": "Check that ItemCount matches actual questions, Subscale items exist, ReverseCodedItems exist, and Levels keys are within MinValue/MaxValue range",
+        "fix_hint": "Check that Subscale items exist, ReverseCodedItems exist, and Levels keys are within MinValue/MaxValue range",
     },
     "PRISM010": {
         "message": "Missing project.json at project root",

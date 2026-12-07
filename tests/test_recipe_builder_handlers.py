@@ -123,7 +123,7 @@ def test_recipe_builder_items_include_item_descriptions(tmp_path):
     }
     assert data["item_description_languages"] == ["de", "en"]
     assert data["template_language"] == "en"
-    assert data["template_reversed_items"] == ["ADS01"]
+    assert "template_reversed_items" not in data
     assert data["items_missing_ranges"] == ["ADS04"]
 
 
@@ -624,3 +624,32 @@ def test_recipe_builder_global_root_prefers_configured_library(tmp_path, monkeyp
 
     with app.test_request_context():
         assert handlers._global_library_root() == custom.resolve()
+
+
+def test_recipe_builder_save_keeps_score_label(tmp_path):
+    app, handlers = _build_app_and_handlers()
+    _write_recipe_builder_template(tmp_path, "ads")
+
+    recipe = {
+        "RecipeVersion": "1.0",
+        "Kind": "survey",
+        "Survey": {"TaskName": "ads"},
+        "Scores": [
+            {
+                "Name": "ads_total",
+                "Method": "mean",
+                "Items": ["ADS01", "ADS02"],
+                "Label": {"en": "Total", "de": "Summe"},
+            }
+        ],
+    }
+
+    with app.test_request_context("/api/recipe-builder/save"):
+        response, status_code = handlers.handle_api_recipe_builder_save(
+            {"dataset_path": str(tmp_path), "recipe": recipe}
+        )
+
+    assert status_code == 200
+    saved_path = tmp_path / "code" / "recipes" / "survey" / "recipe-ads.json"
+    saved = json.loads(saved_path.read_text(encoding="utf-8"))
+    assert saved["Scores"][0]["Label"] == {"en": "Total", "de": "Summe"}

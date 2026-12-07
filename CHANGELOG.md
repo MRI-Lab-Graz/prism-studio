@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Scoring facts live in the recipe, not in the survey template.** Reversed items are read only from the recipe (`Transforms.Invert`); the template's `Reversed` flag no longer prefills the Recipe Builder or prints "(R)". `prism_tools.py recipes migrate-reversed --templates <dir> --recipes <dir>` (add `--apply` to write) copies the flags into existing recipes; **a template with flagged items and no recipe yet only gets a warning, so mark those items when you build the recipe.** Item counts are counted from the items (no stored `ItemCount`), the methods text takes subscale names from the recipe's scores (new `Label` per language, English required), and leaves out the item count for a template with several forms. Needs specification v1.5.29.
+
 ### Added
 - **Conditional questions survive LimeSurvey export and import**: an item's `Relevance` is written into the `.lss` with the question and answer codes the survey really has, and `.lss` conditions come back as `Relevance`; items that were sub-questions of a "multiple short texts" question are one question again. Only `==`/`!=` comparisons joined by and/or are translated; **every condition that cannot be translated is reported and the question is then always shown**, so read those warnings. See `docs/LIMESURVEY_INTEGRATION.md`.
 
