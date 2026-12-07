@@ -122,7 +122,7 @@ describe('long note lists', () => {
         expect(shown).not.toContain('note 6</li>');
         expect(folded).toContain('Show 7 more');
         expect(folded).toContain('note 12</li>');
-        expect(html).toContain('Check after import:</strong> (12)');
+        expect(html).toContain('Check after import: (12)</strong>');
     });
 
     it('keep the import notes when there are language warnings too', async () => {
