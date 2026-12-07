@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **The Propose changes page looks like the project page.** It has its own heading ("Propose changes"), its fields use the
+  theme's field headings (uppercase label, OPTIONAL badge, ⓘ tip that the keyboard reaches, on every page now) in the
+  project page's field size, and the side menu's group headings are small again. The theme now colours `alert-primary`,
+  `alert-secondary`, `alert-light` and the active list item in Studio green and grey, so no page shows Bootstrap's blue.
 - **Scoring facts live in the recipe, not in the survey template.** Reversed items are read only from the recipe (`Transforms.Invert`); the template's `Reversed` flag no longer prefills the Recipe Builder or prints "(R)". `prism_tools.py recipes migrate-reversed --templates <dir> --recipes <dir>` (add `--apply` to write) copies the flags into existing recipes; **a template with flagged items and no recipe yet only gets a warning, so mark those items when you build the recipe.** Item counts are counted from the items (no stored `ItemCount`), the methods text takes subscale names from the recipe's scores (new `Label` per language, English required), and leaves out the item count for a template with several forms. Needs specification v1.5.29.
 
 ### Added

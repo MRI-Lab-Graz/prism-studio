@@ -74,3 +74,9 @@ def test_tally_with_project_fields_matches():
 
 def test_project_tier_label_matches():
     _same("fieldLabelHtml", "field_label", {"text": "Respondent", "tier": "project"}, text="Respondent", tier="project")
+
+
+def test_field_label_names_its_field():
+    html = _js("fieldLabelHtml", {"text": "Unit", "forId": "spec-m-units"})
+    assert 'for="spec-m-units"' in html
+    _same("fieldLabelHtml", "field_label", {"text": "Unit", "forId": "spec-m-units"}, text="Unit", for_id="spec-m-units")

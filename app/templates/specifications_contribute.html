@@ -1,6 +1,15 @@
 {% extends "specifications.html" %}
+{% from "includes/ui/macros.html" import page_header, field_label %}
 
 {% block title %}PRISM Studio - Contribute to the specification{% endblock %}
+
+{% block page_header %}
+    {{ page_header(
+        'fas fa-lightbulb',
+        'Propose changes',
+        'Your data is not fully known to PRISM yet? Choose the kind of data, compare it with an accepted example and say what is missing, then share it with the PRISM community. Nothing is sent from this page.'
+    ) }}
+{% endblock %}
 
 {% block article %}
 <div class="card" id="spec-contribute"
@@ -18,13 +27,9 @@
      data-check-kind-name-url="{{ url_for('specification_contribute.check_kind_name') }}"
      data-new-kind-form-url="https://github.com/MRI-Lab-Graz/prism-specification/issues/new?template=propose-new-kind-of-data.yml">
     <div class="card-body">
-        <p class="text-muted">
-            Your data is not fully known to PRISM yet? Choose the kind of data, compare it with an accepted example
-            and say what is missing, then share it with the PRISM community. Nothing is sent from this page.
-        </p>
         <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
             <div class="mw-100">
-                <label class="form-label" for="spec-kind">What kind of data?</label>
+                {{ field_label('What kind of data?', for_id='spec-kind') }}
                 <select id="spec-kind" class="form-select w-auto mw-100">
                     <option value="" selected disabled>Choose the kind of data…</option>
                     <option value="new-kind">➕ Nothing fits: a new kind of data</option>
@@ -46,36 +51,36 @@
                 validate these files. Plan for this before your study starts.
             </p>
             <div class="mb-3">
-                <label class="form-label" for="spec-nk-measured">What is measured</label>
+                {{ field_label('What is measured', for_id='spec-nk-measured') }}
                 <input id="spec-nk-measured" type="text" class="form-control" autocomplete="off" placeholder="e.g. Skin temperature at the wrist, sampled every 10 seconds">
             </div>
             <div class="mb-3">
-                <label class="form-label" for="spec-nk-device">Device or lab (optional)</label>
+                {{ field_label('Device or lab', tier='optional', for_id='spec-nk-device') }}
                 <input id="spec-nk-device" type="text" class="form-control" autocomplete="off" placeholder="e.g. Wrist sensor, model and software if you know them">
             </div>
             <div class="mb-3">
-                <label class="form-label" for="spec-nk-holds">What one file holds</label>
+                {{ field_label('What one file holds', for_id='spec-nk-holds') }}
                 <input id="spec-nk-holds" type="text" class="form-control" autocomplete="off" placeholder="e.g. One night of one participant">
             </div>
             <div class="mb-3">
-                <label class="form-label" for="spec-nk-row">What one row is (optional)</label>
+                {{ field_label('What one row is', tier='optional', for_id='spec-nk-row') }}
                 <input id="spec-nk-row" type="text" class="form-control" autocomplete="off" placeholder="e.g. One temperature reading with its time">
             </div>
             <div class="mb-3">
-                <label class="form-label" for="spec-nk-sample">A sample file, as your device or lab writes it</label>
+                {{ field_label('A sample file, as your device or lab writes it', for_id='spec-nk-sample') }}
                 <textarea id="spec-nk-sample" class="form-control font-monospace" rows="6"></textarea>
                 <div id="spec-nk-sample-help" class="form-text">A few rows with the header line, exactly as your device or lab writes them. Use made-up data only — no real participant data.</div>
-                <label class="form-label small mt-2 mb-0" for="spec-nk-file">Or pick a text file</label>
-                <input id="spec-nk-file" type="file" class="form-control form-control-sm" accept=".txt,.csv,.tsv,.json,text/*">
+                <div class="mt-2">{{ field_label('Or pick a text file', for_id='spec-nk-file') }}</div>
+                <input id="spec-nk-file" type="file" class="form-control" accept=".txt,.csv,.tsv,.json,text/*">
             </div>
             <div class="mb-3">
-                <label class="form-label" for="spec-nk-name">Suggested name (optional)</label>
+                {{ field_label('Suggested name', tier='optional', for_id='spec-nk-name') }}
                 <input id="spec-nk-name" type="text" class="form-control w-auto" maxlength="32" autocomplete="off" spellcheck="false">
                 <div id="spec-nk-name-feedback" class="invalid-feedback d-block text-danger" hidden></div>
                 <div class="form-text">Lowercase letters and digits, e.g. skintemp. Names BIDS or PRISM already use are refused.</div>
             </div>
             <div class="mb-3">
-                <label class="form-label" for="spec-nk-closest">Closest kind of data (optional)</label>
+                {{ field_label('Closest kind of data', tier='optional', for_id='spec-nk-closest') }}
                 <select id="spec-nk-closest" class="form-select w-auto">
                     <option value="" selected>Not given</option>
                 </select>
@@ -95,8 +100,8 @@
                     <div class="col-md-6">
                         <h3 class="h6">Accepted example</h3>
                         <div id="spec-template-box" class="mb-2" hidden>
-                            <label class="form-label small mb-0" for="spec-template">Example</label>
-                            <select id="spec-template" class="form-select form-select-sm w-auto"></select>
+                            {{ field_label('Example', for_id='spec-template') }}
+                            <select id="spec-template" class="form-select w-auto"></select>
                         </div>
                         <p id="spec-no-example" class="small text-muted mb-0" hidden>No accepted example yet for this kind of data.</p>
                     </div>
@@ -134,11 +139,11 @@
             </div>
 
             <div class="mb-3" id="spec-m-group-box" hidden>
-                <label class="form-label" for="spec-m-group">Group of measurements</label>
+                {{ field_label('Group of measurements', for_id='spec-m-group') }}
                 <select id="spec-m-group" class="form-select w-100"></select>
             </div>
             <div class="mb-3">
-                <label class="form-label" for="spec-m-pick">Your measurement</label>
+                {{ field_label('Your measurement', for_id='spec-m-pick') }}
                 <select id="spec-m-pick" class="form-select w-100"></select>
                 <div id="spec-m-detail" class="form-text"></div>
             </div>
@@ -148,15 +153,15 @@
             <form id="spec-m-form" class="mb-4" hidden>
                 <div class="row g-2">
                     <div class="col-12">
-                        <label class="form-label small mb-0" for="spec-m-name">Name of the measurement</label>
-                        <input id="spec-m-name" type="text" class="form-control form-control-sm" autocomplete="off">
+                        {{ field_label('Name of the measurement', for_id='spec-m-name') }}
+                        <input id="spec-m-name" type="text" class="form-control" autocomplete="off">
                     </div>
                     <div class="col-12">
-                        <label class="form-label small mb-0" for="spec-m-description">Description, one sentence</label>
-                        <input id="spec-m-description" type="text" class="form-control form-control-sm" autocomplete="off">
+                        {{ field_label('Description, one sentence', for_id='spec-m-description') }}
+                        <input id="spec-m-description" type="text" class="form-control" autocomplete="off">
                     </div>
                     <div class="col-12" id="spec-m-kind-box" hidden>
-                        <span class="form-label small d-block mb-0">What does it record?</span>
+                        {{ field_label('What does it record?') }}
                         <div class="form-check form-check-inline">
                             <input class="form-check-input" type="radio" name="spec-m-kind" id="spec-m-kind-unit" value="unit" checked>
                             <label class="form-check-label small" for="spec-m-kind-unit">A number with a unit</label>
@@ -167,38 +172,38 @@
                         </div>
                     </div>
                     <div class="col-md-4" id="spec-m-units-box">
-                        <label class="form-label small mb-0" for="spec-m-units">Unit</label>
-                        <select id="spec-m-units" class="form-select form-select-sm"></select>
-                        <input id="spec-m-units-other" type="text" class="form-control form-control-sm mt-1" aria-label="Your unit" autocomplete="off" hidden>
+                        {{ field_label('Unit', for_id='spec-m-units') }}
+                        <select id="spec-m-units" class="form-select"></select>
+                        <input id="spec-m-units-other" type="text" class="form-control mt-1" aria-label="Your unit" autocomplete="off" hidden>
                     </div>
                     <div class="col-md-4" id="spec-m-specimen-box">
-                        <label class="form-label small mb-0" for="spec-m-specimen">Sample type</label>
-                        <select id="spec-m-specimen" class="form-select form-select-sm"></select>
+                        {{ field_label('Sample type', for_id='spec-m-specimen') }}
+                        <select id="spec-m-specimen" class="form-select"></select>
                         <div class="form-text">Not in the list? Choose "Missing: add a value…" for Specimen type above.</div>
                     </div>
                     <div class="col-md-8" id="spec-m-levels-box" hidden>
-                        <label class="form-label small mb-0" for="spec-m-levels">The values: one CODE=LABEL per line</label>
-                        <textarea id="spec-m-levels" class="form-control form-control-sm" rows="3" placeholder="c=clear"></textarea>
+                        {{ field_label('The values: one CODE=LABEL per line', for_id='spec-m-levels') }}
+                        <textarea id="spec-m-levels" class="form-control" rows="3" placeholder="c=clear"></textarea>
                     </div>
                     <div class="col-md-4" id="spec-m-form-group-box" hidden>
-                        <label class="form-label small mb-0" for="spec-m-form-group">Group (optional)</label>
-                        <select id="spec-m-form-group" class="form-select form-select-sm"></select>
+                        {{ field_label('Group', tier='optional', for_id='spec-m-form-group') }}
+                        <select id="spec-m-form-group" class="form-select"></select>
                     </div>
                     <details class="col-12" id="spec-m-optional">
                         <summary class="small">Optional details</summary>
                         <div class="row g-2 mt-0">
                             <div class="col-md-6">
-                                <label class="form-label small mb-0" for="spec-m-aliases">Other names, separated by commas</label>
-                                <input id="spec-m-aliases" type="text" class="form-control form-control-sm" autocomplete="off">
+                                {{ field_label('Other names, separated by commas', for_id='spec-m-aliases') }}
+                                <input id="spec-m-aliases" type="text" class="form-control" autocomplete="off">
                             </div>
                             <div class="col-12">
-                                <label class="form-label small mb-0" for="spec-m-links">Links to other databases: one VOCABULARY=URL per line</label>
-                                <textarea id="spec-m-links" class="form-control form-control-sm" rows="2" placeholder="loinc=https://loinc.org/2276-4"></textarea>
+                                {{ field_label('Links to other databases: one VOCABULARY=URL per line', for_id='spec-m-links') }}
+                                <textarea id="spec-m-links" class="form-control" rows="2" placeholder="loinc=https://loinc.org/2276-4"></textarea>
                                 <div class="form-text">For example loinc, snomed or chebi. The maintainers check each address against the vocabulary.</div>
                             </div>
                             <div class="col-md-6" id="spec-m-cf-box" hidden>
-                                <label class="form-label small mb-0" for="spec-m-cf">CF standard name</label>
-                                <input id="spec-m-cf" type="text" class="form-control form-control-sm" autocomplete="off" placeholder="air_temperature">
+                                {{ field_label('CF standard name', for_id='spec-m-cf') }}
+                                <input id="spec-m-cf" type="text" class="form-control" autocomplete="off" placeholder="air_temperature">
                             </div>
                         </div>
                     </details>
