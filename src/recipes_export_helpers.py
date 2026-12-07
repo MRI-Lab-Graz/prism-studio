@@ -19,6 +19,7 @@ from src.utils.io import write_json as _write_json_local
 _MISSING_TEXT_TOKENS = {"", "n/a", "na", "nan", "none", "null"}
 
 _SPSS_VARIABLE_MAX_LENGTH = 64
+_SPSS_MAX_FORMAT_WIDTH = 40
 
 
 def _ensure_dir_local(path: Path) -> Path:
@@ -263,6 +264,36 @@ def _apply_missing_export_policy(
             out[col] = out[col].fillna(sentinel)
 
     return out
+
+
+def _build_sav_missing_ranges(df: Any, *, missing_policy: str, missing_numeric_value: float | None) -> dict:
+    """Declare the numeric sentinel as a user-defined missing value in every numeric column that holds it."""
+    import pandas as pd
+
+    if missing_policy != "numeric-sentinel":  # the job has already validated the policy and the number
+        return {}
+    sentinel = float(missing_numeric_value)
+    return {
+        col: [sentinel]
+        for col in df.columns
+        if pd.api.types.is_numeric_dtype(df[col]) and bool((df[col] == sentinel).any())
+    }
+
+
+def _build_sav_variable_format(df: Any) -> dict:
+    """SPSS stores every number as a double and shows it with two decimals (1 as 1.00) unless told otherwise:
+    columns holding only whole numbers get an integer display format."""
+    import pandas as pd
+
+    formats = {}
+    for col in df.columns:
+        values = df[col].dropna() if pd.api.types.is_numeric_dtype(df[col]) else None
+        if values is None or values.empty or not bool((values % 1 == 0).all()):
+            continue
+        width = max(8, len(str(int(values.abs().max()))) + 1)
+        if width <= _SPSS_MAX_FORMAT_WIDTH:  # wider than SPSS allows: keep its default instead of failing the export
+            formats[col] = f"F{width}.0"
+    return formats
 
 
 _ID_COLUMNS = {"participant_id", "session", "run"}

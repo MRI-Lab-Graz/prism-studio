@@ -672,6 +672,8 @@ from src.recipes_export_helpers import (  # noqa: E402
     _apply_missing_export_policy,
     _build_sav_value_labels,
     _build_sav_variable_measure,
+    _build_sav_missing_ranges,
+    _build_sav_variable_format,
     _build_spss_rename_map,
     _coerce_value_labeled_columns_for_sav,
     _normalize_declared_data_type,
@@ -1862,6 +1864,12 @@ def _export_recipe_aggregated(
                 else None,
                 variable_value_labels=sav_val_labels if sav_val_labels else None,
                 variable_measure=sav_variable_measure if sav_variable_measure else None,
+                variable_format=_build_sav_variable_format(df_for_sav) or None,
+                missing_ranges=_build_sav_missing_ranges(
+                    df_for_sav,
+                    missing_policy=missing_policy,
+                    missing_numeric_value=missing_numeric_value,
+                ) or None,
             )
             _write_codebook_json(
                 codebook_json_path,
@@ -2832,6 +2840,12 @@ def compute_survey_recipes(
                     else None,
                     variable_value_labels=sav_val_labels if sav_val_labels else None,
                     variable_measure=sav_variable_measure if sav_variable_measure else None,
+                    variable_format=_build_sav_variable_format(combined_for_sav) or None,
+                    missing_ranges=_build_sav_missing_ranges(
+                        combined_for_sav,
+                        missing_policy=missing_policy,
+                        missing_numeric_value=missing_numeric_value,
+                    ) or None,
                 )
             except Exception as e:
                 # Clean up potential 0-byte .sav file left by failed write

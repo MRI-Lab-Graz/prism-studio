@@ -175,39 +175,12 @@ def handle_api_recipes_surveys(data: dict):
     boilerplate = bool(data.get("boilerplate", False))
     merge_all = bool(data.get("merge_all", False))
     include_recipe_prefix = bool(data.get("include_recipe_prefix", True))
-    missing_policy = (
-        (data.get("missing_policy") or "system-missing").strip().lower()
-        if isinstance(data.get("missing_policy"), str)
-        else str(data.get("missing_policy") or "system-missing").strip().lower()
-    )
-    if missing_policy not in {
-        "system-missing",
-        "text-na",
-        "text-nan",
-        "numeric-sentinel",
-    }:
-        return (
-            jsonify(
-                {
-                    "error": "Invalid missing_policy. Use one of: system-missing, text-na, text-nan, numeric-sentinel."
-                }
-            ),
-            400,
-        )
+    missing_policy = str(data.get("missing_policy") or "system-missing").strip().lower()  # the job validates it
     missing_numeric_value, missing_numeric_error = _parse_missing_numeric_value(
         data.get("missing_numeric_value")
     )
     if missing_numeric_error:
         return jsonify({"error": missing_numeric_error}), 400
-    if missing_policy == "numeric-sentinel" and missing_numeric_value is None:
-        return (
-            jsonify(
-                {
-                    "error": "missing_numeric_value is required when missing_policy is numeric-sentinel."
-                }
-            ),
-            400,
-        )
     anonymize = bool(data.get("anonymize", False))
     mask_questions = bool(data.get("mask_questions", False))
     id_length, id_length_error = _parse_id_length(data.get("id_length", 8))
