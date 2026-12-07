@@ -13,13 +13,13 @@
   };
   const PROJECT_TIP = 'Set when the questionnaire is used in a project';
 
-  // Field heading: tier badge, label text, hover tip. All parts but the text are optional.
-  function fieldLabelHtml({ text, tier, tip }) {
+  // Field heading: tier badge, label text, hover tip, the id of its field. All parts but the text are optional.
+  function fieldLabelHtml({ text, tier, tip, forId }) {
     const t = TIERS[tier];
-    return '<label class="form-label studio-field-label">'
+    return `<label class="form-label studio-field-label"${forId ? ` for="${esc(forId)}"` : ''}>`
       + (t ? `<span class="badge ${t[0]}"${tier === 'project' ? ` title="${PROJECT_TIP}"` : ''}>${t[1]}</span> ` : '')
       + esc(text)
-      + (tip ? ` <span class="info-tip text-muted" data-bs-toggle="tooltip" title="${esc(tip)}">&#9432;</span>` : '')
+      + (tip ? ` <span class="info-tip text-muted" tabindex="0" data-bs-toggle="tooltip" title="${esc(tip)}">&#9432;</span>` : '')
       + '</label>';
   }
 

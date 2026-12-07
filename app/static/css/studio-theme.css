@@ -171,6 +171,10 @@
     font-size: 1.06rem;
 }
 
+.studio-theme .studio-page-shell .h6 {
+    font-size: 1rem;
+}
+
 .studio-theme .studio-page-shell > .row:first-child h2,
 .studio-theme .page-header h2,
 .studio-theme .studio-page-header h1 {
@@ -604,6 +608,30 @@
     background-color: var(--studio-semantic-info-soft);
     border-color: #b9e3cc;
     color: #1f6f47;
+}
+
+.studio-theme .alert-primary {
+    background-color: var(--studio-semantic-primary-soft);
+    border-color: #b9e3cc;
+    color: #1f6f47;
+}
+
+.studio-theme .alert-secondary,
+.studio-theme .alert-light {
+    background-color: var(--studio-brand-primary-soft);
+    border-color: var(--studio-border-soft);
+    color: var(--studio-brand-primary);
+}
+
+/* Bootswatch paints links in an alert white, unreadable on these soft backgrounds. */
+.studio-theme :is(.alert-primary, .alert-secondary, .alert-light) a:not(.btn) {
+    color: inherit;
+}
+
+.studio-theme .list-group-item.active {
+    background-color: var(--studio-semantic-primary);
+    border-color: var(--studio-semantic-primary);
+    color: #fff;
 }
 
 .studio-theme .alert-warning {
