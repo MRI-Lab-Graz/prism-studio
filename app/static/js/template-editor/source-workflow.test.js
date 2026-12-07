@@ -102,13 +102,46 @@ describe('save notes', () => {
         }, escapeHtml);
         expect(html).toContain('Still to fill in');
         expect(html).toContain('Technical/Respondent is missing');
-        expect(html).toContain('Removed from the template');
+        expect(html).toContain('Export settings taken out of the template');
         expect(html).toContain('&lt;b&gt;moved&lt;/b&gt;');
     });
 
     it('is empty when nothing is missing or removed', () => {
         expect(saveNotesHtml({ missing: [], removed: [] }, escapeHtml)).toBe('');
         expect(saveNotesHtml({}, escapeHtml)).toBe('');
+    });
+});
+
+describe('long note lists', () => {
+    const lines = Array.from({ length: 12 }, (_, i) => `note ${i + 1}`);
+
+    it('show the first five and fold the rest', () => {
+        const html = importNotesHtml(lines, (s) => s);
+        const [shown, folded] = html.split('<details');
+        expect(shown).toContain('note 5</li>');
+        expect(shown).not.toContain('note 6</li>');
+        expect(folded).toContain('Show 7 more');
+        expect(folded).toContain('note 12</li>');
+        expect(html).toContain('Check after import:</strong> (12)');
+    });
+
+    it('keep the import notes when there are language warnings too', async () => {
+        const alerts = [];
+        const el = { disabled: false, classList: { add() {}, remove() {} } };
+        await validateCurrent({
+            modalityEl: { value: 'survey' }, schemaEl: { value: 'stable' },
+            getCurrentProjectPath: () => '', projectContextRequestToken: 0, isProjectContextCurrent: () => true,
+            getExportWordButton: () => null, currentTemplate: { Technical: { Language: 'en' } },
+            hasExplicitTemplate: true, btnDownload: el, btnSave: el, escapeHtml: (s) => s,
+            apiPost: async () => ({ ok: true, language_warnings: [{ message: 'lang note' }] }),
+            showAlert: (type, html) => alerts.push(html),
+        }, { notes: ['import note'] });
+        expect(alerts.at(-1)).toContain('import note');
+        expect(alerts.at(-1)).toContain('lang note');
+    });
+
+    it('do not fold a short list', () => {
+        expect(importNotesHtml(lines.slice(0, 5), (s) => s)).not.toContain('<details');
     });
 });
 

@@ -218,23 +218,30 @@ export async function loadNewTemplate(context, { initial = false } = {}) {
   context.renderJsonDiff();
 }
 
+// One note box under the result. A long list shows its first lines, the rest folds out.
+const NOTES_SHOWN = 5;
+function noteBoxHtml(title, itemsHtml, kind = 'warning') {
+  if (itemsHtml.length === 0) {
+    return '';
+  }
+  const ul = (items) => `<ul class="mb-0">${items.join('')}</ul>`;
+  const rest = itemsHtml.slice(NOTES_SHOWN);
+  const heading = `<strong>${title}</strong>${rest.length ? ` (${itemsHtml.length})` : ''}`;
+  const folded = rest.length ? `<details><summary>Show ${rest.length} more</summary>${ul(rest)}</details>` : '';
+  return `<div class="alert alert-${kind} mt-2 mb-0">${heading}${ul(itemsHtml.slice(0, NOTES_SHOWN))}${folded}</div>`;
+}
+
 // What the import could not represent (LimeSurvey): shown with the validation result, which
 // replaces the import summary right after an import.
 export function importNotesHtml(notes, escapeHtml) {
-  if (!notes || notes.length === 0) {
-    return '';
-  }
-  const items = notes.map((note) => `<li>${escapeHtml(note)}</li>`).join('');
-  return `<div class="alert alert-warning mt-2 mb-0"><strong>Check after import:</strong><ul class="mb-0">${items}</ul></div>`;
+  return noteBoxHtml('Check after import:', (notes || []).map((note) => `<li>${escapeHtml(note)}</li>`));
 }
 
 // What the save reports besides "saved": required fields still empty, and export settings it took out.
 export function saveNotesHtml(data, escapeHtml) {
-  const list = (title, lines, kind) => (lines && lines.length
-    ? `<div class="alert alert-${kind} mt-2 mb-0"><strong>${title}</strong><ul class="mb-0">${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div>`
-    : '');
-  return list('Still to fill in:', (data.missing || []).map((m) => m.message), 'warning')
-    + list('Removed from the template (export settings belong to the export):', data.removed, 'info');
+  const box = (title, lines, kind) => noteBoxHtml(title, (lines || []).map((line) => `<li>${escapeHtml(line)}</li>`), kind);
+  return box('Still to fill in:', (data.missing || []).map((m) => m.message), 'warning')
+    + box('Export settings taken out of the template (value limits and the like stay as item fields):', data.removed, 'info');
 }
 
 export async function validateCurrent(context, { initial = false, imported = false, notes = [] } = {}) {
@@ -280,20 +287,11 @@ export async function validateCurrent(context, { initial = false, imported = fal
 
   const langWarnings = data.language_warnings || [];
   let langWarnHtml = importNotesHtml(notes, context.escapeHtml);
-  if (langWarnings.length > 0) {
-    const items = langWarnings
-      .map((warning) => `<li><i class="fas fa-globe text-warning me-1"></i>${context.escapeHtml(warning.message)}${warning.details ? ` <small class="text-muted">(${context.escapeHtml(typeof warning.details === 'string' ? warning.details : JSON.stringify(warning.details))})</small>` : ''}</li>`)
-      .join('');
-    langWarnHtml = `<div class="alert alert-warning mt-2 mb-0"><strong>Language warnings:</strong><ul class="mb-0">${items}</ul></div>`;
-  }
+  langWarnHtml += noteBoxHtml('Language warnings:', langWarnings
+    .map((warning) => `<li><i class="fas fa-globe text-warning me-1"></i>${context.escapeHtml(warning.message)}${warning.details ? ` <small class="text-muted">(${context.escapeHtml(typeof warning.details === 'string' ? warning.details : JSON.stringify(warning.details))})</small>` : ''}</li>`));
 
-  const itemWarnings = data.item_warnings || [];
-  if (itemWarnings.length > 0) {
-    const items = itemWarnings
-      .map((warning) => `<li><code>${context.escapeHtml(warning.path)}</code>: ${context.escapeHtml(warning.message)}</li>`)
-      .join('');
-    langWarnHtml += `<div class="alert alert-warning mt-2 mb-0"><strong>Item warnings:</strong><ul class="mb-0">${items}</ul></div>`;
-  }
+  langWarnHtml += noteBoxHtml('Item warnings:', (data.item_warnings || [])
+    .map((warning) => `<li><code>${context.escapeHtml(warning.path)}</code>: ${context.escapeHtml(warning.message)}</li>`));
 
   if (data.ok) {
     context.btnDownload.disabled = false;
