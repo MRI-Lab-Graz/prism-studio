@@ -1114,8 +1114,15 @@ class TemplateValidator:
                 alias_of = item.get("AliasOf")
                 if isinstance(alias_of, str) and alias_of and alias_of not in items:
                     add(item_id, "warning", f"AliasOf '{alias_of}' is not an item of this template")
-                for key, label in (item["Levels"].items() if isinstance(item.get("Levels"), dict) else []):
-                    if isinstance(label, dict) and blank(label):
+                scale = item["Levels"] if isinstance(item.get("Levels"), dict) else {}
+                try:
+                    order = sorted(scale, key=float)
+                except ValueError:
+                    order = list(scale)
+                # A scale labelled only at its ends is a normal design, not a gap.
+                anchored = bool(order) and not (blank(scale[order[0]]) or blank(scale[order[-1]]))
+                for key, label in scale.items():
+                    if not anchored and isinstance(label, dict) and blank(label):
                         add(f"{item_id}/Levels/{key}", "warning", f"Level {key} of {item_id} has no label text")
                 check_texts(f"{item_id}/Description", item.get("Description"))
                 levels = item.get("Levels")

@@ -189,3 +189,19 @@ def test_an_alias_of_an_unknown_item_is_a_warning():
 
 def test_proto_is_not_a_usable_item_id():
     assert any("__proto__" in f["message"] for f in CHECK({"__proto__": _item()}))
+
+
+def _unlabelled(levels):
+    findings = CHECK({"Q1": {"Description": "x", "Levels": levels}})
+    return [f["path"] for f in findings if "has no label text" in f["message"]]
+
+
+def test_scale_labelled_only_at_the_ends_is_not_warned():
+    levels = {key: {"en": ""} for key in ("2", "3", "4", "5")}
+    levels.update({"1": {"en": "never"}, "6": {"en": "always"}})  # ends found by value, not file order
+    assert _unlabelled(levels) == []
+
+
+def test_blank_end_of_a_scale_is_still_warned():
+    levels = {"1": {"en": "never"}, "2": {"en": ""}, "3": {"en": ""}}
+    assert _unlabelled(levels) == ["Q1/Levels/2", "Q1/Levels/3"]
