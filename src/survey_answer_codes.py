@@ -91,9 +91,12 @@ def _renumber_conditions(template: dict, renamed: dict[str, dict[str, str]]) -> 
 
     names = re.compile(r"\b(?:" + "|".join(map(re.escape, renamed)) + r")\b")
     for item in template.values():
-        relevance = item.get("Relevance") if isinstance(item, dict) else None
-        if isinstance(relevance, str) and names.search(relevance):
-            item["Relevance"] = rename_values(relevance, renamed) or relevance
+        if not isinstance(item, dict):
+            continue
+        for holder, key in ((item, "Relevance"), (item.get("ConditionalDisplay") or {}, "showWhen")):
+            condition = holder.get(key)
+            if isinstance(condition, str) and names.search(condition):
+                holder[key] = rename_values(condition, renamed) or condition
 
 
 def stored_code_as_number(value, item: dict | None):

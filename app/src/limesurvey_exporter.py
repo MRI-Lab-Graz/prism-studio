@@ -831,6 +831,7 @@ def generate_lss_from_customization(
     # Conditions may only name items already written (LimeSurvey forbids forward references).
     ls_codes = {}  # PRISM item code -> LimeSurvey expression variable
     value_codes = {}  # PRISM item code -> {Levels key: answer code written}
+    regrouped: set = set()  # short-text questions already written, (code, run)
     unresolved = []  # "<item>: <expr>" for conditions that could not be exported
 
     # Sort groups by order
@@ -1030,8 +1031,11 @@ def generate_lss_from_customization(
                 or input_type == "text"
                 or input_type == "calculated"
                 or has_other  # Questions with "Other" option shouldn't be grouped
-                or _condition(orig) is not None  # a matrix shows or hides all its rows together
+                or bool((q.get("toolOverrides") or {}).get("relevance"))  # a matrix would drop it
             )
+
+        def _shown_when(q):
+            return _condition(_get_question_from_source(q) or q.get("originalData", {}))
 
         if group.get("matrix", matrix_mode):
             if group.get("matrixGlobal", matrix_global):
@@ -1049,7 +1053,8 @@ def generate_lss_from_customization(
                         "Levels", {}
                     )
                     if levels and isinstance(levels, dict) and len(levels) > 0:
-                        l_str = json.dumps(levels, sort_keys=True)
+                        # a matrix shows or hides all its rows together: same condition only
+                        l_str = json.dumps([levels, _shown_when(q)], sort_keys=True)
                         if l_str in level_to_idx:
                             level_groups[level_to_idx[l_str]].append(q)
                         else:
@@ -1077,7 +1082,7 @@ def generate_lss_from_customization(
                         "Levels", {}
                     )
                     levels_str = (
-                        json.dumps(levels, sort_keys=True) if levels else "NO_LEVELS"
+                        json.dumps([levels, _shown_when(q)], sort_keys=True) if levels else "NO_LEVELS"
                     )
 
                     if not current_group:
@@ -1116,12 +1121,13 @@ def generate_lss_from_customization(
             cell = _short_text_cell(q)
             return cell and (cell[0], q.get("sourceFile"), q.get("runNumber"))
 
-        def _shown_when(q):
-            return _condition(_get_question_from_source(q) or q.get("originalData", {}))
-
         # Consecutive single text items of one such question are that question again (type Q),
         # when they share one condition and one mandatory flag (both go on the question);
         # otherwise they stay single.
+        def _shared_help(q):
+            item = _get_question_from_source(q) or q.get("originalData", {})
+            return json.dumps(item.get("Help") or "", sort_keys=True)
+
         merged = []  # [questions, key]
         for q_group in grouped_questions:
             key = _short_texts_key(q_group[0]) if len(q_group) == 1 else None
@@ -1132,7 +1138,10 @@ def generate_lss_from_customization(
         grouped_questions = []
         for qs, key in merged:
             if (key and len(qs) > 1 and len({_shown_when(q) for q in qs}) == 1
-                    and len({q.get("mandatory", True) for q in qs}) == 1):
+                    and len({q.get("mandatory", True) for q in qs}) == 1
+                    and len({_shared_help(q) for q in qs}) == 1
+                    and (key[0], key[2]) not in regrouped):  # a question code only once per survey
+                regrouped.add((key[0], key[2]))
                 grouped_questions.append((qs, key[0]))
             elif key:
                 grouped_questions.extend(([q], None) for q in qs)
@@ -1239,14 +1248,19 @@ def generate_lss_from_customization(
                 add_row(questions_rows, q_data_row)
 
                 for lang in languages:
-                    m_text = "" if short_texts_parent else _get_matrix_text(lang)  # the template keeps no stem
+                    m_help = ""
+                    if short_texts_parent:  # ponytail: the template keeps no question text of a short-texts question
+                        m_text = ""
+                        m_help = _text_in(original_data.get("Help") or "", lang, source_i18n, f"{first_q.get('questionCode')}.Help") or ""
+                    else:
+                        m_text = _get_matrix_text(lang)
                     add_row(
                         question_l10ns_rows,
                         {
                             "id": str(l10n_id_counter),
                             "qid": qid,
                             "question": m_text,
-                            "help": "",
+                            "help": m_help,
                             "language": lang,
                             "sid": sid,
                         },
@@ -1415,6 +1429,8 @@ def generate_lss_from_customization(
                 value_codes[q_code] = {
                     k: v for k, v in answer_codes.items() if not (has_other and k.lower() == "other")
                 }
+                if has_other and value_codes[q_code]:  # what LimeSurvey calls the "Other" choice (as imported)
+                    value_codes[q_code]["-oth-"] = "-oth-"
 
                 q_data_row = {
                     "qid": qid,
