@@ -104,16 +104,11 @@ def test_anonymization_with_test_dataset():
         print("\nAnonymized content:")
         print(anonymized_content)
 
-        # Check that original IDs are gone
-        assert (
-            "sub-001" not in anonymized_content
-        ), "Original ID found in anonymized file"
-        assert (
-            "sub-002" not in anonymized_content
-        ), "Original ID found in anonymized file"
-        assert (
-            "sub-003" not in anonymized_content
-        ), "Original ID found in anonymized file"
+        # Check that original IDs are gone (the ID column, exactly: a random new ID such as
+        # sub-003LMSRM may contain an original one by chance)
+        new_ids = [line.split("\t")[0] for line in anonymized_content.splitlines()[1:]]
+        assert len(new_ids) == 3
+        assert not set(new_ids) & set(participant_ids), "Original ID found in anonymized file"
 
         # Check that questions are masked
         assert "How old are you?" not in anonymized_content, "Question text not masked"
