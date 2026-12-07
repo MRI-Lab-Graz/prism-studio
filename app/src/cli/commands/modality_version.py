@@ -18,6 +18,7 @@ from src.modality_versions import (
     pending_updates,
     pin_modalities,
     pin_present_modalities,
+    pin_unpinned_in_use,
     read_pins,
     update_modality,
 )
@@ -78,6 +79,17 @@ def cmd_modality_version_pin(args) -> None:
         return
     _emit(args, {"success": True, "pinned": new},
           "\n".join(f"Pinned {n} {v}" for n, v in new.items()) or "Nothing to pin.")
+
+
+def cmd_modality_version_ensure(args) -> None:
+    """What Studio runs when a project is opened: pin the latest exact version of every modality in use."""
+    _require_project(args)
+    try:
+        result = pin_unpinned_in_use(args.project)
+    except (ModalityVersionError, OSError) as exc:
+        _fail(args, str(exc))
+        return
+    _emit(args, {"success": True, **result}, result["notice"] or "Every modality in use has a version pinned.")
 
 
 def _change(args, fn, verb: str) -> None:

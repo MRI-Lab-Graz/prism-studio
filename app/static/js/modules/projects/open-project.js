@@ -1,6 +1,7 @@
 import { isSameProjectPath } from '../../shared/project-state.js';
 import { enableDatalad } from '../../shared/datalad-enable.js';
 import { askGitIdentity } from './git-identity-dialog.js';
+import { showToast } from './helpers.js';
 
 const DATALAD_DOCS_URL = 'https://www.datalad.org/';
 const DATALAD_INSTALL_COMMAND = 'uv tool install datalad --with-executables-from git-annex';
@@ -602,6 +603,10 @@ export function initOpenProjectController({
                 ...result.current,
                 hasData: Boolean(projectSummary && Number(projectSummary.subjects) > 0)
             });
+
+            if (result.schema_notice) {
+                showToast(result.schema_notice, 'warning');  // text comes from the CLI function, shown as is
+            }
 
             const currentState = getCurrentProjectState();
             const loadedPath = String(result.current.path || '').trim();

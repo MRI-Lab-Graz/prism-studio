@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A project without a SchemaVersion is pinned when it is opened.** Studio (and `modality-version ensure`) tells the user
+  that SchemaVersion is required and pins the latest version, as an explicit number, for every modality in use that has
+  no pin; templates are checked and stamped first, and a failing one blocks that modality and is named.
+
 ### Fixed
 - **A broken template no longer blocks a conversion that does not use it.** The survey converter's preview checked every
   template in `code/library/survey`, so an outdated template of another questionnaire stopped the conversion of a valid one.

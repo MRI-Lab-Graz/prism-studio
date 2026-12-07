@@ -158,7 +158,7 @@ def dispatch_prism_tools(
         else:
             parsers["terms"].print_help()
     elif args.command == "modality-version":
-        if args.action in ("status", "list", "pin", "update", "freeze"):
+        if args.action in ("status", "list", "pin", "ensure", "update", "freeze"):
             handlers[f"modality_version_{args.action}"](args)
         else:
             parsers["modality-version"].print_help()

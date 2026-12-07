@@ -1,0 +1,62 @@
+"""Opening a project pins the latest explicit version of every modality in use (data or templates) that has no pin;
+a template the version rejects blocks that modality's pin and is named in the notice. Same text in CLI and Studio."""
+import json
+
+from test_modality_version_update_check import _project
+
+from src.modality_versions import current_version, pin_unpinned_in_use, read_pins
+
+
+def test_templates_without_a_pin_get_the_latest_exact_version(tmp_path):
+    project = _project(tmp_path)
+
+    result = pin_unpinned_in_use(project)
+
+    latest = current_version("survey")
+    assert result["pinned"] == {"survey": latest}
+    assert read_pins(project)[0] == {"survey": latest}
+    assert latest in result["notice"] and "SchemaVersion" in result["notice"]
+
+
+def test_data_without_a_pin_is_pinned_too(tmp_path):
+    (tmp_path / "project.json").write_text("{}", encoding="utf-8")
+    folder = tmp_path / "sub-01" / "survey"
+    folder.mkdir(parents=True)
+    (folder / "sub-01_task-a_survey.tsv").write_text("x")
+
+    assert pin_unpinned_in_use(tmp_path)["pinned"] == {"survey": current_version("survey")}
+
+
+def test_a_rejected_template_blocks_the_pin_and_is_named(tmp_path):
+    project = _project(tmp_path, broken=("old",))
+
+    result = pin_unpinned_in_use(project)
+
+    assert result["pinned"] == {} and read_pins(project)[0] == {}
+    assert "survey-old.json" in result["notice"]
+
+
+def test_nothing_in_use_or_already_pinned_is_silent(tmp_path):
+    (tmp_path / "project.json").write_text("{}", encoding="utf-8")
+    assert pin_unpinned_in_use(tmp_path) == {"pinned": {}, "blocked": {}, "notice": ""}
+    (tmp_path / "p").mkdir()
+    project = _project(tmp_path / "p", pins={"survey": "2.1.7"})
+    assert pin_unpinned_in_use(project)["pinned"] == {}
+    assert json.loads((project / "project.json").read_text())["SchemaVersions"] == {"survey": "2.1.7"}
+
+
+def test_cli_ensure_prints_the_notice_and_pins(tmp_path, capsys):
+    import sys
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+    import src.cli.commands.modality_version as cmds
+    from src.cli.parser import build_prism_tools_parsers  # noqa: F401
+
+    project = _project(tmp_path)
+    cmds.cmd_modality_version_ensure(SimpleNamespace(project=str(project), json=True))
+
+    out = json.loads(capsys.readouterr().out)
+    assert out["success"] and out["pinned"] == {"survey": current_version("survey")}
+    assert out["notice"].startswith("SchemaVersion is required")

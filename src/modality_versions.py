@@ -290,6 +290,33 @@ def update_modality(project_root, name: str, schema_dir=None) -> str:
     return target
 
 
+def pin_unpinned_in_use(project_root, schema_dir=None) -> dict:
+    """On project load: every modality in use (data or templates) without a pin gets the latest version as an
+    explicit number, through ``update_modality`` (templates checked and stamped first). A modality whose
+    templates fail stays unpinned and is named in the notice. ``notice`` is the one text CLI and Studio show."""
+    if _read_project(project_root) is None:
+        return {"pinned": {}, "blocked": {}, "notice": ""}
+    pins, _ = read_pins(project_root)
+    in_use = {*present_modalities(project_root, schema_dir)}
+    in_use |= {n for n in modality_names(schema_dir) if _template_files(project_root, n)}
+    pinned, blocked = {}, {}
+    for name in sorted(in_use - set(pins)):
+        try:
+            pinned[name] = update_modality(project_root, name, schema_dir)
+        except ModalityVersionError as exc:
+            blocked[name] = str(exc)
+    lines = []
+    if pinned:
+        lines.append(
+            "SchemaVersion is required in project.json; no version was set, so the latest was pinned: "
+            + ", ".join(f"{n} {v}" for n, v in pinned.items())
+            + '. Change it with: python prism_tools.py modality-version update "<project>" <modality> '
+            "(Studio: Validate page)."
+        )
+    lines += [f"{n} has no SchemaVersion and could not be pinned:\n{m}" for n, m in blocked.items()]
+    return {"pinned": pinned, "blocked": blocked, "notice": "\n".join(lines)}
+
+
 def freeze_modality(project_root, name: str, schema_dir=None) -> str:
     pins, acknowledged = read_pins(project_root)
     _require_pinned(name, pins)

@@ -2441,6 +2441,7 @@ def build_prism_tools_parsers(
         "list": "List the available versions of one or all modalities",
         "pin": "Pin modalities (default: those present in the project)",
         "update": "Move one modality to the latest version (pins it if it has no pin); refuses while a template fails it",
+        "ensure": "Pin the latest version of every modality in use that has no pin (what Studio does on project open)",
         "freeze": "Keep one modality at its pinned version",
     }
     for mv_name, mv_help in mv_actions.items():

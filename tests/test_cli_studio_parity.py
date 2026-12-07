@@ -910,3 +910,34 @@ def test_anonymized_scores_are_the_same_files_in_the_cli_and_in_studio(tmp_path,
             "format": out_format, "mask_questions": True,
         })
     assert "Masked" in mask_only.get_json()["message"]
+
+
+def test_opening_a_project_pins_the_same_versions_as_modality_version_ensure(tmp_path, capsys):
+    import os
+    import shutil
+    import sys
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from flask import Flask
+
+    from src.cli.commands.modality_version import cmd_modality_version_ensure
+    from src.web.blueprints.projects_lifecycle_handlers import handle_set_current
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_modality_version_update_check import _project
+
+    cli_project, studio_project = tmp_path / "cli", tmp_path / "studio"
+    cli_project.mkdir()
+    _project(cli_project)
+    shutil.copytree(cli_project, studio_project)
+    app = Flask(__name__)
+    app.secret_key = os.urandom(32)
+
+    cmd_modality_version_ensure(SimpleNamespace(project=str(cli_project), json=True))
+    cli_out = json.loads(capsys.readouterr().out)
+    with app.test_request_context("/api/projects/current", method="POST", json={"path": str(studio_project), "metadata_only": True}):
+        reply = handle_set_current(lambda: None, lambda *a, **k: None, lambda *a: None).get_json()
+
+    assert reply["schema_notice"] == cli_out["notice"].replace(str(cli_project), str(studio_project))
+    assert (studio_project / "project.json").read_bytes() == (cli_project / "project.json").read_bytes()
