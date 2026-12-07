@@ -1478,6 +1478,12 @@ def build_prism_tools_parsers(
         help="Optional comma-separated session list (e.g., 'ses-1,ses-2' or '1,2'). Default: all sessions.",
     )
     parser_deriv_surveys.add_argument(
+        "--where",
+        action="append",
+        metavar="COLUMN=VALUE[,VALUE]",
+        help="Only subjects whose participants.tsv column has one of the values (e.g., 'cohort=2026'). Repeat to combine (AND). Default: all subjects.",
+    )
+    parser_deriv_surveys.add_argument(
         "--format",
         default="flat",
         choices=["prism", "flat", "csv", "xlsx", "sav", "save"],
@@ -1589,6 +1595,12 @@ def build_prism_tools_parsers(
     parser_deriv_biometrics.add_argument(
         "--sessions",
         help="Optional comma-separated session list (e.g., 'ses-1,ses-2' or '1,2'). Default: all sessions.",
+    )
+    parser_deriv_biometrics.add_argument(
+        "--where",
+        action="append",
+        metavar="COLUMN=VALUE[,VALUE]",
+        help="Only subjects whose participants.tsv column has one of the values (e.g., 'cohort=2026'). Repeat to combine (AND). Default: all subjects.",
     )
     parser_deriv_biometrics.add_argument(
         "--format",

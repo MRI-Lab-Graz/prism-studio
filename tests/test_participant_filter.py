@@ -1,0 +1,137 @@
+"""--where <column>=<value>: select subjects by any participants.tsv column."""
+
+from pathlib import Path
+
+import pytest
+
+from src.participant_filter import select_subjects
+from src.recipes_surveys import compute_survey_recipes
+
+PARTICIPANTS = (
+    "participant_id\tcohort\tsite\n"
+    "sub-001\t2026\tgraz\n"
+    "sub-002\t2026\tvienna\n"
+    "sub-158\t2027\tgraz\n"
+)
+
+
+def _project(tmp_path: Path) -> tuple[Path, Path]:
+    root = tmp_path / "project"
+    recipe_dir = tmp_path / "recipes"
+    recipe_dir.mkdir()
+    (recipe_dir / "recipe-test.json").write_text(
+        '{"Kind": "survey", "RecipeVersion": "1.0", "Survey": {"TaskName": "test"},'
+        ' "Scores": [{"Name": "Total", "Method": "sum", "Items": ["Q1"]}]}',
+        encoding="utf-8",
+    )
+    (root).mkdir()
+    (root / "participants.tsv").write_text(PARTICIPANTS, encoding="utf-8")
+    for sub, ses in (("sub-001", "ses-1"), ("sub-002", "ses-1"), ("sub-158", "ses-1")):
+        d = root / sub / ses / "survey"
+        d.mkdir(parents=True)
+        (d / f"{sub}_{ses}_task-test_survey.tsv").write_text("Q1\n5\n", encoding="utf-8")
+    return root, recipe_dir
+
+
+def test_no_terms_selects_everyone(tmp_path: Path) -> None:
+    root, _ = _project(tmp_path)
+    assert select_subjects(root, None) is None
+    assert select_subjects(root, []) is None
+
+
+def test_single_term(tmp_path: Path) -> None:
+    root, _ = _project(tmp_path)
+    assert select_subjects(root, ["cohort=2026"]) == {"sub-001", "sub-002"}
+
+
+def test_values_are_or_terms_are_and(tmp_path: Path) -> None:
+    root, _ = _project(tmp_path)
+    assert select_subjects(root, ["cohort=2026,2027"]) == {"sub-001", "sub-002", "sub-158"}
+    assert select_subjects(root, ["cohort=2026,2027", "site=graz"]) == {"sub-001", "sub-158"}
+
+
+def test_values_are_exact_strings(tmp_path: Path) -> None:
+    root, _ = _project(tmp_path)
+    assert select_subjects(root, ["cohort=02026"]) == set()
+
+
+def test_unknown_column_names_the_available_ones(tmp_path: Path) -> None:
+    root, _ = _project(tmp_path)
+    with pytest.raises(ValueError, match="no column 'year'.*cohort, site"):
+        select_subjects(root, ["year=2026"])
+
+
+def test_malformed_term(tmp_path: Path) -> None:
+    root, _ = _project(tmp_path)
+    with pytest.raises(ValueError, match="column=value"):
+        select_subjects(root, ["cohort"])
+
+
+def test_recipes_only_score_selected_subjects(tmp_path: Path) -> None:
+    root, recipe_dir = _project(tmp_path)
+    result = compute_survey_recipes(
+        prism_root=root,
+        repo_root=tmp_path,
+        recipe_dir=recipe_dir,
+        out_format="csv",
+        where=["cohort=2027"],
+    )
+    text = "".join(
+        p.read_text(encoding="utf-8")
+        for p in Path(result.out_root).rglob("*.csv")
+    )
+    assert "sub-158" in text
+    assert "sub-001" not in text and "sub-002" not in text
+
+
+def test_recipes_where_without_match_is_an_error(tmp_path: Path) -> None:
+    root, recipe_dir = _project(tmp_path)
+    with pytest.raises(ValueError, match="cohort=1999"):
+        compute_survey_recipes(
+            prism_root=root,
+            repo_root=tmp_path,
+            recipe_dir=recipe_dir,
+            out_format="csv",
+            where=["cohort=1999"],
+        )
+
+
+APP_ROOT = Path(__file__).resolve().parents[1] / "app"
+
+
+def test_cli_flag_is_repeatable_on_surveys_and_biometrics() -> None:
+    import sys
+
+    sys.path.insert(0, str(APP_ROOT))
+    from src.cli.parser import build_prism_tools_parsers
+
+    parser, _ = build_prism_tools_parsers(APP_ROOT.resolve())
+    for kind in ("surveys", "biometrics"):
+        args = parser.parse_args(
+            ["recipes", kind, "--prism", "/x", "--where", "cohort=2026", "--where", "site=graz"]
+        )
+        assert args.where == ["cohort=2026", "site=graz"]
+        assert parser.parse_args(["recipes", kind, "--prism", "/x"]).where is None
+
+
+def test_cli_job_passes_where_to_the_core(tmp_path: Path) -> None:
+    import sys
+
+    sys.path.insert(0, str(APP_ROOT))
+    from src.cli.commands.recipes import run_recipes_job
+
+    root, recipe_dir = _project(tmp_path)
+    result = run_recipes_job(
+        prism_root=root,
+        repo_root=tmp_path,
+        recipe_dir=str(recipe_dir),
+        recipe_filter=None,
+        sessions_filter=None,
+        where=["cohort=2027"],
+        out_format="csv",
+        modality="survey",
+        lang="en",
+        layout="long",
+    )
+    text = "".join(p.read_text(encoding="utf-8") for p in Path(result.out_root).rglob("*.csv"))
+    assert "sub-158" in text and "sub-001" not in text
