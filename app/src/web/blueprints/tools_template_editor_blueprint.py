@@ -597,10 +597,8 @@ def api_template_editor_import_lsq_lsg():
 
         from src.converters.limesurvey import parse_lsq_xml, parse_lsg_xml
 
-        if source_type == "lsq":
-            template = parse_lsq_xml(xml_content)
-        else:
-            template = parse_lsg_xml(xml_content)
+        notes = []
+        template = (parse_lsq_xml if source_type == "lsq" else parse_lsg_xml)(xml_content, notes)
 
         if template is None:
             return jsonify({"error": "Failed to parse XML file"}), 400
@@ -638,6 +636,7 @@ def api_template_editor_import_lsq_lsg():
                     "source_type": source_type,
                     "item_count": item_count,
                     "languages": languages,
+                    "notes": notes,
                 }
             ),
             200,

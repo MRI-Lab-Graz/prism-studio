@@ -620,7 +620,12 @@ document.addEventListener('DOMContentLoaded', function() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
         })
-        .then(r => { if (r.ok) return r.blob(); return r.json().then(e => { throw new Error(e.error); }); })
+        .then(r => {
+            if (!r.ok) return r.json().then(e => { throw new Error(e.error); });
+            const exportWarnings = r.headers.get('X-Export-Warnings');  // same lines the CLI prints
+            if (exportWarnings) alert(decodeURIComponent(exportWarnings));
+            return r.blob();
+        })
         .then(blob => {
             const langSuffix = currentLanguage;
             downloadBlobObj(blob, `survey_export_${langSuffix}${cfg.fileExt}`);

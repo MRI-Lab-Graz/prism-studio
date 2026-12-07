@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import xml.etree.ElementTree as ET
 
 from datetime import datetime
@@ -8,7 +9,7 @@ import io
 
 from src.limesurvey_codes import (
     LS_ANSWER_CODE_MAX_LENGTH,
-    sanitize_answer_code as _sanitize_answer_code,
+    ls_answer_codes,
 )
 from src.limesurvey_attributes import LS_DESIGN_ATTRIBUTES, LS_ROW_TYPES
 from src.survey_export_settings import strip_export_settings
@@ -50,6 +51,9 @@ LS_QUESTION_CODE_MAX_LENGTH = 15
 # - Must be unique within the parent question
 # See: https://www.limesurvey.org/manual/Adding_answers_or_subquestions
 LS_SUBQUESTION_CODE_MAX_LENGTH = 5
+# A regrouped "multiple short texts" question keeps its own sub-question codes up to the safe question-code
+# limit (LimeSurvey allows 20; surveys use codes like THQJ01), so a round trip keeps the item names.
+LS_SHORT_TEXT_SUBCODE_MAX_LENGTH = 15
 
 # Types whose answer options LimeSurvey defines itself: an <answers> row would not be used.
 LS_FIXED_ANSWER_TYPES = {"Y", "G", "5"}
@@ -426,62 +430,30 @@ def ls_question_type(q_data: dict) -> str:
     return _determine_ls_question_type(q_data, bool(q_data.get("Levels")))[0]
 
 
-def _build_relevance_equation(q_data, code_mapping=None):
+def _condition(q_data):
+    """The item's "show only if" expression, or None when it is always shown."""
+    expr = q_data.get("Relevance") or (q_data.get("ConditionalDisplay") or {}).get("showWhen")
+    return None if not expr or str(expr).strip() == "1" else str(expr)
+
+
+def _build_relevance_equation(q_data, ls_codes, value_codes, unresolved, item):
+    """LimeSurvey relevance for an item: its ``Relevance``, else ``ConditionalDisplay.showWhen``, else "1".
+
+    ``ls_codes`` / ``value_codes`` hold the question codes and answer codes already written; a
+    condition that names anything else (a later item, a raw LimeSurvey question ID) or is not
+    translatable is added to ``unresolved`` as "<item>: <expr>" (``item``: its PRISM code) and written as it
+    is: it may be an expression LimeSurvey understands (``age >= 18``).
     """
-    Build LimeSurvey relevance equation from ConditionalDisplay metadata.
+    from src.survey_relevance import to_limesurvey
 
-    Args:
-        q_data: Question data dictionary
-        code_mapping: Optional dict mapping original codes to sanitized codes
-
-    Returns:
-        Relevance equation string (e.g., "((sex.NAOK == 'F'))")
-    """
-    # Check for explicit Relevance first
-    if "Relevance" in q_data:
-        return q_data["Relevance"]
-
-    # Check for ConditionalDisplay
-    conditional = q_data.get("ConditionalDisplay", {})
-    if not conditional:
-        return "1"  # Always shown
-
-    show_when = conditional.get("showWhen", "")
-    if not show_when:
+    expr = _condition(q_data)
+    if expr is None:
         return "1"
-
-    # Convert PRISM expression to LimeSurvey expression
-    # Examples:
-    #   "sex == 'F'" -> "((sex.NAOK == 'F'))"
-    #   "medication_current == 'yes'" -> "((medicationcurrent.NAOK == 'yes'))"
-
-    import re
-
-    # Parse simple equality expressions
-    # Pattern: variable == 'value' or variable != 'value'
-    pattern = r"(\w+)\s*(==|!=)\s*['\"]([^'\"]+)['\"]"
-
-    def replace_expr(match):
-        var_name = match.group(1)
-        operator = match.group(2)
-        value = match.group(3)
-
-        # Sanitize variable name to match LimeSurvey code
-        sanitized_var = _sanitize_question_code(var_name)
-
-        # Build LimeSurvey expression
-        if operator == "==":
-            return f"(({sanitized_var}.NAOK == '{value}'))"
-        else:
-            return f"(({sanitized_var}.NAOK != '{value}'))"
-
-    result = re.sub(pattern, replace_expr, show_when)
-
-    # Handle logical operators
-    result = result.replace(" and ", " && ")
-    result = result.replace(" or ", " || ")
-
-    return result if result else "1"
+    translated = to_limesurvey(expr, ls_codes, value_codes)
+    if translated is None:
+        unresolved.append(f"{item}: {expr}")
+        return expr
+    return translated
 
 
 def _extract_single_file_metadata(file_path, language="en"):
@@ -672,6 +644,7 @@ def generate_lss(
     base_language=None,
     matrix_mode=True,
     matrix_global=True,
+    warnings=None,
 ):
     """Generate a LimeSurvey Structure (.lss) file from PRISM template files (Quick Export).
 
@@ -690,6 +663,7 @@ def generate_lss(
         output_path (str, optional): Path to write the .lss file. If None, returns the XML string.
         language, languages, base_language: as in generate_lss_from_customization.
         matrix_mode, matrix_global (bool): matrix grouping defaults (Customizer defaults: on).
+        warnings (list, optional): as in generate_lss_from_customization.
 
     Returns:
         str: The XML content if output_path is None, else the output path.
@@ -726,6 +700,7 @@ def generate_lss(
         matrix_mode=matrix_mode,
         matrix_global=matrix_global,
         survey_title="Combined Survey" if len(json_files) > 1 else None,
+        warnings=warnings,
     )
 
 
@@ -753,6 +728,7 @@ def generate_lss_from_customization(
     matrix_global=True,
     survey_title=None,
     ls_settings=None,
+    warnings=None,
 ):
     """
     Generate a LimeSurvey Structure (.lss) file from a CustomizationState.
@@ -770,6 +746,8 @@ def generate_lss_from_customization(
         matrix_global (bool): Group all identical options, not just consecutive.
         survey_title (str, optional): Custom title for the survey.
         ls_settings (dict, optional): LimeSurvey survey-level settings from the UI.
+        warnings (list, optional): gets one line per problem the export worked around (a
+            condition it could not write), for the CLI and Studio to show.
 
     Returns:
         str: The XML content if output_path is None, else None.
@@ -841,6 +819,12 @@ def generate_lss_from_customization(
     qaid_counter = 1
     l10n_id_counter = 1
     aid_counter = 1
+
+    # Conditions may only name items already written (LimeSurvey forbids forward references).
+    ls_codes = {}  # PRISM item code -> LimeSurvey expression variable
+    value_codes = {}  # PRISM item code -> {Levels key: answer code written}
+    regrouped: set = set()  # short-text questions already written, (code, run)
+    unresolved = []  # "<item>: <expr>" for conditions that could not be exported
 
     # Sort groups by order
     sorted_groups = sorted(groups, key=lambda g: g.get("order", 0))
@@ -971,94 +955,6 @@ def generate_lss_from_customization(
         # Prepare question grouping for matrices
         grouped_questions = []
 
-        def _should_not_group(q):
-            """Check if a question should NOT be grouped into a matrix."""
-            orig = q.get("originalData", {})
-            input_type = orig.get("InputType", "").lower()
-            has_other = item_has_other(orig)
-
-            # Check for template-level MatrixGrouping flag (passed from loader)
-            # This is more reliable than re-reading the file
-            matrix_grouping_disabled = q.get("matrixGroupingDisabled", False)
-
-            # Additional check: if the source file is participants.json, never group
-            source_file = q.get("sourceFile", "")
-            is_participants = "participants" in source_file.lower()
-
-            return (
-                matrix_grouping_disabled  # Template explicitly disables matrix grouping
-                or is_participants  # Participants/demographics should never be grouped
-                or input_type == "dropdown"
-                or input_type == "numerical"
-                or input_type == "text"
-                or input_type == "calculated"
-                or has_other  # Questions with "Other" option shouldn't be grouped
-            )
-
-        if group.get("matrix", matrix_mode):
-            if group.get("matrixGlobal", matrix_global):
-                # Global grouping: group all questions with identical levels
-                level_groups = []
-                level_to_idx = {}
-
-                for q in sorted_questions:
-                    # Skip grouping for certain question types
-                    if _should_not_group(q):
-                        level_groups.append([q])
-                        continue
-
-                    levels = q.get("levels") or q.get("originalData", {}).get(
-                        "Levels", {}
-                    )
-                    if levels and isinstance(levels, dict) and len(levels) > 0:
-                        l_str = json.dumps(levels, sort_keys=True)
-                        if l_str in level_to_idx:
-                            level_groups[level_to_idx[l_str]].append(q)
-                        else:
-                            level_to_idx[l_str] = len(level_groups)
-                            level_groups.append([q])
-                    else:
-                        level_groups.append([q])
-                grouped_questions = level_groups
-            else:
-                # Consecutive grouping only
-                current_group = []
-                last_levels_str = None
-
-                for q in sorted_questions:
-                    # Skip grouping for certain question types
-                    if _should_not_group(q):
-                        if current_group:
-                            grouped_questions.append(current_group)
-                            current_group = []
-                        grouped_questions.append([q])
-                        last_levels_str = None
-                        continue
-
-                    levels = q.get("levels") or q.get("originalData", {}).get(
-                        "Levels", {}
-                    )
-                    levels_str = (
-                        json.dumps(levels, sort_keys=True) if levels else "NO_LEVELS"
-                    )
-
-                    if not current_group:
-                        current_group.append(q)
-                        last_levels_str = levels_str
-                    else:
-                        if levels and levels_str == last_levels_str:
-                            current_group.append(q)
-                        else:
-                            grouped_questions.append(current_group)
-                            current_group = [q]
-                            last_levels_str = levels_str
-
-                if current_group:
-                    grouped_questions.append(current_group)
-        else:
-            # No grouping - each question is its own group
-            grouped_questions = [[q] for q in sorted_questions]
-
         # Cache for source file data to avoid re-reading
         _source_file_cache = {}
 
@@ -1105,10 +1001,149 @@ def generate_lss_from_customization(
                 return {}
             return template_data.get("I18n", {})
 
+        def _should_not_group(q):
+            """Check if a question should NOT be grouped into a matrix."""
+            orig = _get_question_from_source(q) or q.get("originalData", {})  # as the relevance below
+            input_type = orig.get("InputType", "").lower()
+            has_other = item_has_other(orig)
+
+            # Check for template-level MatrixGrouping flag (passed from loader)
+            # This is more reliable than re-reading the file
+            matrix_grouping_disabled = q.get("matrixGroupingDisabled", False)
+
+            # Additional check: if the source file is participants.json, never group
+            source_file = q.get("sourceFile", "")
+            is_participants = "participants" in source_file.lower()
+
+            return (
+                matrix_grouping_disabled  # Template explicitly disables matrix grouping
+                or is_participants  # Participants/demographics should never be grouped
+                or input_type == "dropdown"
+                or input_type == "numerical"
+                or input_type == "text"
+                or input_type == "calculated"
+                or has_other  # Questions with "Other" option shouldn't be grouped
+                or bool((q.get("toolOverrides") or {}).get("relevance"))  # a matrix would drop it
+            )
+
+        def _shown_when(q):
+            return _condition(_get_question_from_source(q) or q.get("originalData", {}))
+
+        if group.get("matrix", matrix_mode):
+            if group.get("matrixGlobal", matrix_global):
+                # Global grouping: group all questions with identical levels
+                level_groups = []
+                level_to_idx = {}
+
+                for q in sorted_questions:
+                    # Skip grouping for certain question types
+                    if _should_not_group(q):
+                        level_groups.append([q])
+                        continue
+
+                    levels = q.get("levels") or q.get("originalData", {}).get(
+                        "Levels", {}
+                    )
+                    if levels and isinstance(levels, dict) and len(levels) > 0:
+                        # a matrix shows or hides all its rows together: same condition only
+                        l_str = json.dumps([levels, _shown_when(q)], sort_keys=True)
+                        if l_str in level_to_idx:
+                            level_groups[level_to_idx[l_str]].append(q)
+                        else:
+                            level_to_idx[l_str] = len(level_groups)
+                            level_groups.append([q])
+                    else:
+                        level_groups.append([q])
+                grouped_questions = level_groups
+            else:
+                # Consecutive grouping only
+                current_group = []
+                last_levels_str = None
+
+                for q in sorted_questions:
+                    # Skip grouping for certain question types
+                    if _should_not_group(q):
+                        if current_group:
+                            grouped_questions.append(current_group)
+                            current_group = []
+                        grouped_questions.append([q])
+                        last_levels_str = None
+                        continue
+
+                    levels = q.get("levels") or q.get("originalData", {}).get(
+                        "Levels", {}
+                    )
+                    levels_str = (
+                        json.dumps([levels, _shown_when(q)], sort_keys=True) if levels else "NO_LEVELS"
+                    )
+
+                    if not current_group:
+                        current_group.append(q)
+                        last_levels_str = levels_str
+                    else:
+                        if levels and levels_str == last_levels_str:
+                            current_group.append(q)
+                        else:
+                            grouped_questions.append(current_group)
+                            current_group = [q]
+                            last_levels_str = levels_str
+
+                if current_group:
+                    grouped_questions.append(current_group)
+        else:
+            # No grouping - each question is its own group
+            grouped_questions = [[q] for q in sorted_questions]
+
+        def _short_text_cell(q):
+            """(PARENT, SUB) for an item imported from a "multiple short texts" question, else None."""
+            item = _get_question_from_source(q) or q.get("originalData", {})
+            if item.get("Levels") or item.get("DataType") not in (None, "string"):
+                return None
+            if q.get("toolOverrides"):
+                return None  # Customizer settings of the item's own: it stays its own question
+            column = str((item.get("LimeSurvey") or {}).get("columnName", ""))
+            m = re.fullmatch(r"([A-Za-z0-9]+)\[([A-Za-z0-9]+)\]", column)
+            # ponytail: a 2-D array cell is r_c (an underscore) and a checkbox row's comment ends in
+            # "comment"; neither is a sub-question of its own
+            if not m or m[2].endswith("comment"):
+                return None
+            return m[1], m[2]
+
+        def _short_texts_key(q):
+            cell = _short_text_cell(q)
+            return cell and (cell[0], q.get("sourceFile"), q.get("runNumber"))
+
+        # Consecutive single text items of one such question are that question again (type Q),
+        # when they share one condition and one mandatory flag (both go on the question);
+        # otherwise they stay single.
+        def _shared_help(q):
+            item = _get_question_from_source(q) or q.get("originalData", {})
+            return json.dumps([item.get("Help") or "", item.get("QuestionText") or ""], sort_keys=True)
+
+        merged = []  # [questions, key]
+        for q_group in grouped_questions:
+            key = _short_texts_key(q_group[0]) if len(q_group) == 1 else None
+            if key and merged and merged[-1][1] == key:
+                merged[-1][0].append(q_group[0])
+            else:
+                merged.append([list(q_group), key])
+        grouped_questions = []
+        for qs, key in merged:
+            if (key and len(qs) > 1 and len({_shown_when(q) for q in qs}) == 1
+                    and len({q.get("mandatory", True) for q in qs}) == 1
+                    and len({_shared_help(q) for q in qs}) == 1
+                    and (key[0], key[2]) not in regrouped):  # a question code only once per survey
+                regrouped.add((key[0], key[2]))
+                grouped_questions.append((qs, key[0]))
+            elif key:
+                grouped_questions.extend(([q], None) for q in qs)
+            else:
+                grouped_questions.append((qs, None))
+
         # Process question groups
         q_sort_order = 0
         logger.debug("Processing %d question groups", len(grouped_questions))
-        for q_group in grouped_questions:
+        for q_group, short_texts_parent in grouped_questions:
             first_q = q_group[0]
 
             # Get levels - try multiple sources for reliability
@@ -1142,14 +1177,19 @@ def generate_lss_from_customization(
             original_data = (
                 source_q_data if source_q_data else first_q.get("originalData", {})
             )
-            relevance = _build_relevance_equation(original_data)
+            # A Customizer relevance override replaces the item's own condition (single questions)
+            override = None if is_matrix else (first_q.get("toolOverrides") or {}).get("relevance")
+            relevance = override or _build_relevance_equation(
+                original_data, ls_codes, value_codes, unresolved, q_code
+            )
+            answer_codes = ls_answer_codes(levels or {})
 
             if is_matrix:
-                q_type = "F"
+                q_type = "Q" if short_texts_parent else "F"
 
                 first_code = first_q.get("questionCode", "Q")
                 run_number = first_q.get("runNumber")
-                matrix_title = _apply_run_suffix(f"M{first_code}", run_number)
+                matrix_title = _apply_run_suffix(short_texts_parent or f"M{first_code}", run_number)
 
                 # Matrix parent question text: toolOverrides > Study.Instructions > fallback
                 _fallback_texts = {
@@ -1164,7 +1204,7 @@ def generate_lss_from_customization(
                     (template_data or {}).get("Study", {}).get("Instructions", {})
                 )
                 source_i18n = (template_data or {}).get("I18n", {})
-                custom_matrix_text = first_q.get("toolOverrides", {}).get(
+                custom_matrix_text = (first_q.get("toolOverrides") or {}).get(
                     "matrixQuestionText"
                 )
 
@@ -1200,14 +1240,19 @@ def generate_lss_from_customization(
                 add_row(questions_rows, q_data_row)
 
                 for lang in languages:
-                    m_text = _get_matrix_text(lang)
+                    m_help = ""
+                    if short_texts_parent:
+                        m_text = _text_in(original_data.get("QuestionText") or "", lang, source_i18n, f"{first_q.get('questionCode')}.QuestionText") or ""
+                        m_help = _text_in(original_data.get("Help") or "", lang, source_i18n, f"{first_q.get('questionCode')}.Help") or ""
+                    else:
+                        m_text = _get_matrix_text(lang)
                     add_row(
                         question_l10ns_rows,
                         {
                             "id": str(l10n_id_counter),
                             "qid": qid,
                             "question": m_text,
-                            "help": "",
+                            "help": m_help,
                             "language": lang,
                             "sid": sid,
                         },
@@ -1223,12 +1268,19 @@ def generate_lss_from_customization(
 
                     q_code = q.get("questionCode", f"SQ{sub_sort}")
                     run_num = q.get("runNumber")
-                    # Sanitize subquestion code to fit 5-char limit
-                    sub_q_code = _sanitize_subquestion_code(
-                        q_code, used_subq_codes, run_num, sub_sort
-                    )
+                    own_code = _short_text_cell(q)[1] if short_texts_parent else None
+                    if own_code and own_code not in used_subq_codes and re.fullmatch(
+                        rf"[A-Za-z][A-Za-z0-9]{{0,{LS_SHORT_TEXT_SUBCODE_MAX_LENGTH - 1}}}", own_code
+                    ):
+                        sub_q_code = own_code
+                    else:  # matrix rows, and codes too long or taken: fit the 5-char limit
+                        sub_q_code = _sanitize_subquestion_code(
+                            own_code or q_code, used_subq_codes, run_num, sub_sort
+                        )
                     used_subq_codes.add(sub_q_code)
                     code_map[q_code] = f"{matrix_title}[{sub_q_code}]"
+                    ls_codes[q_code] = f"{matrix_title}_{sub_q_code}"
+                    value_codes[q_code] = answer_codes
 
                     sub_source_data = _get_question_from_source(q)
                     sub_orig = (
@@ -1277,11 +1329,9 @@ def generate_lss_from_customization(
                     first_q_code = first_q.get("questionCode", "")
                     matrix_i18n = _get_i18n_from_source(first_q)
                     sort_ans = 0
-                    used_answer_codes = set()
                     for code, answer_text in levels.items():
                         sort_ans += 1
-                        sanitized_code = _sanitize_answer_code(code, used_answer_codes)
-                        used_answer_codes.add(sanitized_code)
+                        sanitized_code = answer_codes[code]
 
                         ans_row = {
                             "aid": str(aid_counter),
@@ -1320,13 +1370,14 @@ def generate_lss_from_customization(
                 run_num = q.get("runNumber")
                 final_code = _apply_run_suffix(q_code, run_num)
                 code_map[q_code] = final_code
+                ls_codes[q_code] = final_code
 
                 orig = source_q_data if source_q_data else q.get("originalData", {})
                 i18n_data = _get_i18n_from_source(q)
                 is_mandatory = q.get("mandatory", True)
 
                 # Apply toolOverrides if present
-                tool_ov = q.get("toolOverrides", {})
+                tool_ov = q.get("toolOverrides") or {}
 
                 # Determine Type — use toolOverride first, then auto-detect
                 if tool_ov.get("questionType"):
@@ -1364,12 +1415,14 @@ def generate_lss_from_customization(
                         else:
                             extra_attrs[ls_attr] = str(val)
 
-                # Relevance — toolOverride takes precedence
-                if tool_ov.get("relevance"):
-                    relevance = tool_ov["relevance"]
-
                 # Check for OtherOption
                 has_other = item_has_other(orig)
+                # LimeSurvey stores "Other" as -oth-, never as the skipped "other" level
+                value_codes[q_code] = {
+                    k: v for k, v in answer_codes.items() if not (has_other and k.lower() == "other")
+                }
+                if has_other and value_codes[q_code]:  # what LimeSurvey calls the "Other" choice (as imported)
+                    value_codes[q_code]["-oth-"] = "-oth-"
 
                 q_data_row = {
                     "qid": qid,
@@ -1396,6 +1449,9 @@ def generate_lss_from_customization(
                     )
                     if not desc:
                         desc = q.get("description", q_code)
+                    if orig.get("QuestionText") and not tool_ov.get("questionText"):  # exported on its own
+                        stem = _text_in(orig["QuestionText"], lang, i18n_data, f"{q_code}.QuestionText")
+                        desc = f"{stem} {desc}" if stem else desc
                     desc = _apply_ls_styling(desc)
                     h_text = tool_ov.get("helpText") or _text_in(
                         item_help(orig), lang, i18n_data, f"{q_code}.Help"
@@ -1431,13 +1487,11 @@ def generate_lss_from_customization(
                     pass  # LimeSurvey defines these options itself
                 elif levels:
                     sort_ans = 0
-                    used_answer_codes = set()
                     for code, answer_text in levels.items():
                         if code.lower() == "other" and has_other:
                             continue
                         sort_ans += 1
-                        sanitized_code = _sanitize_answer_code(code, used_answer_codes)
-                        used_answer_codes.add(sanitized_code)
+                        sanitized_code = answer_codes[code]
 
                         ans_row = {
                             "aid": str(aid_counter),
@@ -1473,6 +1527,13 @@ def generate_lss_from_customization(
                     logger.warning("No levels for %s", final_code)
 
         _fill_metadata_cells(meta_cells, metadata_kwargs, code_map)
+
+    for entry in unresolved:
+        message = f"Condition not translated, written as it is (check it in LimeSurvey): {entry}"
+        if warnings is None:  # a caller that collects them reports them itself
+            logger.warning(message)
+        else:
+            warnings.append(message)
 
     # --- Survey Settings ---
     survey_settings = {

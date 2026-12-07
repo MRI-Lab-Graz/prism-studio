@@ -231,8 +231,8 @@ OLD_LS_TEMPLATE = complete({
 }, "old")
 
 
-def _studio_response_bytes(handler, json_body):
-    """Run a Studio export route in a request context; return the file it sends."""
+def _studio_response(handler, json_body):
+    """Run a Studio export route in a request context; return its response (body read)."""
     import os
 
     from flask import Flask
@@ -244,7 +244,13 @@ def _studio_response_bytes(handler, json_body):
         if isinstance(response, tuple):
             raise AssertionError(response[0].get_json())
         response.direct_passthrough = False
-        return response.get_data()
+        response.get_data()
+        return response
+
+
+def _studio_response_bytes(handler, json_body):
+    """Run a Studio export route in a request context; return the file it sends."""
+    return _studio_response(handler, json_body).get_data()
 
 
 def test_customized_limesurvey_export_writes_the_same_file_in_the_cli_and_in_studio(tmp_path, capsys):
@@ -670,6 +676,95 @@ def test_session_order_is_written_identically_by_the_cli_and_studio(tmp_path):
     })
     assert (studio_project / ORDER_FILE).read_text() == (cli_project / ORDER_FILE).read_text()
     assert load_session_order(studio_project) == {"P09": {"1": "z"}}
+
+
+@pytest.mark.parametrize("exporter", ["quick", "customizer"])
+def test_limesurvey_export_warnings_are_the_same_in_the_cli_and_in_studio(tmp_path, capsys, exporter):
+    """A condition that cannot be exported (here: it names a later item) is reported in both."""
+    from urllib.parse import unquote
+
+    from src.cli.commands.survey import cmd_survey_export_lss, cmd_survey_export_lss_customized
+    from src.survey_customizer import build_customizer_groups
+    from src.web.blueprints.tools_generation_handlers import handle_generate_lss_endpoint
+    from src.web.blueprints.tools_survey_customizer_handlers import handle_survey_customizer_export
+
+    template = tmp_path / "survey-cond.json"
+    template.write_text(json.dumps(complete({
+        "Study": {"OriginalName": "Cond"},
+        "follow": {"Description": {"en": "Why?"}, "DataType": "string", "Relevance": "gate == 1"},
+        "gate": {"Description": {"en": "Gate"}, "Levels": {"1": {"en": "yes"}, "2": {"en": "no"}}},
+    }, "cond")), encoding="utf-8")
+    cli_out = tmp_path / "cli.lss"
+    capsys.readouterr()
+    if exporter == "quick":
+        cmd_survey_export_lss(SimpleNamespace(
+            files=[str(template)], output=str(cli_out), language="en", languages="en", base_language="en",
+            matrix=True, matrix_global=True, include=None,
+        ))
+        response = _studio_response(
+            handle_generate_lss_endpoint,
+            {"files": [{"path": str(template)}], "language": "en", "languages": ["en"], "base_language": "en"},
+        )
+    else:
+        groups = build_customizer_groups([{"path": str(template)}], "en")
+        customization = tmp_path / "customization.json"
+        customization.write_text(json.dumps({"groups": groups}), encoding="utf-8")
+        cmd_survey_export_lss_customized(SimpleNamespace(
+            customization_json=str(customization), output=str(cli_out), language="en", languages="en",
+            base_language="en", no_matrix=False, no_matrix_global=False, survey_title=None,
+        ))
+        response = _studio_response(
+            lambda: handle_survey_customizer_export(
+                {"exportFormat": "limesurvey", "survey": {"title": "c", "language": "en", "languages": ["en"],
+                 "base_language": "en"}, "groups": groups, "exportOptions": {}},
+                str(tmp_path),
+            ),
+            {},
+        )
+    expected = "Condition not translated, written as it is (check it in LimeSurvey): follow: gate == 1"
+    cli_lines = [line.removeprefix("Warning: ") for line in capsys.readouterr().out.splitlines() if line.startswith("Warning: ")]
+    assert cli_lines == [expected]
+    assert unquote(response.headers["X-Export-Warnings"]).splitlines() == [expected]
+
+
+@pytest.mark.parametrize("translatable", [True, False])
+def test_limesurvey_import_with_conditions_is_the_same_in_the_cli_and_in_studio(tmp_path, capsys, translatable):
+    """A condition that translates, and one that cannot: same template file, same notes."""
+    from flask import Flask
+
+    from src.cli.commands.survey import cmd_survey_import_limesurvey
+    from src.web.blueprints.tools_template_editor_blueprint import api_template_editor_import_limesurvey
+    from tests.test_limesurvey_conditions_import import COND, _lss
+
+    lss = tmp_path / "survey.lss"
+    lss.write_bytes(_lss(COND if translatable else "count(999X1X10.NAOK) > 1"))
+    out = tmp_path / "cli"
+    out.mkdir()
+    cmd_survey_import_limesurvey(SimpleNamespace(
+        input=str(lss), project=None, use_library=False, select=["all"], output=str(out),
+        split="group", list=False,
+    ))
+
+    def warnings():
+        return [line for line in capsys.readouterr().out.splitlines() if line.startswith("[PRISM] WARNING ")]
+
+    cli_warnings = warnings()
+
+    def studio(**form):
+        with Flask(__name__).test_request_context(
+            "/", method="POST", data={"file": (lss.open("rb"), "survey.lss"), "split": "group", **form},
+            content_type="multipart/form-data",
+        ):
+            return api_template_editor_import_limesurvey()[0].get_json()
+
+    payloads = [studio(key=q["key"])
+                for q in studio()["questionnaires"]]
+    written = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out.glob("*.json"))]
+    assert written == [p["template"] for p in payloads]
+    assert warnings() == cli_warnings
+    notes = [n for p in payloads for n in p["notes"]]
+    assert any("was not imported" in n for n in notes) == (not translatable)
+    assert any("Relevance" in item for item in written[0].values() if isinstance(item, dict)) == translatable
 
 
 @pytest.mark.parametrize("action, language", [("remove", "en"), ("add", "fr")])

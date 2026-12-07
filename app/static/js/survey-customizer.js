@@ -1320,6 +1320,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 setTimeout(() => { if (banner.parentElement) banner.remove(); }, 6000);
             }
 
+            // Problems the export worked around (same lines the CLI prints)
+            const exportWarnings = response.headers.get('X-Export-Warnings');
+            exportBtn.parentElement.querySelector('.export-warnings')?.remove();  // only the latest export's
+            if (exportWarnings) {
+                const warn = document.createElement('div');
+                warn.className = 'alert alert-warning mt-2 export-warnings';
+                warn.setAttribute('role', 'alert');
+                warn.style.whiteSpace = 'pre-line';
+                warn.textContent = decodeURIComponent(exportWarnings);
+                exportBtn.parentElement.appendChild(warn);
+            }
+
         } catch (e) {
             console.error('Export error:', e);
             alert('Export failed: ' + e.message);

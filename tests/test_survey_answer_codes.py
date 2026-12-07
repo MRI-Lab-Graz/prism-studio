@@ -141,6 +141,19 @@ def test_editor_route_refuses_a_bad_mapping():
     assert "distinct whole numbers" in response.get_json()["error"]
 
 
+def test_numbering_codes_rewrites_conditions_that_compare_them():
+    from src.survey_answer_codes import apply_answer_numbers
+
+    template = {
+        "THQ01": {"Description": {"en": "q"}, "Levels": _levels("A1", "A2")},
+        "THQJ01": {"Description": {"en": "why"}, "DataType": "string", "Relevance": 'THQ01 == "A1"'},
+        "other": {"Description": {"en": "x"}, "DataType": "string", "Relevance": 'yn == "Y"'},
+    }
+    apply_answer_numbers(template, {"A1": "1", "A2": "2"})
+    assert template["THQJ01"]["Relevance"] == "THQ01 == 1"
+    assert template["other"]["Relevance"] == 'yn == "Y"'
+
+
 def _mapped_template():
     from src.survey_answer_codes import apply_answer_numbers
 

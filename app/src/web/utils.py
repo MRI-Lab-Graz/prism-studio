@@ -162,3 +162,12 @@ def endpoint_exists(endpoint: str) -> bool:
         return endpoint in current_app.view_functions
     except RuntimeError:
         return False
+
+
+def warnings_header(lines, limit=20, width=250):
+    """The export warnings as one text for an HTTP header: at most ``limit`` lines of at most
+    ``width`` characters, then a count."""
+    shown = [line if len(line) <= width else line[: width - 3] + "..." for line in lines[:limit]]
+    if len(lines) > limit:
+        shown.append(f"... and {len(lines) - limit} more")
+    return "\n".join(shown)

@@ -521,9 +521,40 @@ LimeSurvey has strict limits on code lengths. PRISM Studio automatically sanitiz
 
 - **Question codes**: Max 15 characters (safe limit; LS allows 20)
 - **Answer codes**: Max 5 characters
-- **Subquestion codes**: Max 5 characters
+- **Subquestion codes**: Max 5 characters (matrix, array and checkbox rows); a regrouped multiple short text
+  question keeps its own sub-question codes up to 15 characters
 
 Codes are made alphanumeric (no special characters), with collision resolution via incremental suffixes.
+
+### Conditions and Follow-up Questions
+
+A LimeSurvey "show only if" condition is stored on the PRISM item as `Relevance`, in PRISM's own terms:
+item IDs and answer codes, never LimeSurvey question IDs.
+
+```json
+"THQJ01": {"Relevance": "THQ01 == 1 and THQ02 != \"no\""}
+```
+
+- Only `==` and `!=` comparisons joined by `and` / `or` (LimeSurvey: `&&` / `||`) with parentheses are translated;
+  text values are quoted.
+- A multiple short text question (type Q) becomes one item per sub-question; all of them share the question's condition.
+  The items are named by the sub-question code (`THQJ01`); the parent question's code is put in front only when that
+  name is already taken (`THQ02J_THQJ01`).
+- On export, these items become one multiple short text question again (`THQ01J`, the condition on the question),
+  when at least two of them follow each other and all have the same condition; its sub-question codes stay as they
+  were (`THQJ01`, up to 15 characters, otherwise shortened to 5), so a round trip keeps the item names. Otherwise they
+  stay separate text questions: an item with a different condition from its neighbours, a lone item, or cells of a two-dimensional array.
+- **Export** writes `Relevance` back with the codes actually used in the survey. Items are grouped into a matrix only
+  when they share one condition. A condition on a question that was
+  grouped into a matrix uses LimeSurvey's matrix-row variable (for example `MTHQ01_THQ01.NAOK`); this form has not
+  been tested in a live LimeSurvey.
+- **Not translated**: anything else (functions, comparisons other than `==`/`!=`, a source question in another group
+  when importing split by group, an unknown item). On import the condition is dropped and noted
+  (`<group> / <question>: condition <expression> was not imported`); on export the expression is written as it is
+  (check it in LimeSurvey) and the CLI prints `Warning: Condition not translated, ...` lines; Studio shows the same lines in the page (quick export alert,
+  customizer banner).
+- A template imported before this existed may hold a raw reference such as `693582X59737X795583.NAOK`. It cannot be
+  repaired in place: import the `.lsa`/`.lss` again.
 
 ## Best Practices
 

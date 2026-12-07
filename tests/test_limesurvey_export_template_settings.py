@@ -114,4 +114,4 @@ def test_always_shown_relevance_does_not_hide_a_conditional_display():
     from src.limesurvey_exporter import _build_relevance_equation
 
     item = {"LimeSurvey": {"relevance": "1"}, "ConditionalDisplay": {"showWhen": "consent == '2'"}}
-    assert _build_relevance_equation(item) == "((consent.NAOK == '2'))"
+    assert _build_relevance_equation(item, {"consent": "consent"}, {}, [], "reason") == '((consent.NAOK == "2"))'
