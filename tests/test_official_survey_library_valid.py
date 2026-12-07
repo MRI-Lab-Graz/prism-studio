@@ -24,3 +24,17 @@ def test_every_official_survey_template_is_a_valid_library_template(path):
     schema = relax_schema_for_library_template(load_schema("survey"))
     errors = validate_template_against_schema(instance=template, schema=schema)
     assert errors == []
+
+
+def test_every_official_survey_template_declares_the_current_major_schema_version():
+    from src.modality_versions import current_survey_schema_version
+    from src.schema_manager import parse_version
+
+    current = current_survey_schema_version()
+    current_major = parse_version(current)[0]
+    stale = {}
+    for p in FILES:
+        declared = json.loads(p.read_text(encoding="utf-8")).get("Metadata", {}).get("SchemaVersion")
+        if parse_version(declared)[0] != current_major:
+            stale[p.name] = declared
+    assert stale == {}, f"templates not at survey schema major {current}: {sorted(stale)}"

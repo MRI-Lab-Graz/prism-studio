@@ -54,6 +54,13 @@
                         </button>
                     </li>
                     <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="biosample-tab" data-bs-toggle="pill" data-bs-target="#biosample-panel" type="button" role="tab" aria-controls="biosample-panel" aria-selected="false" title="Open Biosample importer" aria-label="Open Biosample importer">
+                            <i class="fas fa-vial fa-lg d-block"></i>
+                            <span class="converter-icon-label">Biosample</span>
+                            <span class="visually-hidden">Biosample Measurements</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
                         <button class="nav-link" id="physio-tab" data-bs-toggle="pill" data-bs-target="#physio-panel" type="button" role="tab" aria-controls="physio-panel" aria-selected="false" title="Open Physiology converter" aria-label="Open Physiology converter">
                             <i class="fas fa-heartbeat fa-lg d-block"></i>
                             <span class="converter-icon-label">Physiology</span>
@@ -77,6 +84,8 @@
 
                 {% include 'converter_biometrics.html' %}
 
+                {% include 'converter_biosample.html' %}
+
                 {% include 'converter_physio.html' %}
 
                 {% include 'converter_environment.html' %}
@@ -88,18 +97,44 @@
     </div>
 </div>
 
+<!-- Modal: match survey columns to template items (project item map) -->
+<div class="modal fade" id="itemMapModal" tabindex="-1" role="dialog" aria-labelledby="itemMapTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="itemMapTitle" data-role="title"></h5>
+            </div>
+            <div class="modal-body">
+                <p class="small" data-role="intro">Your file has different item names than the template. Check the guess below. It is saved for this project only (the template is not changed) and used for every later import of this survey. It applies only when this survey is converted: if another survey uses the same column names, choose the survey (Advanced options, Select specific survey) when converting.</p>
+                <div class="mb-2 d-none" data-role="task-group">
+                    <label class="form-label small" for="itemMapTask">Template</label>
+                    <select class="form-select form-select-sm" id="itemMapTask" data-role="task"></select>
+                </div>
+                <div data-role="rows"></div>
+                <div class="small text-muted mt-2" data-role="unused"></div>
+                <div class="small text-warning d-none" data-role="unmapped"></div>
+                <div class="small text-danger mt-2" data-role="status" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-role="cancel">Cancel</button>
+                <button type="button" class="btn btn-success" data-role="save">Save mapping and continue</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Modal: Add Additional Variables -->
-<div class="modal fade" id="participantMappingModal" tabindex="-1">
+<div class="modal fade" id="participantMappingModal" tabindex="-1" role="dialog" aria-labelledby="participantMappingTitle">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header bg-success text-white">
-                <h5 class="modal-title">
+                <h5 class="modal-title" id="participantMappingTitle">
                     <i class="fas fa-map me-2"></i>Add Additional Variables
                     <small class="d-block mt-1" style="font-size: 0.7em; font-weight: normal;">
                         Optional: include selected non-core columns in participants.tsv
                     </small>
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div id="mappingColumnsContainer">

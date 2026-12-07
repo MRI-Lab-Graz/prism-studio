@@ -35,13 +35,22 @@ MAPPING = {
     "specs/": "docs/specs/",
     "scripts/": "scripts/specification/",
     "LICENSE": "app/schemas/PRISM_SPECIFICATION_LICENSE",
+    # Only the files the release lists are written or deleted: Studio's other templates and
+    # recipes in the same folders are not in the lock and stay untouched.
+    "library/survey/": "official/library/survey/",
+    "library/NOTICE.md": "official/library/NOTICE_SPECIFICATION.md",
+    "recipes/survey/": "official/recipe/survey/",
+    "mappings/": "official/library/mappings/",
+    "ids/survey-ids.txt": "official/library/survey/term-ids.txt",
+    "ids/survey-deprecated.json": "official/library/ids/survey-deprecated.json",  # not in survey/: readers of that folder take every *.json for a template; absent until a release has one
 }
 
 # Studio's own formats live in the same folders; sync never writes or deletes them.
 STUDIO_OWNED = frozenset(
     [f"app/schemas/{folder}/{name}.schema.json"
      for folder in ("stable", "v0.1", "v0.2")
-     for name in ("project", "recipe.survey", "tool-limesurvey", "instrument-registry")]
+     for name in ("project", "recipe.survey", "tool-limesurvey", "instrument-registry")
+     if (folder, name) != ("stable", "recipe.survey")]  # the specification owns the current recipe schema
     + ["app/schemas/README.md", "app/schemas/citation_cff/SOURCE.md", "app/schemas/citation_cff/schema.json",
        "docs/specs/project.md"]
 )
@@ -110,12 +119,17 @@ def _is_vendored(rel: str) -> bool:
     return any(rel.startswith(t) if t.endswith("/") else rel == t for t in MAPPING.values())
 
 
+def _is_os_junk(name: str) -> bool:
+    """Finder, Explorer and AppleDouble files are no part of the specification (the lock check ignores them too)."""
+    return name in {".DS_Store", "Thumbs.db", "desktop.ini"} or name.startswith("._")
+
+
 def _wanted(source: Path) -> dict[str, bytes]:
     """Studio path -> content for every file of the source that is part of the specification."""
     out: dict[str, bytes] = {}
     for path in sorted(source.rglob("*")):
         rel = path.relative_to(source).as_posix()
-        if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
+        if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc" or any(_is_os_junk(p) for p in path.parts):
             continue
         target = _destination(rel)
         if target is None:

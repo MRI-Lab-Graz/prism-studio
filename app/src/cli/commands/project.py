@@ -51,6 +51,17 @@ def cmd_project_set_schema_version(args) -> None:
     print(f"Schema version {saved['schema_version']} saved to {saved['config_path']}")
 
 
+def cmd_project_mark(args) -> None:
+    """Add the PRISM marker: the same function Studio calls at start-up and when a project is opened."""
+    from src.prism_marker import mark_project, mark_recent_projects
+
+    results = mark_recent_projects() if args.recent else [(args.project, *mark_project(args.project))]
+    for path, status, reason in results:
+        print(f"{status}: {path}" + (f" ({reason})" if reason else ""))
+    if not args.recent and results[0][1] in ("not_prism", "failed"):
+        sys.exit(1)
+
+
 def cmd_project_fixable(args) -> None:
     """List what `project fix` can repair (the list Studio's Fix button shows; the same ProjectManager method runs both)."""
     from src.project_manager import ProjectManager

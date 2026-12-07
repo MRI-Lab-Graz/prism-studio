@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("playwright.sync_api")
-from playwright.sync_api import sync_playwright  # noqa: E402
+from playwright.sync_api import expect, sync_playwright  # noqa: E402
 from tests.template_fixtures import completed_official_library  # noqa: E402
 from werkzeug.serving import make_server  # noqa: E402
 
@@ -76,10 +76,10 @@ def project(tmp_path):
 
 
 @pytest.fixture
-def project_with_brs(project):
-    """The project holds a completed copy of the BRS template, as after the "complete your template" step:
+def project_with_demo(project):
+    """The project holds a completed copy of the DEMO template, as after the "complete your template" step:
     converting data needs a project template that says who answered and how it was administered."""
-    shutil.copy(completed_official_library() / "survey-brs.json", project / "code" / "library" / "survey" / "survey-brs.json")
+    shutil.copy(completed_official_library() / "survey-demo.json", project / "code" / "library" / "survey" / "survey-demo.json")
 
 
 def _new_page(browser, studio_url, project_path=None):
@@ -145,6 +145,21 @@ def bare_page(browser, studio_url):
 def page(app_page, studio_url):
     app_page.goto(f"{studio_url}/template-editor")
     return app_page
+
+
+def open_metadata_sections(page, *targets):
+    """Unfold study-metadata sections of the loaded project on /projects.
+
+    The page opens the card and its three groups itself once the project has loaded. Wait for that,
+    never click them: a click that lands after the page's own opening closes the section again.
+    """
+    for body in ("studyMetadataSection", "smCoreSetupGroupBody",
+                 "smRecruitmentExecutionGroupBody", "smReportingFollowupGroupBody"):
+        expect(page.locator(f"#{body}.collapse.show")).to_be_visible()
+    for target in targets:
+        if not page.locator(target).is_visible():
+            page.locator(f'[data-bs-target="{target}"]').click()
+            expect(page.locator(target)).to_be_visible()
 
 
 @pytest.fixture

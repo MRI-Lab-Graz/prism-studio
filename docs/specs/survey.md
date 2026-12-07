@@ -16,7 +16,7 @@ The Excel import template is split into dedicated sheets:
 
 - `Items`: item-level columns (`ItemID`, `Description`, `Scale`, `Session`, `Run`, etc.)
 - `General`: transposed survey-level metadata with `Field` + `Value` rows (`OriginalName_*`, `Version_*`, `Instructions_*`, citation, i18n settings, etc.)
-- `Variants` (optional): explicit variant definitions (`Group`, `VariantID`, `ItemCount`, `ScaleType`, `Description_<lang>`)
+- `Variants` (optional): explicit variant definitions (`Group`, `VariantID`, `ScaleType`, `Description_<lang>`)
 - `Help`: quick reference for column semantics and examples
 
 The importer merges these sheets automatically.
@@ -67,7 +67,7 @@ Survey data files MUST follow this naming convention:
 
 `sub-<label>[_ses-<label>]_task-<label>_survey.tsv`
 
-For example: `sub-002_ses-02_task-wellbeing-multi_survey.tsv`. The `task-<label>`
+For example: `sub-002_ses-02_task-wellbeingmulti_survey.tsv`. The `task-<label>`
 entity identifies the instrument (per `schemas/stable/entities.schema.json`,
 the `survey` modality uses suffix `survey` and **requires** the `task` entity: a file name
 without `task-<label>` is rejected) — it is not a `survey-<label>` suffix.
@@ -117,7 +117,8 @@ When templates are copied from the official library into a project, these projec
 
 - **Global** (describe the instrument, required in every template): `Study.TaskName`, `Study.OriginalName`, `Study.Citation`, `Study.LicenseID`, `Technical.Language`, `I18n.Languages`, `Metadata.Creator`, `Metadata.CreationDate`, `Metadata.SchemaVersion`.
 - **Project-level** (set in the project copy, optional in a global/library template; the schema lists them in `x-prism.projectOnlyRequired`): `Technical.Respondent`, `Technical.AdministrationMethod`, `Technical.SoftwarePlatform`, and `Technical.SoftwareVersion` (required whenever `SoftwarePlatform` names real software).
-- `Study.Version`, `Versions`, `VariantDefinitions`, `ItemCount` and `AdministrationTime` are global descriptions and optional; which form a project used may later become a project setting.
+- `Study.Version`, `Versions`, `VariantDefinitions` and `AdministrationTime` are global descriptions and optional; which form a project used may later become a project setting.
+- **The template describes the instrument as administered; scoring lives in the recipe.** The item count is derived from the items (per variant: from the items and their `ApplicableVersions`), subscales are the recipe's `Scores`, and reversed items are set in the recipe (`Transforms.Invert`). `Study.Subscales`, `Study.ItemCount` and the item field `Reversed` are no longer part of the schema; older templates that still carry them stay valid, the values are ignored. `VariantDefinitions[].ItemCount` is deprecated and ignored and will be removed in the next major version.
 
 The `required` lists in the schema describe the project copy, which is what dataset validators use. The one exception is `Study.Category`, which is required in the official library only (`x-prism.officialOnlyRequired`), not in a project copy.
 
@@ -169,6 +170,7 @@ The `required` lists in the schema describe the project copy, which is what data
 | `Keywords` | OPTIONAL | `array` | Keywords describing the instrument. |
 | `Description` | OPTIONAL | `string` \| `object` | Detailed description or abstract. |
 | `Instructions` | OPTIONAL | `string` \| `object` | Instructions given to the participant. |
+| `RecallPeriod` | OPTIONAL | `string` \| `object` | The period an answer refers to, for example `past 2 weeks` or an ISO 8601 duration (`P14D`); an item may set its own `RecallPeriod`, which overrides the study value. A non-empty string, or an object with a non-empty `en`. |
 | `Reliability` / `Validity` | OPTIONAL | `string` \| `object` | Psychometric properties. |
 | `AdministrationTime` | OPTIONAL | `string` \| `object` | Estimated time to complete. |
 | `References` | OPTIONAL | `array` | Structured list of references (objects with `Type`, `Citation`, canonical `DOI`, `URL`, optional `Year`, and `Notes`). |
@@ -215,7 +217,7 @@ Any top-level key that is not one of the above objects is considered a question 
 
 **Required fields are filled.** An empty string never counts as a value: `Technical.*`, `Study.TaskName`, `Study.Citation`, `Study.OriginalName` and `Metadata.Creator` must be non-empty, and the enums of `StimulusType`, `FileFormat`, `SoftwarePlatform`, `Respondent` and `AdministrationMethod` do not list `""`.
 
-**English rule.** Every text field of `Study` that takes a language object (`OriginalName`, `Description`, `Instructions`, `Construct`, `License`, `Reliability`, `Validity`, `Norming`, `PermissionsNote`, `Translation.Notes`, `References[].Notes`, `VariantDefinitions[].Description`) must carry a non-empty `en` entry when written as an object; a plain string is always fine and other languages are optional additions. `ShortName` and `Version` are free.
+**Language rule.** The specification's own metadata is English. Every text field of `Study` that takes a language object (`Description`, `RecallPeriod`, `Construct`, `License`, `Reliability`, `Validity`, `Norming`, `PermissionsNote`, `Translation.Notes`, `References[].Notes`, `VariantDefinitions[].Description`) must carry a non-empty `en` entry when written as an object; a plain string is always fine and other languages are optional additions. The texts of the instrument itself are in the instrument's own language, in any language: `OriginalName` and `Instructions` (the text participants read) need no `en`, only at least one non-empty entry (or a plain string), and so do the items. `ShortName` and `Version` are free.
 
 ### `Metadata` Object Fields
 
@@ -301,7 +303,7 @@ Each entry in `Study.References` must specify a `Type` from the available enum, 
 
 <!-- BEGIN SCHEMA REFERENCE (generated by scripts/generate_schema_reference.py; do not edit) -->
 
-## Field reference (`survey.schema.json`, version 2.0.0)
+## Field reference (`survey.schema.json`, version 2.1.7)
 
 Generated from [`schemas/stable/survey.schema.json`](../../app/schemas/stable/survey.schema.json). Nested fields are shown as `Block.Field`; `[]` marks list items. *Required* applies within its parent block.
 
@@ -320,15 +322,14 @@ Generated from [`schemas/stable/survey.schema.json`](../../app/schemas/stable/su
 | `I18n.DefaultLanguage` | string | no | Default/primary language of the instrument |
 | `I18n.TranslationMethod` | string | no | Method used for translation validation Allowed: `forward-backward`, `committee`, `parallel`, `original`, `validated-translation`, ``. |
 | `Study` | object | yes | Study-specific survey parameters |
-| `Study.TaskName` | string | yes | Short task identifier matching filename (e.g., bdi, phq9, bfi-s) |
+| `Study.TaskName` | string | yes | Short task identifier matching filename, letters and digits only (e.g., bdi, phq9, bfis); the readable name (BFI-S) goes in ShortName |
 | `Study.OriginalName` | string / object | yes | Full canonical name of the instrument (e.g., Beck Depression Inventory) |
-| `Study.OriginalName.en` | string | yes |  |
 | `Study.ShortName` | string / object | no | Common abbreviation (e.g., BDI-II, PHQ-9) |
 | `Study.Version` | string / object | no | Version of the instrument (e.g., II, 5.0, 21-item) |
 | `Study.Versions` | array | no | List of available versions/forms of this instrument (e.g., ['short', 'long', 'screening']). Use when the same instrument has multiple validated forms with diff… |
 | `Study.VariantDefinitions` | array | no | Structured definitions for concrete instrument variants that combine form length and response format (e.g., 10-item Likert, 7-item Likert, 10-item VAS). Use wi… |
 | `Study.VariantDefinitions[].VariantID` | string | yes | Identifier for this concrete variant (e.g., 10item-likert5, 10item-vas100). |
-| `Study.VariantDefinitions[].ItemCount` | integer / null | no | Number of items expected in this variant. |
+| `Study.VariantDefinitions[].ItemCount` | integer / null | no | Deprecated and ignored: derived from the items and ApplicableVersions; will be removed in the next major version. |
 | `Study.VariantDefinitions[].ScaleType` | string | no | Primary response scale family used in this variant. Allowed: `likert`, `vas`, `visual-analogue`, `categorical`, `binary`, `free-text`, `other`, ``. |
 | `Study.VariantDefinitions[].Description` | string / object | no | Optional description of this variant. |
 | `Study.VariantDefinitions[].Description.en` | string | yes |  |
@@ -338,10 +339,12 @@ Generated from [`schemas/stable/survey.schema.json`](../../app/schemas/stable/su
 | `Study.License` | string / object | no | License statement for this instrument as provided by the source registry |
 | `Study.License.en` | string | yes |  |
 | `Study.LicenseID` | string | yes | Normalized license identifier (prefer SPDX or Creative Commons identifiers) Allowed: `CC-BY-4.0`, `CC-BY-SA-4.0`, `CC-BY-ND-4.0`, `CC-BY-NC-4.0`, `CC-BY-NC-SA-4.0`, `CC-BY-NC-ND-4.0`, `MIT`, `Apache-2.0`, `GPL-3.0-only`, `GPL-3.0-or-later`, `LGPL-3.0-only`, `BSD-3-Clause`, `Unlicense`, `PDDL-1.0`, `CC0-1.0`, `Proprietary`, `Other`. |
+| `Study.LicenseByLanguage` | object | no | Optional licence data that applies to one language version only, keyed by language code (lowercase, as in Study.LicenseLanguages). An entry overrides the templ… |
 | `Study.Category` | string | yes | Content-domain category for official library instruments (mandatory for official/library/survey templates only; see x-prism.officialOnlyRequired) Allowed: `Personality & Individual Differences`, `Mood, Anxiety & Clinical Screening`, `Well-being & Life Satisfaction`, `Social, Relationships & Attachment`, `Addictive & Problematic Behaviors`, `Self-Concept & Self-Esteem`, `Aggression, Antisocial & Dark Traits`, `Cognitive & Executive Function`, `Autism & Neurodevelopmental`, `Sleep, Health & Physical`, `Beliefs, Values & Worldview`, `Educational & Occupational`, `Other / Uncategorized`. |
 | `Study.LicenseURL` | string | no | License URL when available (e.g., creativecommons.org link) |
 | `Study.CopyrightHolder` | string | no | Rights holder for the instrument (e.g., publisher, author group) |
 | `Study.Access` | string | no | High-level access/permission classification for transparency Allowed: `public`, `permission-required`, `licensed`, `unknown`, ``. |
+| `Study.ItemTextsIncluded` | boolean | no | false marks a stub: the instrument's facts and item fingerprints without any item text (Description and Levels labels are null). Default true. See specs/instru… |
 | `Study.PermissionsNote` | string / object | no | Short note describing permissions/usage constraints |
 | `Study.PermissionsNote.en` | string | yes |  |
 | `Study.PermissionsURL` | string | no | URL to permission statement or licensing portal |
@@ -352,13 +355,12 @@ Generated from [`schemas/stable/survey.schema.json`](../../app/schemas/stable/su
 | `Study.Description` | string / object | no | Detailed description or abstract of the instrument |
 | `Study.Description.en` | string | yes |  |
 | `Study.Instructions` | string / object | no | Instructions given to the participant |
-| `Study.Instructions.en` | string | yes |  |
+| `Study.RecallPeriod` | string / object | no | The period an answer refers to, for example 'past 2 weeks' or an ISO 8601 duration ('P14D'). An item may set its own. |
+| `Study.RecallPeriod.en` | string | yes |  |
 | `Study.Reliability` | string / object | no | Information about the reliability of the instrument |
 | `Study.Reliability.en` | string | yes |  |
 | `Study.Validity` | string / object | no | Information about the validity of the instrument |
 | `Study.Validity.en` | string | yes |  |
-| `Study.Subscales` | array | no | List of subscale names if applicable |
-| `Study.ItemCount` | integer / null | no | Number of items in the instrument |
 | `Study.AgeRange` | object / string | no | Target age range for the instrument in years |
 | `Study.AgeRange.min` | number | yes | Minimum age in years |
 | `Study.AgeRange.max` | number | yes | Maximum age in years |

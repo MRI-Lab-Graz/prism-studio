@@ -222,3 +222,27 @@ def test_grouping_reads_the_condition_from_the_same_source_as_the_relevance(tmp_
     path.write_text(dump_complete(template), encoding="utf-8")
     root = DET.fromstring(generate_lss_from_customization(groups, matrix_mode=True))
     assert _relevance(root, "THQ02") == '((THQ01.NAOK == "1"))'
+
+
+def test_condition_on_a_negative_answer_uses_the_written_code(tmp_path):
+    root = _export(tmp_path, {
+        "THQ01": _item("Mood", {"-1": "bad", "1": "good"}),
+        "THQ02": _item("Why?", Relevance="THQ01 == -1"),
+    })
+    assert "N1" in _answer_codes(root, "THQ01")
+    assert _relevance(root, "THQ02") == '((THQ01.NAOK == "N1"))'
+
+
+def test_condition_on_a_negative_answer_survives_a_round_trip(tmp_path):
+    from src.converters.limesurvey import _build_questionnaires
+
+    path = tmp_path / "survey-cond.json"
+    path.write_text(dump_complete({"Study": {"TaskName": "cond"},
+        "THQ01": _item("Mood", {"-1": "bad", "1": "good"}),
+        "THQ02": _item("Why?", Relevance="THQ01 == -1"),
+    }), encoding="utf-8")
+    xml = generate_lss([str(path)], language="en", matrix_mode=False)
+    [(_info, back)] = _build_questionnaires(xml.encode(), "survey")[1]
+    # whatever the answers are called after the import, the condition must name one of them
+    value = back["THQ02"]["Relevance"].split("==")[1].strip().strip('"')
+    assert value in back["THQ01"]["Levels"], (back["THQ02"]["Relevance"], list(back["THQ01"]["Levels"]))

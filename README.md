@@ -1,5 +1,8 @@
 <p align="center">
-	<img src="docs/img/prism_logo.png" alt="PRISM Logo" width="560">
+	<picture>
+		<source media="(prefers-reduced-motion: reduce)" srcset="docs/img/prism_logo.png">
+		<img src="docs/img/prism_logo_animated.webp" alt="PRISM Logo" width="560">
+	</picture>
 </p>
 
 <h1 align="center">PRISM Studio</h1>
@@ -7,9 +10,10 @@
 <p align="center"><strong>Principled Research Information & Sidecar Model</strong></p>
 
 <p align="center">
-	<img src="https://img.shields.io/badge/python-3.10--3.12-blue" alt="Python 3.10-3.12">
+	<img src="https://img.shields.io/badge/python-3.14-blue" alt="Python 3.14">
 	<img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="Platform">
 	<img src="https://img.shields.io/badge/BIDS-compatible-green" alt="BIDS compatible">
+	<a href="https://prism-studio.readthedocs.io/en/latest/ONTOLOGY_READY.html"><img src="https://img.shields.io/badge/ontology-ready-blueviolet" alt="Ontology-ready"></a>
 	<a href="https://doi.org/10.5281/zenodo.22809100"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.22809100.svg" alt="DOI"></a>
 </p>
 
@@ -60,11 +64,8 @@ officially accepts PRISM-formatted datasets alongside plain BIDS — see the
 
 ## Installation
 
-Python 3.10, 3.11, or 3.12 is required for the installer (3.9 and older
-lack required features; 3.13+ has no wheels yet for some pinned scientific
-dependencies). `install.sh` checks this automatically and, if your default
-`python3` is outside that range, uses `uv` to find or install a compatible
-version for you — no manual Python install needed.
+The installer uses Python 3.14. `install.sh` checks this automatically and, if your default
+`python3` is another version, uses `uv` to find or install 3.14 for you — no manual Python install needed.
 
 ### Installer (recommended)
 
@@ -159,10 +160,12 @@ License v3.0, see `LICENSE`; it was relicensed to AGPL-3.0 on 2026-02-06 with th
 contributors (see `RELICENSE_AGREEMENT.md`).
 
 **The bundled instrument library is content, not code, and AGPL-3.0 does not
-apply to it.** Survey templates under `official/library/survey/` carry their
-own per-instrument terms in each template's `Study.License` field. See
-[`official/library/NOTICE.md`](official/library/NOTICE.md) for provenance,
-citation requirements, and what you must check before using an instrument.
+apply to it.** The survey templates under `official/library/survey/` are a demonstration
+template and the DASS; each carries its terms in its `Study.License` field. Other
+instruments are used through your own library (`globalLibraryRoot` or
+`personalLibraryPath` in the settings). See
+[`official/library/NOTICE.md`](official/library/NOTICE.md) for provenance, terms and what you must check before
+using an instrument.
 
 **The PRISM specification is vendored from its own repository and is not AGPL-3.0.** The modality
 schemas (`app/schemas/`, except `project`, `recipe.survey`, `tool-limesurvey`, `instrument-registry` and

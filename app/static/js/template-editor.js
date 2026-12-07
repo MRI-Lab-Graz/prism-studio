@@ -13,6 +13,8 @@
   const excelGroupPickerRowEl = document.getElementById('excelGroupPickerRow');
   const excelGroupPickerSelectEl = document.getElementById('excelGroupPickerSelect');
   const btnLoadExcelGroup = document.getElementById('btnLoadExcelGroup');
+  const sourceRenameRowEl = document.getElementById('sourceRenameRow');
+  const sourceRenameInputEl = document.getElementById('sourceRenameInput');
   const sourceSplitSelectEl = document.getElementById('sourceSplitSelect');
   const libraryMatchCardEl = document.getElementById('libraryMatchCard');
   const itemListEl = document.getElementById('itemList');
@@ -303,6 +305,10 @@
   import(new URL('./template-editor/primary-language.js', document.currentScript?.src || window.location.href).href)
     .then((module) => { primaryLanguage = module; renderLanguageBar(); });
 
+  let doiCheck = null; // doi-check.js: the DOI fields check themselves on change
+  import(new URL('./template-editor/doi-check.js', document.currentScript?.src || window.location.href).href)
+    .then((module) => { doiCheck = module; if (currentTemplate) renderTopLevel(); });
+
   let questionnaireSections = null;
   import(new URL('./template-editor/questionnaire-sections.js', document.currentScript?.src || window.location.href).href)
     .then((module) => { questionnaireSections = module; if (currentTemplate) renderTopLevel(); });
@@ -322,9 +328,10 @@
     .then(() => Promise.all([import(languagePickerUrl), import(chipListUrl), import(authorEntryUrl)]))
     .then(([picker, chips, authors]) => { languagePicker = { ...picker, ...chips, ...authors }; if (currentTemplate) renderTopLevel(); })
     .catch((err) => console.error('Language picker failed to load', err));
+  let orcidRuns = null; // the one ORCID lookup run of the editor (author-entry.js)
   let languagePicker = null; // language-picker.js + chip-list.js, once loaded and the code list is in
   /** The author string for typed names: ORCID is looked up; none found (or no lookup) = the names alone. */
-  async function lookupAuthor(family, given, pickEl) {
+  async function lookupAuthor(family, given, pickEl, registerCancel = () => {}) {
     const { composeAuthor, pickCandidate, authorFromCandidate } = languagePicker;
     let found = [];
     try {
@@ -344,6 +351,7 @@
         resolve(sel.value === 'none' ? composeAuthor([family, given, '']) : authorFromCandidate(found[Number(sel.value)], family, given));
       });
       pickEl.replaceChildren(sel);
+      registerCancel(() => { pickEl.replaceChildren(); resolve(composeAuthor([family, given, ''])); }); // run stopped or row gone: skip
     });
   }
 
@@ -553,11 +561,14 @@
     const panel = document.getElementById('completionPanel');
     if (!panel) return;
     if (!completeness) {
+      topLevelFormEl.querySelectorAll('.te-prism-id').forEach((slot) => { slot.innerHTML = ''; });
       panel.style.display = 'none';
       return;
     }
     panel.style.display = 'block';
     const missing = new Set(completeness.required.missing);
+    const projectOnly = completeness.project_only || { open: [], paths: [] };  // a library template only
+    const projectOpen = new Set(projectOnly.open);
     const { required, recommended, percent } = completeness;
     setBar('teRequired', percent.required, `${required.filled}/${required.total}`, percent.required === 100 ? 'done' : 'open');
     const open = recommended.missing.map((path) => escapeHtml(path.split('/')[1])).join(', ');
@@ -566,6 +577,9 @@
       percent.recommended >= 70 ? 'done' : 'partial',
       `<strong>FAIR</strong><br>Share of the recommended fields you have filled in. It never blocks anything.${open ? `<br>Still open: ${open}` : ''}`
     );
+    topLevelFormEl.querySelectorAll('.te-prism-id').forEach((slot) => {
+      slot.innerHTML = questionnaireSections.prismIdHtml(completeness.prism_id);
+    });
     const problems = document.getElementById('completenessProblems');
     if (problems) {
       problems.innerHTML = completeness.problems.map((text) => `<div class="text-danger">${escapeHtml(text)}</div>`).join('');
@@ -573,18 +587,40 @@
 
     // fields: an empty required field is red until it is filled
     topLevelFormEl.querySelectorAll('[data-field-path]').forEach((el) => {
-      const isEmpty = missing.has(el.getAttribute('data-field-path'));
+      const path = el.getAttribute('data-field-path');
+      const isEmpty = missing.has(path);
+      const isOpen = projectOpen.has(path);  // empty, but only a project needs it: neutral, not red
       if (el.matches('input, select, textarea')) el.classList.toggle('is-invalid', isEmpty);
       const tier = el.querySelector(':scope > .studio-field-label > .badge');
-      if (tier && tier.textContent.trim() === 'REQUIRED') StudioTheme.setFilled(tier, !isEmpty);  // green once filled
+      if (tier && ['REQUIRED', 'PROJECT'].includes(tier.textContent.trim())) StudioTheme.setFilled(tier, !isEmpty && !isOpen, isOpen);  // green once filled
     });
     // sections: the Required tally counts what is filled, and turns green when all are
     topLevelFormEl.querySelectorAll('details.te-subgroup').forEach((details) => {
       const slot = details.querySelector('.te-subgroup-tally');
       const total = Number(details.dataset.requiredTotal || 0);
       if (!slot || !total || !questionnaireSections) return;
-      const open = questionnaireSections.countMissing((details.dataset.paths || '').split(','), missing);
-      slot.innerHTML = StudioTheme.tally({ required: [total - open, total] });
+      const paths = (details.dataset.paths || '').split(',');
+      const open = questionnaireSections.countMissing(paths, missing);
+      const projectPaths = paths.filter((path) => projectOnly.paths.includes(path));
+      const projectNotSet = questionnaireSections.countMissing(projectPaths, projectOpen);
+      slot.innerHTML = StudioTheme.tally({
+        required: [total - projectPaths.length - open, total - projectPaths.length],
+        project: [projectPaths.length - projectNotSet, projectPaths.length],
+      });
+    });
+  }
+
+  // The selected item's required fields: the same "not filled in" rule as the backend's is_blank, shown on the badge.
+  const isBlank = StudioTheme.isBlank;
+
+  function paintItemBadges() {
+    const item = currentTemplate && currentTemplate[selectedItemId];
+    if (!item || typeof item !== 'object') return;
+    itemFormEl.querySelectorAll('[data-field-path^="ITEM/"]').forEach((el) => {
+      const tier = el.querySelector(':scope > .studio-field-label > .badge');
+      if (tier && tier.textContent.trim() === 'REQUIRED') {
+        StudioTheme.setFilled(tier, !isBlank(item[el.getAttribute('data-field-path').slice(5)]));
+      }
     });
   }
 
@@ -898,6 +934,11 @@
     return data;
   }
 
+  // A choice field with no explicit default/example stays unset (the select shows its placeholder), never the first option.
+  function isUnsetEnum(sch) {
+    return !!sch && Array.isArray(sch.enum) && sch.default === undefined && !(Array.isArray(sch.examples) && sch.examples.length);
+  }
+
   function schemaExample(sch) {
     if (!sch || typeof sch !== 'object') return null;
     if (Array.isArray(sch.examples) && sch.examples.length) return sch.examples[0];
@@ -916,7 +957,7 @@
       const out = {};
       if (sch.properties && typeof sch.properties === 'object') {
         for (const k of Object.keys(sch.properties)) {
-          out[k] = schemaExample(sch.properties[k]);
+          if (!isUnsetEnum(sch.properties[k])) out[k] = schemaExample(sch.properties[k]);
         }
       }
       return out;
@@ -994,11 +1035,11 @@
     return parts.join('\n');
   }
 
-  function makeLabel(name, fieldSchema, isRequired, text = name) {
+  function makeLabel(name, fieldSchema, isRequired, text = name, tipOverride = '') {
     return StudioTheme.fieldLabel({
       text,
       tier: isRequired ? 'required' : 'optional',
-      tip: infoHtml(fieldSchema),
+      tip: tipOverride || infoHtml(fieldSchema),
     });
   }
 
@@ -1083,7 +1124,12 @@
     }
   }
 
-  function createInput(fieldSchema, value, onChange, fieldName = '') {
+  /** A Study long-text field (Citation, Description, ...) gets the growing text area; any other field its plain element. */
+  const longTextOr = (path, text, onChange, plain) => (
+    StudioTheme.isLongText(path) ? StudioTheme.longText(text, onChange, '— Not set —', path) : plain());
+
+  function createInput(fieldSchema, value, onChange, fieldName = '', path = '') {
+    const offersLanguages = StudioTheme.offersMultilingual(path.split('/')[0], fieldName, modalityEl.value);  // descriptive fields are English only
     // Special handling for Description and Instructions - use textarea for better UX
     if (['Description', 'Instructions'].includes(fieldName)) {
       const schemaTypes = Array.isArray(fieldSchema.type) ? fieldSchema.type : (fieldSchema.type ? [fieldSchema.type] : []);
@@ -1094,9 +1140,9 @@
       if (allowsObject && isTranslationObject(value)) {
         const container = document.createElement('div');
         const translationTable = document.createElement('div');
-        const langEntries = Object.entries(value || {});
 
-        for (const [lang, text] of langEntries) {
+        for (const lang of StudioTheme.translationKeys(fieldSchema, value)) {
+          const text = value[lang];
           const row = document.createElement('div');
           row.className = 'row g-2 align-items-start mb-2';
 
@@ -1146,19 +1192,23 @@
         });
 
         container.appendChild(translationTable);
-        container.appendChild(addLangBtn);
+        if (offersLanguages) container.appendChild(addLangBtn);
         return container;
       }
 
       // String|object hybrid - render as textarea with convert button
       if (allowsObject && allowsString && !isTranslationObject(value)) {
         const container = document.createElement('div');
-        const ta = document.createElement('textarea');
-        ta.className = 'form-control';
-        ta.rows = 2;
-        ta.value = (value === undefined || value === null || typeof value === 'object') ? '' : String(value);
-        ta.placeholder = '— Not set —';
-        ta.addEventListener('input', () => onChange(ta.value));
+        const text = (value === undefined || value === null || typeof value === 'object') ? '' : String(value);
+        const ta = longTextOr(path, text, onChange, () => {
+          const el = document.createElement('textarea');
+          el.className = 'form-control';
+          el.rows = 2;
+          el.value = text;
+          el.placeholder = '— Not set —';
+          el.addEventListener('input', () => onChange(el.value));
+          return el;
+        });
         container.appendChild(ta);
 
         const toggleBtn = document.createElement('button');
@@ -1167,13 +1217,13 @@
         toggleBtn.innerHTML = '<i class="fas fa-globe me-1"></i>Convert to multilingual';
         toggleBtn.addEventListener('click', () => {
           const currentVal = ta.value || '';
-          const lang = (currentTemplate && currentTemplate.Technical && currentTemplate.Technical.Language) || 'en';
+          const lang = fieldName === 'OriginalName' ? ((currentTemplate && currentTemplate.Technical && currentTemplate.Technical.Language) || 'en') : 'en'; // the name is in the original language, the rest of the header in English
           const translationObj = {};
           translationObj[lang] = currentVal;
           onChange(translationObj);
           rerenderQuestionnaireInfoFor(container);
         });
-        container.appendChild(toggleBtn);
+        if (offersLanguages) container.appendChild(toggleBtn);
         return container;
       }
     }
@@ -1336,7 +1386,7 @@
           chipText: languagePicker.languageLabel,
           onChange: (vals) => {
             const removed = currentVal.find((code) => !vals.includes(code));
-            if (removed !== undefined && !applyRemoveLanguage(removed)) keepOpenSections(renderTopLevel); // declined: the chip comes back
+            if (removed !== undefined) applyRemoveLanguage(removed).then((ok) => { if (!ok) keepOpenSections(renderTopLevel); }); // declined: the chip comes back
           },
         });
         area.setValues(currentVal);
@@ -1419,6 +1469,52 @@
         });
         container.querySelector('.chip-input-row').after(pickEl);
         list.setValues(currentVal);
+        // Imported authors are plain "Family, Given": look the ORCIDs up one author at a time (same lookup and
+        // pick-one dialog as for typed authors); an author that has an ORCID is never touched.
+        const lookupBtn = document.createElement('button');
+        lookupBtn.type = 'button';
+        lookupBtn.className = 'btn btn-sm btn-outline-secondary mt-2';
+        lookupBtn.innerHTML = '<i class="fas fa-id-badge me-1"></i>Look up ORCIDs';
+        const stopBtn = document.createElement('button');
+        stopBtn.type = 'button';
+        stopBtn.className = 'btn btn-sm btn-outline-danger mt-2 ms-1';
+        stopBtn.textContent = 'Stop';
+        const progressEl = document.createElement('span');
+        progressEl.className = 'small text-muted ms-2';
+        const showRunning = (on) => { lookupBtn.disabled = on; stopBtn.hidden = !on; };
+        showRunning(!!orcidRuns?.active); // a re-render during a run shows the running state again
+        if (orcidRuns?.active) progressEl.textContent = 'ORCID lookup is running.';
+        stopBtn.addEventListener('click', () => { orcidRuns?.stop(); progressEl.textContent = 'Stopping after the current author.'; });
+        lookupBtn.addEventListener('click', async () => {
+          orcidRuns = orcidRuns || languagePicker.createOrcidRuns();
+          const run = orcidRuns.begin(currentTemplate);
+          if (!run) return;
+          const live = () => run.isValid(currentTemplate, () => container.isConnected);
+          // the row was re-rendered away: end the run, a pending pick-one dialog is skipped
+          const observer = new MutationObserver(() => { if (!container.isConnected) run.abort(); });
+          observer.observe(document.body, { childList: true, subtree: true });
+          showRunning(true);
+          try {
+            const { found, aborted } = await languagePicker.lookupMissingOrcids(
+              list.getValues(),
+              (fam, giv) => lookupAuthor(fam, giv, pickEl, (cancel) => { run.cancelPick = cancel; }),
+              {
+                isValid: live,
+                shouldStop: () => run.stopped,
+                onProgress: (done, total, text) => { progressEl.textContent = text ? `Looking up ORCID ${done + 1} of ${total}: ${text}` : (total ? `Done: ${total} author(s) checked.` : 'Every author already has an ORCID.'); },
+              },
+            );
+            if (aborted || !live()) return;
+            const current = list.getValues();
+            const merged = languagePicker.mergeOrcids(current, found); // never overwrites edits made during the run
+            if (merged.some((a, i) => a !== current[i])) { list.setValues(merged); onChange([...merged]); }
+          } finally {
+            observer.disconnect();
+            run.end();
+            if (container.isConnected) showRunning(false);
+          }
+        });
+        container.append(lookupBtn, stopBtn, progressEl);
         return container;
       }
 
@@ -1580,16 +1676,18 @@
               const fLabel = makeLabel(fname, fSchema, itemRequired.includes(fname));
               fieldDiv.appendChild(fLabel);
 
-              if (entry[fname] === undefined) {
+              if (entry[fname] === undefined && !isUnsetEnum(fSchema)) {
                 entry[fname] = schemaExample(fSchema);
               }
+              StudioTheme.paintRequired(fieldDiv, entry[fname]);
               const fInput = createInput(fSchema, entry[fname], (v) => {
                 entry[fname] = v;
+                StudioTheme.paintRequired(fieldDiv, v);
                 onChange([...currentVal]);
                 // Update the summary title
                 const newSummary = summaryField ? `#${idx + 1}: ${String(entry[summaryField] || '').substring(0, 40)}` : `Entry #${idx + 1}`;
                 title.textContent = newSummary;
-              });
+              }, '', `${path}/${fname}`);
               fieldDiv.appendChild(fInput);
               card.appendChild(fieldDiv);
             }
@@ -1688,7 +1786,7 @@
       addRowBtn.type = 'button';
       addRowBtn.className = 'btn btn-sm btn-outline-primary mt-1';
       addRowBtn.textContent = 'Add language';
-      container.appendChild(addRowBtn);
+      if (offersLanguages) container.appendChild(addRowBtn);
 
       // Internal state for table keys (fixed once added)
       let tableData = {};
@@ -1705,7 +1803,8 @@
             onChange(Object.assign({}, tableData));
           }
         }
-        for (const [k, v] of Object.entries(tableData)) {
+        for (const k of StudioTheme.translationKeys(fieldSchema, tableData)) {
+          const v = tableData[k];
           const row = document.createElement('div');
           row.className = 'row g-2 align-items-center mb-1';
 
@@ -1828,12 +1927,14 @@
         const isReq = required.includes(name);
         fieldDiv.appendChild(makeLabel(name, subSchema, isReq));
 
-        if (objVal[name] === undefined) {
+        if (objVal[name] === undefined && !isUnsetEnum(subSchema)) {
           objVal[name] = schemaExample(subSchema);
         }
+        StudioTheme.paintRequired(fieldDiv, objVal[name]);
 
         const subInput = createInput(subSchema, objVal[name], (v) => {
           objVal[name] = v;
+          StudioTheme.paintRequired(fieldDiv, v);
           onChange(Object.assign({}, objVal));
         });
         fieldDiv.appendChild(subInput);
@@ -2035,13 +2136,17 @@
     // Render as text input with a "Convert to multilingual" toggle
     if (allowsObject && allowsString && !isTranslationObject(value)) {
       const container = document.createElement('div');
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.className = 'form-control';
-      inp.value = (value === undefined || value === null || typeof value === 'object') ? '' : String(value);
-      inp.placeholder = '— Not set —';
-      if (fieldSchema.pattern) inp.pattern = htmlInputPattern(fieldSchema.pattern);
-      inp.addEventListener('input', () => onChange(inp.value));
+      const text = (value === undefined || value === null || typeof value === 'object') ? '' : String(value);
+      const inp = longTextOr(path, text, onChange, () => {
+        const el = document.createElement('input');
+        el.type = 'text';
+        el.className = 'form-control';
+        el.value = text;
+        el.placeholder = '— Not set —';
+        if (fieldSchema.pattern) el.pattern = htmlInputPattern(fieldSchema.pattern);
+        el.addEventListener('input', () => onChange(el.value));
+        return el;
+      });
       container.appendChild(inp);
 
       const toggleBtn = document.createElement('button');
@@ -2050,14 +2155,14 @@
       toggleBtn.innerHTML = '<i class="fas fa-globe me-1"></i>Convert to multilingual';
       toggleBtn.addEventListener('click', () => {
         const currentVal = inp.value || '';
-        const lang = (currentTemplate && currentTemplate.Technical && currentTemplate.Technical.Language) || 'en';
+        const lang = fieldName === 'OriginalName' ? ((currentTemplate && currentTemplate.Technical && currentTemplate.Technical.Language) || 'en') : 'en'; // the name is in the original language, the rest of the header in English
         const translationObj = {};
         translationObj[lang] = currentVal;
         onChange(translationObj);
         // Replace this container with the translation table
         rerenderQuestionnaireInfoFor(container);
       });
-      container.appendChild(toggleBtn);
+      if (offersLanguages) container.appendChild(toggleBtn);
       return container;
     }
 
@@ -2078,6 +2183,10 @@
         }
       });
       return ta;
+    }
+
+    if (StudioTheme.isLongText(path)) {
+      return StudioTheme.longText((value === undefined || value === null) ? '' : String(value), onChange, '— Not set —', path);
     }
 
     const inp = document.createElement('input');
@@ -2101,6 +2210,7 @@
       onChange(inp.value);
     });
     if (isDOI && initVal !== String(value || '')) onChange(initVal);
+    if (isDOI && doiCheck) doiCheck.attachDoiCheck(inp);
     return inp;
   }
 
@@ -2122,7 +2232,13 @@
     col.setAttribute('data-field-path', `${sectionKey}/${name}`);
 
     const isRequired = required.includes(name);
-    col.appendChild(makeLabel(name, fieldSchema, isRequired, questionnaireSections?.FIELD_LABELS[`${sectionKey}/${name}`] || name));
+    col.appendChild(makeLabel(name, fieldSchema, isRequired, questionnaireSections?.FIELD_LABELS[`${sectionKey}/${name}`] || name, questionnaireSections?.FIELD_HINTS[`${sectionKey}/${name}`]));
+    if (sectionKey === 'Study' && name === 'TermURL') {
+      const slot = document.createElement('div');
+      slot.className = 'te-prism-id mb-1';
+      slot.innerHTML = questionnaireSections?.prismIdHtml(completeness?.prism_id) || '';
+      col.appendChild(slot);
+    }
 
     // Special rendering: VariantScales as a card editor with VariantID dropdown from Study.Versions
     if (sectionKey === 'ITEM' && name === 'VariantScales') {
@@ -2572,6 +2688,7 @@
 
     const input = createInput(fieldSchema, targetObj[name], (v) => {
       targetObj[name] = v;
+      StudioTheme.paintRequired(col, v);  // green once filled, also for modalities without the survey completeness call
       // Auto-scaffold VariantDefinitions when Study.Versions changes
       if (sectionKey === 'Study' && name === 'Versions' && Array.isArray(v)) {
         const existingDefs = Array.isArray(targetObj['VariantDefinitions']) ? targetObj['VariantDefinitions'] : [];
@@ -2608,7 +2725,7 @@
           }
         }
       }
-    }, name);
+    }, name, `${sectionKey}/${name}`);
     input.id = `field_${sectionKey}_${name}`;
     input.setAttribute('data-field-path', `${sectionKey}/${name}`);
 
@@ -2628,6 +2745,7 @@
       if (isMissing && input.matches('input, select, textarea')) input.classList.add('is-invalid');
     }
 
+    StudioTheme.paintRequired(col, targetObj[name]);
     row.appendChild(col);
   }
 
@@ -3001,6 +3119,7 @@
     }
 
     renderSection('ITEM', currentTemplate[selectedItemId], itemSchema, itemFormEl);
+    paintItemBadges();
     enableTooltips();
   }
 
@@ -3172,16 +3291,11 @@
   const LANG_CODE_RE = /^[a-z]{2}(-[A-Z]{2})?$/;
 
   /** Calls `fn(textByLanguage)` for each translated text of Study/Technical/Metadata/I18n (Study.Instructions, ...). */
-  function forEachTopLevelText(tpl, fn) {
-    const TOP_LEVEL_ML_FIELDS = ['OriginalName', 'Description', 'Instructions', 'Citation', 'License', 'Source'];
-    for (const section of ['Study', 'Technical', 'Metadata', 'I18n']) {
-      const sec = tpl[section];
-      if (!sec || typeof sec !== 'object') continue;
-      for (const field of TOP_LEVEL_ML_FIELDS) {
-        const val = sec[field];
-        if (val && typeof val === 'object' && !Array.isArray(val)) fn(val);
-      }
-    }
+  // Only the participant-facing Instructions are per-language; the general header (OriginalName, Description, ...)
+  // is not, so it neither adds a language to the bar nor receives one (see src/template_languages.py).
+  function forEachInstructionsText(tpl, fn) {
+    const val = tpl?.Study?.Instructions;
+    if (val && typeof val === 'object' && !Array.isArray(val)) fn(val);
   }
 
   function detectLanguagesFromTemplate(tpl) {
@@ -3193,8 +3307,8 @@
       if (LANG_CODE_RE.test(code)) langSet.add(code);
     }
 
-    // Scan top-level multilingual fields in reserved sections (Study.OriginalName, Study.Instructions, etc.)
-    forEachTopLevelText(tpl, (val) => {
+    // Study.Instructions is language-keyed too
+    forEachInstructionsText(tpl, (val) => {
       for (const k of Object.keys(val)) {
         if (LANG_CODE_RE.test(k)) langSet.add(k);
       }
@@ -3392,75 +3506,16 @@
     });
   }
 
-  // Add Language: adds a language key to ALL question Descriptions and Levels, and declares it in I18n.Languages
+  // Add Language: the backend (src/template_languages.py, also `library template-add-language`) does the work.
   // The bar and the Languages field both end here: one behaviour.
-  function applyAddLanguage(lang) {
-    const items = itemKeysFromTemplate(currentTemplate);
-    const primaryLang = currentTemplate.Technical?.Language || 'en';
-
-    for (const key of items) {
-      const item = currentTemplate[key];
-      if (!item || typeof item !== 'object') continue;
-
-      // Convert plain string Description to multilingual dict
-      if (typeof item.Description === 'string') {
-        const text = item.Description;
-        item.Description = {};
-        item.Description[primaryLang] = text;
-      }
-      // Add language key to Description if it's a dict
-      if (item.Description && typeof item.Description === 'object' && !Array.isArray(item.Description)) {
-        if (!(lang in item.Description)) {
-          item.Description[lang] = '';
-        }
-      }
-
-      // Add language key to each Levels value
-      if (item.Levels && typeof item.Levels === 'object') {
-        for (const [lk, lv] of Object.entries(item.Levels)) {
-          if (typeof lv === 'string') {
-            // Convert plain string level to multilingual dict
-            item.Levels[lk] = {};
-            item.Levels[lk][primaryLang] = lv;
-            item.Levels[lk][lang] = '';
-          } else if (lv && typeof lv === 'object' && !Array.isArray(lv)) {
-            if (!(lang in lv)) {
-              lv[lang] = '';
-            }
-          }
-        }
-      }
-
-      if (Array.isArray(item.VariantScales)) {
-        for (const variantScale of item.VariantScales) {
-          if (!variantScale || typeof variantScale !== 'object' || !variantScale.Levels || typeof variantScale.Levels !== 'object') continue;
-          for (const [lk, lv] of Object.entries(variantScale.Levels)) {
-            if (typeof lv === 'string') {
-              variantScale.Levels[lk] = {};
-              variantScale.Levels[lk][primaryLang] = lv;
-              variantScale.Levels[lk][lang] = '';
-            } else if (lv && typeof lv === 'object' && !Array.isArray(lv)) {
-              if (!(lang in lv)) {
-                lv[lang] = '';
-              }
-            }
-          }
-        }
-      }
+  async function applyAddLanguage(lang) {
+    try {
+      const data = await apiPost('/api/template-editor/add-language', { template: currentTemplate, language: lang });
+      currentTemplate = data.template;
+    } catch (e) {
+      alert(`Could not add '${lang}': ${e.message || e}`);
+      return;
     }
-
-    forEachTopLevelText(currentTemplate, (val) => { if (!(lang in val)) val[lang] = ''; });
-
-    // Declare every language the template now has (not just the new one), so none is "used but not declared"
-    const i18n = (currentTemplate.I18n ||= {});
-    i18n.Languages = [...new Set([...(i18n.Languages || []), ...detectLanguagesFromTemplate(currentTemplate), lang])];
-
-    // If no primary language set and this is the first, set it
-    if (!currentTemplate.Technical?.Language && items.length > 0) {
-      if (!currentTemplate.Technical) currentTemplate.Technical = {};
-      currentTemplate.Technical.Language = lang;
-    }
-
     keepOpenSections(renderAll);
   }
 
@@ -3470,69 +3525,17 @@
     if (lang) applyAddLanguage(lang);
   });
 
-  // Remove Language: strips a language key from ALL question Descriptions and Levels
-  /** Strips `code` from every item text and from I18n.Languages after a confirmation; false when declined. */
-  function applyRemoveLanguage(code) {
-    if (!confirm(`Remove language '${code}' from ALL question Descriptions and Levels?`)) return false;
-
-    const items = itemKeysFromTemplate(currentTemplate);
-    for (const key of items) {
-      const item = currentTemplate[key];
-      if (!item || typeof item !== 'object') continue;
-
-      // Remove from Description
-      if (item.Description && typeof item.Description === 'object' && !Array.isArray(item.Description)) {
-        delete item.Description[code];
-        // If only one key left, convert back to plain string
-        const remaining = Object.keys(item.Description);
-        if (remaining.length === 1) {
-          item.Description = item.Description[remaining[0]];
-        } else if (remaining.length === 0) {
-          item.Description = '';
-        }
-      }
-
-      // Remove from Levels
-      if (item.Levels && typeof item.Levels === 'object') {
-        for (const [lk, lv] of Object.entries(item.Levels)) {
-          if (lv && typeof lv === 'object' && !Array.isArray(lv)) {
-            delete lv[code];
-            const remaining = Object.keys(lv);
-            if (remaining.length === 1) {
-              item.Levels[lk] = lv[remaining[0]];
-            } else if (remaining.length === 0) {
-              item.Levels[lk] = '';
-            }
-          }
-        }
-      }
-
-      if (Array.isArray(item.VariantScales)) {
-        for (const variantScale of item.VariantScales) {
-          if (!variantScale || typeof variantScale !== 'object' || !variantScale.Levels || typeof variantScale.Levels !== 'object') continue;
-          for (const [lk, lv] of Object.entries(variantScale.Levels)) {
-            if (lv && typeof lv === 'object' && !Array.isArray(lv)) {
-              delete lv[code];
-              const remaining = Object.keys(lv);
-              if (remaining.length === 1) {
-                variantScale.Levels[lk] = lv[remaining[0]];
-              } else if (remaining.length === 0) {
-                variantScale.Levels[lk] = '';
-              }
-            }
-          }
-        }
-      }
+  // Remove Language: the backend (src/template_languages.py, also `library template-remove-language`) does the work.
+  /** Asks for confirmation, then lets the backend strip `code`; false when declined or when it failed. */
+  async function applyRemoveLanguage(code) {
+    if (!confirm(`Remove language '${code}' from ALL question Descriptions and Levels? (The general header is kept.)`)) return false;
+    try {
+      const data = await apiPost('/api/template-editor/remove-language', { template: currentTemplate, language: code });
+      currentTemplate = data.template;
+    } catch (e) {
+      alert(`Could not remove '${code}': ${e.message || e}`);
+      return false;
     }
-
-    forEachTopLevelText(currentTemplate, (val) => { delete val[code]; });
-
-    // Update I18n.Languages if it exists
-    if (currentTemplate.I18n && Array.isArray(currentTemplate.I18n.Languages)) {
-      currentTemplate.I18n.Languages = currentTemplate.I18n.Languages.filter(l => l !== code);
-      if (currentTemplate.I18n.DefaultLanguage === code) currentTemplate.I18n.DefaultLanguage = '';
-    }
-
     keepOpenSections(renderAll);
     return true;
   }
@@ -4220,12 +4223,20 @@
     if (signature !== answerCodesSignature) return; // the template changed meanwhile
     answerCodesAreaEl.innerHTML = '';
     suggestions.forEach((suggestion) => {
-      const box = document.createElement('div');
-      box.className = 'alert alert-warning py-2';
+      const done = !!suggestion.stored; // numbers given earlier: changeable any time, folded away
+      const box = document.createElement(done ? 'details' : 'div');
+      box.className = done ? 'alert alert-light border py-2' : 'alert alert-warning py-2';
+      if (done) {
+        const summary = document.createElement('summary');
+        summary.className = 'small';
+        summary.textContent = `Answer code numbers (${suggestion.items.length} item(s))`;
+        box.appendChild(summary);
+      }
       const text = document.createElement('div');
-      text.className = 'small mb-2';
+      text.className = 'small my-2';
       const items = suggestion.items;
-      text.textContent = `Answer codes are not numbers in ${items.length} item(s) (${items.slice(0, 3).join(', ')}${items.length > 3 ? ', …' : ''}). `
+      if (done) text.textContent = 'Each stored code and the number it stands for. Change a number if it is wrong: the levels follow, and conversion reads the stored codes as these numbers.';
+      else text.textContent = `Answer codes are not numbers in ${items.length} item(s) (${items.slice(0, 3).join(', ')}${items.length > 3 ? ', …' : ''}). `
         + 'Give each code its number: the levels get the numbers, and conversion reads the stored codes as these numbers.';
       box.appendChild(text);
       const row = document.createElement('div');
@@ -4234,13 +4245,14 @@
       Object.entries(suggestion.codes).forEach(([code, number]) => {
         const label = document.createElement('span');
         label.className = 'mono small';
-        label.textContent = `${code} →`;
+        const shown = suggestion.stored ? suggestion.stored[code] : code;
+        label.textContent = `${shown} →`;
         const input = document.createElement('input');
         input.type = 'text';
         input.className = 'form-control form-control-sm mono';
         input.style.width = '60px';
         input.value = number;
-        input.setAttribute('aria-label', `Number for answer code ${code}`);
+        input.setAttribute('aria-label', `Number for answer code ${shown}`);
         inputs[code] = input;
         row.append(label, input);
       });
@@ -4288,6 +4300,7 @@
   function markTemplateDirty() {
     // Only block Save — Download should remain available for mid-edit export
     btnSave.disabled = true;
+    paintItemBadges();
     refreshCompleteness();
   }
 
@@ -4393,6 +4406,8 @@
         excelGroupPickerRowEl,
         excelGroupPickerSelectEl,
         btnLoadExcelGroup,
+        sourceRenameRowEl,
+        sourceRenameInputEl,
         sourceSplitSelectEl,
         libraryMatchCardEl,
         btnDownload,
@@ -4557,11 +4572,13 @@
     }
 
     async function loadSelectedTemplate() {
+      completeness = null; // the previous template's numbers and PRISM ID must not show on this one
       const workflow = await loadTemplateEditorSourceWorkflow();
       return workflow.loadSelectedTemplate(buildTemplateEditorSourceWorkflowContext());
     }
 
     async function loadNewTemplate() {
+      completeness = null; // the previous template's numbers and PRISM ID must not show on this one
       const workflow = await loadTemplateEditorSourceWorkflow();
       return workflow.loadNewTemplate(buildTemplateEditorSourceWorkflowContext());
     }
@@ -4582,6 +4599,7 @@
     }
 
     async function importTemplateSource() {
+      completeness = null; // the previous template's numbers and PRISM ID must not show on this one
       const workflow = await loadTemplateEditorSourceWorkflow();
       return workflow.importTemplateSource(buildTemplateEditorSourceWorkflowContext());
     }

@@ -1,5 +1,5 @@
 {
-  "RecipeVersion": "1.0.0",
+  "RecipeVersion": "1.0",
   "Kind": "survey",
   "Survey": {
     "Name": "DASS21",
@@ -35,8 +35,8 @@
       ],
       "Method": "sum",
       "Range": {
-        "min": 21,
-        "max": 147
+        "min": 0,
+        "max": 63
       }
     }
   ],

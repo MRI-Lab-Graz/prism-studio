@@ -26,9 +26,9 @@ export function sessionCellText(row) {
 }
 
 /** Manual overrides are highlighted (they mark a session-mapping problem), and so are responses
- *  the session order cannot name (to be aligned by hand); left-out rows are muted. */
+ *  the session order cannot name or that give a participant the same session twice (to be fixed by hand); left-out rows are muted. */
 export function rowClass(row) {
-    if (row.reason === NOT_ORDERED) return 'table-danger';
+    if (row.reason === NOT_ORDERED || row.clash) return 'table-danger';
     if (row.reason === 'override') return 'table-warning';
     return row.session === null ? 'text-muted' : '';
 }
@@ -72,7 +72,7 @@ export function createSurveySessionAssignmentsController({ getConvertServerFileP
             if (hint.dataset.original === undefined) hint.dataset.original = hint.firstChild?.textContent || '';
             if (hint.firstChild) hint.firstChild.textContent = derived ? DERIVED_HINT : single ? SINGLE_HINT : hint.dataset.original;
         }
-        if (badge) badge.textContent = derived ? 'FROM DATES' : single ? SINGLE_BADGE : 'REQUIRED';
+        if (badge) badge.textContent = derived ? 'FROM DATES' : single ? SINGLE_BADGE : 'OPTIONAL';
         document.getElementById('sessionAssignmentsCard')?.classList.toggle('d-none', !derived);
     }
 

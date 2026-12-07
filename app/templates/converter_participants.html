@@ -65,6 +65,16 @@
                             Supports: Excel (.xlsx), CSV (.csv), TSV (.tsv), SPSS (.sav), R data (.rds/.rdata), LimeSurvey (.lsa)
                         </small>
                     </div>
+                    <div class="col-12">
+                        <details>
+                            <summary class="text-muted">Advanced</summary>
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="participantsLimesurvey">
+                                <label class="form-check-label" for="participantsLimesurvey">Data exported by LimeSurvey (CSV/Excel)</label>
+                            </div>
+                            <small class="form-text text-muted">Gives template columns their names and answer codes back. A .lsa file does this by itself.</small>
+                        </details>
+                    </div>
                     <div class="col-md-2 d-none" id="participantsSeparatorGroup">
                         <label for="participantsSeparator" class="form-label">Separator (CSV/TSV)</label>
                         <select class="form-select" id="participantsSeparator">
@@ -344,7 +354,7 @@
                 <h6><i class="fas fa-spinner fa-spin me-2 text-info"></i>Converting Participant Data...</h6>
                 <div class="progress">
                     <div class="progress-bar progress-bar-striped progress-bar-animated bg-info" 
-                         role="progressbar" 
+                         role="progressbar" aria-label="Participants import progress" 
                          style="width: 100%"
                          id="participantsProgressBar">
                     </div>

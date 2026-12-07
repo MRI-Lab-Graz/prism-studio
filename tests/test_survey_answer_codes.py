@@ -152,3 +152,53 @@ def test_numbering_codes_rewrites_conditions_that_compare_them():
     apply_answer_numbers(template, {"A1": "1", "A2": "2"})
     assert template["THQJ01"]["Relevance"] == "THQ01 == 1"
     assert template["other"]["Relevance"] == 'yn == "Y"'
+
+
+def _mapped_template():
+    from src.survey_answer_codes import apply_answer_numbers
+
+    template = _template()
+    template["pss"]["Levels"] = _levels("0", "1", "2", "3")  # plain numbers, no stored codes
+    apply_answer_numbers(template, ADS)
+    return template
+
+
+def test_numbers_given_earlier_can_be_changed_later():
+    from src.survey_answer_codes import apply_answer_numbers, suggest_answer_numbers
+
+    template = _mapped_template()
+    numbers = {n: n for n in "0123"}
+    stored = {n: f"ADS{n}" for n in "0123"}
+    assert {"codes": numbers, "stored": stored, "items": ["ADS1_1", "ADS1_2"]} in suggest_answer_numbers(template)
+    assert all("pss" not in s["items"] for s in suggest_answer_numbers(template))  # nothing stored there
+
+    changed = apply_answer_numbers(template, {"0": "1", "1": "2", "2": "3", "3": "4"})
+    assert changed == ["ADS1_1", "ADS1_2"]  # pss has the same numbers but no stored codes: untouched
+    assert list(template["ADS1_1"]["Levels"]) == ["1", "2", "3", "4"]
+    assert template["ADS1_1"]["Levels"]["1"] == {"de": "label ADS0"}
+    assert template["ADS1_1"]["LimeSurvey"]["answerCodes"] == {"1": "ADS0", "2": "ADS1", "3": "ADS2", "4": "ADS3"}
+    assert list(template["pss"]["Levels"]) == ["0", "1", "2", "3"] and "LimeSurvey" not in template["pss"]
+
+
+def test_editor_route_lists_the_numbers_again_after_applying():
+    applied = _editor_post({"template": _template(), "codes": ADS}).get_json()["template"]
+    listed = _editor_post({"template": applied}).get_json()["suggestions"]
+    assert next(s for s in listed if "stored" in s)["stored"]["1"] == "ADS1"
+
+
+def test_numbers_listed_once_per_number_set_with_every_stored_code():
+    from src.survey_answer_codes import suggest_answer_numbers
+
+    template = _mapped_template()
+    template["other"] = {"Levels": _levels("3", "2", "1", "0"), "LimeSurvey": {"answerCodes": {n: f"XYZ{n}" for n in "0123"}}}
+    done = [s for s in suggest_answer_numbers(template) if "stored" in s]
+    assert len(done) == 1 and done[0]["items"] == ["ADS1_1", "ADS1_2", "other"]
+    assert done[0]["stored"]["1"] == "ADS1 / XYZ1"
+
+
+def test_stale_stored_codes_on_unmapped_levels_are_not_listed_as_numbers():
+    from src.survey_answer_codes import suggest_answer_numbers
+
+    template = _template()
+    template["ADS1_1"]["LimeSurvey"]["answerCodes"] = {"0": "ADS0"}
+    assert not any("stored" in s for s in suggest_answer_numbers(template))

@@ -209,6 +209,10 @@
         box-shadow: 0 0 0 2px rgba(255, 213, 0, 0.18), var(--studio-shadow-hover);
         transform: translateY(-1px);
     }
+    /* Only the outer card lifts: nested lifts add up and make what is under the pointer jitter. */
+    .studio-theme main .card .card {
+        transform: none !important;
+    }
 }
 
 /* Keep "light" utility blocks consistent across pages (forms, code previews, tool panels). */
@@ -449,6 +453,17 @@
     color: #ffffff;
 }
 
+/* Disabled = gray in every variant (after the solid variants above, which would otherwise keep the colour). */
+.studio-theme .btn:disabled,
+.studio-theme main .btn:disabled {
+    background-color: var(--studio-border-soft);
+    border-color: var(--studio-border);
+    color: #6c757d;
+    box-shadow: none;
+    transform: none;
+    opacity: 1;
+}
+
 .studio-theme .btn-success:hover {
     background-color: var(--studio-semantic-success-hover);
     border-color: var(--studio-semantic-success-hover);
@@ -551,6 +566,12 @@
 .studio-theme .badge.bg-warning {
     background-color: var(--studio-brand-accent) !important;
     color: var(--studio-brand-accent-text) !important;
+}
+
+/* Required in a project but open in a library template: neither green (filled) nor red (missing). */
+.studio-theme .badge.badge-tier-project {
+    background-color: var(--studio-border) !important;
+    color: var(--studio-brand-primary) !important;
 }
 
 .studio-theme .progress-bar.bg-primary {
@@ -697,6 +718,13 @@
 .studio-readiness-bar { height: 12px; }
 .w-0 { width: 0; }
 
+/* Conversion log lines (the colours log-renderer.js used to set inline), on the dark console. */
+.studio-theme .converter-log-info { color: #17a2b8; }
+.studio-theme .converter-log-success { color: #28a745; }
+.studio-theme .converter-log-warning { color: #ffc107; }
+.studio-theme .converter-log-error { color: #dc3545; }
+.studio-theme .converter-log-step { color: #6c757d; }
+
 /* View switch (Settings > "WCAG enhanced view", html[data-wcag]): without it Studio keeps its original
    look; with it the darker AA greens, grey text, link and focus rules below apply. */
 html[data-wcag] {
@@ -709,6 +737,12 @@ html[data-wcag] {
     --studio-icon-primary: #1a744d;
     --studio-icon-success: #1f7a4d;
     --studio-icon-info: #1a744d;
+    /* the default red is 4.44:1 on the tinted error badges; this is the 5.5:1 hover red */
+    --studio-semantic-danger: #a13f49;
+    --studio-semantic-danger-hover: #8a343d;
+    --studio-icon-danger: #a13f49;
+    /* the default warning text is 4.48:1 on the light-grey surfaces */
+    --studio-icon-warning: #7a6100;
 }
 html[data-wcag] .studio-theme {
     --bs-primary-rgb: 26, 116, 77;
@@ -743,6 +777,18 @@ html[data-wcag] .studio-theme .bg-secondary {
 }
 html[data-wcag] .studio-theme code {
     color: var(--bs-code-color);
+}
+
+/* This Bootswatch build hard-codes the primary blue (#4582ec, 3.71:1) in the tabs and pills (no variable). */
+html[data-wcag] .studio-theme :is(.nav-pills, .nav-tabs) .nav-link {
+    color: var(--studio-semantic-primary);
+}
+html[data-wcag] .studio-theme :is(.nav-pills, .nav-tabs) .nav-link:hover {
+    color: var(--studio-semantic-primary-hover);
+}
+html[data-wcag] .studio-theme .nav-pills .nav-link.active {
+    color: #fff;
+    background-color: var(--studio-semantic-primary);
 }
 
 /* Accessibility: links use the (darker) theme green; the keyboard focus is always visible. */
@@ -828,8 +874,48 @@ html[data-wcag] .studio-theme {
     --bs-info-rgb: 26, 116, 77;
     --bs-success-rgb: 31, 122, 77;
     --bs-warning-rgb: 255, 213, 0;
-    --bs-danger-rgb: 184, 74, 85;
+    --bs-danger-rgb: 161, 63, 73;
 }
+
+/* Soft panels: the opaque .bg-<colour> rule above ignores bg-opacity-*, so a header meant to be a light tint is
+   drawn solid with dark text (1.9:1 on danger). Restore the tint and keep the text dark. */
+html[data-wcag] .studio-theme :is(.bg-primary, .bg-secondary, .bg-success, .bg-info, .bg-warning, .bg-danger).bg-opacity-10 {
+    color: var(--bs-body-color) !important;
+}
+html[data-wcag] .studio-theme .bg-primary.bg-opacity-10 { background-color: rgba(var(--bs-primary-rgb), 0.1) !important; }
+html[data-wcag] .studio-theme .bg-secondary.bg-opacity-10 { background-color: rgba(var(--bs-secondary-rgb), 0.1) !important; }
+html[data-wcag] .studio-theme .bg-success.bg-opacity-10 { background-color: rgba(var(--bs-success-rgb), 0.1) !important; }
+html[data-wcag] .studio-theme .bg-info.bg-opacity-10 { background-color: rgba(var(--bs-info-rgb), 0.1) !important; }
+html[data-wcag] .studio-theme .bg-warning.bg-opacity-10 { background-color: rgba(var(--bs-warning-rgb), 0.1) !important; }
+html[data-wcag] .studio-theme .bg-danger.bg-opacity-10 { background-color: rgba(var(--bs-danger-rgb), 0.1) !important; }
+/* a tinted panel is light again, so its muted text is grey, not the white that solid panels use */
+html[data-wcag] .studio-theme :is(.bg-primary, .bg-success, .bg-info).bg-opacity-10 .text-muted {
+    color: #5c636a !important;
+}
+
+/* This Bootswatch build hard-codes white text on light grey (2.07:1) in secondary alerts and table headers,
+   white on yellow (1.42:1) in a warning button given text-white, and the primary blue in link buttons. */
+html[data-wcag] .studio-theme .alert-secondary,
+html[data-wcag] .studio-theme .table-secondary {
+    --bs-table-bg: #5c636a;
+    --bs-table-border-color: #5c636a;
+    background-color: #5c636a;
+    border-color: #5c636a;
+    color: #fff;
+}
+html[data-wcag] .studio-theme .btn-warning.text-white {
+    color: var(--studio-brand-accent-text) !important;
+}
+html[data-wcag] .studio-theme .btn-link {
+    --bs-btn-color: var(--studio-semantic-primary-hover);
+    color: var(--studio-semantic-primary-hover);
+}
+
+/* Log lines on the dark console: info, success, error and step are 2.5 to 3.8:1 there; these are all above 5:1. */
+html[data-wcag] .studio-theme .converter-log-info { color: #6fd3e6; }
+html[data-wcag] .studio-theme .converter-log-success { color: #6ee08c; }
+html[data-wcag] .studio-theme .converter-log-error { color: #ff99a3; }
+html[data-wcag] .studio-theme .converter-log-step { color: #adb5bd; }
 
 /* WCAG 1.4.1: a link inside running text is told apart by more than its colour. */
 html[data-wcag] .studio-theme :is(p, li, small) a:not(.btn, .badge, .nav-link, .dropdown-item) {
@@ -839,4 +925,14 @@ html[data-wcag] .studio-theme :is(p, li, small) a:not(.btn, .badge, .nav-link, .
 /* WCAG 2.4.11: the sticky navbar must not cover the control that has the keyboard focus. */
 html[data-wcag] {
     scroll-padding-top: 6rem;
+}
+
+/* Rawdata is closed: the page that writes rawdata is shown greyed out and cannot be used (fieldset[disabled] covers form controls, pointer-events the rest). */
+fieldset.rawdata-locked {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    opacity: 0.5;
+    pointer-events: none;
 }

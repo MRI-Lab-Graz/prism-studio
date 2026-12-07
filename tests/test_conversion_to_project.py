@@ -50,6 +50,64 @@ def test_every_converted_file_is_copied_into_the_project_but_no_system_files(wor
     assert "task-pss_survey.json" in result.copied_paths
 
 
+def _stage_id_only_participants(staged, *subjects):
+    """What a conversion into an empty staging folder leaves: a bare ID list and a minimal json."""
+    for sub in subjects:
+        (staged / sub).mkdir(exist_ok=True)
+    (staged / "participants.tsv").write_text("participant_id\n" + "".join(f"{s}\n" for s in subjects), encoding="utf-8")
+    (staged / "participants.json").write_text('{"participant_id": {"Description": "Unique participant identifier"}}', encoding="utf-8")
+
+
+def _project_participants(project, rows="participant_id\tage\nsub-001\t23\n"):
+    (project / "participants.tsv").write_text(rows, encoding="utf-8")
+    (project / "participants.json").write_text('{"participant_id": {"Description": "ID"}, "age": {"Description": "Age", "Unit": "years"}}', encoding="utf-8")
+
+
+def test_saving_never_overwrites_the_projects_participant_columns_with_the_staged_id_list(world):
+    project, staged, _source = world
+    _project_participants(project)
+    _stage_id_only_participants(staged, "sub-001")
+    before_json = (project / "participants.json").read_text(encoding="utf-8")
+
+    _save(world)
+
+    assert (project / "participants.tsv").read_text(encoding="utf-8") == "participant_id\tage\nsub-001\t23\n"
+    assert (project / "participants.json").read_text(encoding="utf-8") == before_json
+
+
+def test_saving_adds_only_the_subjects_the_project_lacks(world):
+    project, staged, _source = world
+    _project_participants(project)
+    _stage_id_only_participants(staged, "sub-001", "sub-002")
+
+    _save(world)
+
+    assert (project / "participants.tsv").read_text(encoding="utf-8") == "participant_id\tage\nsub-001\t23\nsub-002\tn/a\n"
+
+
+def test_the_log_names_only_the_subjects_really_new_to_the_project_participants_file(world):
+    project, staged, _source = world
+    _project_participants(project)
+    _stage_id_only_participants(staged, "sub-001", "sub-002")
+    messages = []
+
+    _save(world, log_fn=lambda message, level="info": messages.append(message))
+
+    added = [m for m in messages if "participants.tsv" in m]
+    assert len(added) == 1 and "added 1 new participant(s)" in added[0]
+
+
+def test_the_log_says_nothing_about_participants_when_all_subjects_are_already_there(world):
+    project, staged, _source = world
+    _project_participants(project)
+    _stage_id_only_participants(staged, "sub-001")
+    messages = []
+
+    _save(world, log_fn=lambda message, level="info": messages.append(message))
+
+    assert not [m for m in messages if "participants.tsv" in m]
+
+
 def test_the_source_file_is_archived_in_sourcedata_when_asked(world):
     project, _staged, _source = world
     _save(world)
@@ -69,7 +127,9 @@ def test_the_copy_goes_through_the_datalad_aware_function_with_studios_message(w
     result = _save(world)
 
     assert seen["message"] == "PRISM: Copy converted survey files into project"
-    assert len(seen["pairs"]) == 2  # the two real files, not .DS_Store
+    names = sorted(src.name for src, _dst in seen["pairs"])
+    assert ".DS_Store" not in names and "task-pss_survey.json" in names  # the real files, not system junk
+    assert "participants.tsv" not in names  # a conversion without a participants table stays without one
     assert result.datalad == {"tracked": True}
 
 
@@ -251,3 +311,40 @@ def test_an_existing_subject_folder_gives_no_warning(tmp_path):
         organize=True, subject_rewrite_mode="keep", parse_bids_filename=parse_bids_filename,
     )
     assert saved.warnings == []
+
+
+def test_a_conversion_leaves_a_bidsignore_that_hides_the_prism_folders(world):
+    project, _staged, _source = world
+    _save(world)
+    assert "survey/" in (project / ".bidsignore").read_text(encoding="utf-8").splitlines()
+
+
+GOOD_DD = '{"Name": "Dance_and_Brain", "BIDSVersion": "1.10.1"}'
+PLACEHOLDER_DD = '{"Name": "PRISM Biometrics Dataset", "BIDSVersion": "1.8.0"}'
+
+
+def test_a_conversion_never_replaces_the_projects_dataset_description(world):
+    project, staged, _source = world
+    (project / "dataset_description.json").write_text(GOOD_DD, encoding="utf-8")
+    (staged / "dataset_description.json").write_text(PLACEHOLDER_DD, encoding="utf-8")
+    result = _save(world)
+    assert (project / "dataset_description.json").read_text(encoding="utf-8") == GOOD_DD
+    assert "PRISM Biometrics" not in (project / "project.json").read_text(encoding="utf-8")
+    assert "dataset_description.json" not in result.copied_paths
+    assert (staged / "dataset_description.json").read_text(encoding="utf-8") == PLACEHOLDER_DD  # validation still reads it
+
+
+def test_a_dangling_dataset_description_link_in_the_project_is_kept_too(world):
+    project, staged, _source = world
+    (project / "dataset_description.json").symlink_to(project / "gone.json")
+    (staged / "dataset_description.json").write_text(PLACEHOLDER_DD, encoding="utf-8")
+    _save(world)
+    assert (project / "dataset_description.json").is_symlink() and not (project / "gone.json").exists()
+
+
+def test_a_project_without_dataset_description_gets_the_staged_one(world):
+    project, staged, _source = world
+    (staged / "dataset_description.json").write_text(PLACEHOLDER_DD, encoding="utf-8")
+    _save(world)
+    assert (project / "dataset_description.json").read_text(encoding="utf-8") == PLACEHOLDER_DD
+

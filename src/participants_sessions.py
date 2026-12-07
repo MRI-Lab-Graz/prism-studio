@@ -292,22 +292,27 @@ def _outcomes(
         if problems and strict:
             raise SessionsNotOrderedError(problems)
 
+    warnings: list[str] = []
     assigned = res[res["session"].notna()]
     clash = assigned[assigned.duplicated(["participant", "session"], keep=False)]
+    res["clash"] = res.index.isin(clash.index)  # the review table paints these rows red
     if not clash.empty:
         lines = [
             f"ID {pid}: session {label!r} on responses {', '.join(group['response_id'])}"
             for (pid, label), group in clash.groupby(["participant", "session"])
         ]
-        raise ValueError(
+        message = (
             "One participant would get the same session label twice; fix it with "
             "`sessions set`/`sessions unset`: " + "; ".join(lines)
         )
+        if strict:
+            raise ValueError(message)
+        warnings.append(message)  # the review table still opens: it is where this gets fixed
 
-    warnings = [
+    warnings.append(
         f"Sessions numbered by {date_column} (completed responses only): "
         f"{len(assigned)} of {len(res)} responses kept."
-    ]
+    )
     warnings.extend(problems)
     applied = res[res["reason"].isin(["skipped", "override", "included"])]
     if len(applied):
@@ -383,6 +388,25 @@ def number_sessions_by_date(
     return out.reset_index(drop=True), warnings
 
 
+def is_limesurvey_response_table(columns) -> bool:
+    """A LimeSurvey response export read as a plain table (.xlsx/.csv)."""
+    lower = {str(c).strip().lower() for c in columns}
+    return "lastpage" in lower and bool(lower & {"submitdate", "seed", "startlanguage"})
+
+
+def require_participant_id_column(columns, id_column: str, source_format: str) -> None:
+    """LimeSurvey's `id` numbers the responses of one survey; it never identifies a participant."""
+    is_limesurvey = str(source_format).lower() in {"lsa", "lss"} or is_limesurvey_response_table(columns)
+    if is_limesurvey and str(id_column).strip().lower() == "id":
+        likely = [str(c) for c in columns if str(c).strip().lower() in {"code", "token", "participant_id", "vpcode", "vpn"}]
+        hint = f" Likely participant columns here: {', '.join(likely)}." if likely else ""
+        raise ValueError(
+            "The column 'id' of a LimeSurvey export is the response number (it starts again in every survey), "
+            "not the participant. Choose the column that identifies the participant (--id-column), or map the "
+            "response numbers yourself (--id-map)." + hint
+        )
+
+
 def session_assignment_table(
     df: pd.DataFrame,
     id_column: str,
@@ -400,6 +424,7 @@ def session_assignment_table(
     and unchanged since) are left out, except manual session overrides; the sessions are
     still numbered across the whole file.
     """
+    require_participant_id_column(list(df.columns), id_column, "")
     res, warnings = _outcomes(
         df, id_column, date_column, response_id_column, decisions, order, order_id_column,
         strict=False,
@@ -432,6 +457,7 @@ def session_assignment_table(
             "session": r["session"],
             "number": r["number"] if pd.notna(r["number"]) else None,
             "reason": r["reason"],
+            "clash": bool(r["clash"]),
         }
         for _, r in res.sort_values(["participant", "when"], kind="stable").iterrows()
     ]

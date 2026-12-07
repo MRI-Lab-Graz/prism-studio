@@ -67,6 +67,8 @@ export function initParticipants() {
     });
     // Track whether preview has been completed
     let participantsPreviewCompleted = false;
+    // The annotation widget loads after the preview; confirming before it is there has nothing to confirm.
+    let participantsAnnotationWidgetReady = false;
     // Annotation is a required stage: Create/Replace stays blocked until the user confirms it.
     const participantsAnnotationGate = createAnnotationGate();
 
@@ -1346,6 +1348,7 @@ export function initParticipants() {
             }
             const separator = document.getElementById('participantsSeparator')?.value || 'auto';
             formData.append('separator', separator);
+            appendLimesurveyFlag(formData);
     
             const response = await fetchWithApiFallback('/api/participants-detect-id', {
                 method: 'POST',
@@ -1431,7 +1434,7 @@ export function initParticipants() {
 
             if (previewBtn) previewBtn.disabled = !canModifyExistingParticipants();
             if (convertBtn) convertBtn.disabled = !canApplyParticipantsConversion();
-            if (confirmAnnotBtn) confirmAnnotBtn.disabled = !participantsPreviewCompleted;
+            if (confirmAnnotBtn) confirmAnnotBtn.disabled = !participantsPreviewCompleted || !participantsAnnotationWidgetReady;
             renderParticipantsOverwriteWarning(false);
             updateParticipantsInputVisibility();
             updateParticipantsSelectedFileName();
@@ -1448,7 +1451,7 @@ export function initParticipants() {
             if (previewBtn) previewBtn.disabled = false;
             // Convert is only enabled if preview has been completed
             if (convertBtn) convertBtn.disabled = !canApplyParticipantsConversion();
-            if (confirmAnnotBtn) confirmAnnotBtn.disabled = !participantsPreviewCompleted;
+            if (confirmAnnotBtn) confirmAnnotBtn.disabled = !participantsPreviewCompleted || !participantsAnnotationWidgetReady;
             // Re-apply the last requested show/hide state instead of forcing it closed -
             // this runs from the convert button's `finally` block too, which previously
             // clobbered the warning right after it was shown.
@@ -1544,6 +1547,13 @@ export function initParticipants() {
         });
     }
     
+    // the column names change with it, so the ID column is detected again
+    document.getElementById('participantsLimesurvey')?.addEventListener('change', () => {
+        if (getParticipantsSelectedLocalFile() || getParticipantsSelectedServerFilePath()) {
+            autoDetectParticipantsIdColumn();
+        }
+    });
+
     const participantsSeparator = document.getElementById('participantsSeparator');
     if (participantsSeparator) {
         participantsSeparator.addEventListener('change', function() {
@@ -2768,6 +2778,12 @@ export function initParticipants() {
         applyParticipantsSessionChoice(setSessionChoiceSession(participantsSessionChoice, event.target.value));
     });
 
+    function appendLimesurveyFlag(formData) {
+        if (document.getElementById('participantsLimesurvey')?.checked) {
+            formData.append('limesurvey', '1');
+        }
+    }
+
     function appendParticipantsFileImportFields(formData) {
         const localFile = getParticipantsSelectedLocalFile();
         const sourceFilePath = getParticipantsSelectedServerFilePath();
@@ -2801,6 +2817,7 @@ export function initParticipants() {
             formData.append('id_column', idColumn);
         }
         formData.append('separator', separator);
+        appendLimesurveyFlag(formData);
         if (participantsSessionsFromDate) {
             formData.append('sessions_from_date', 'startdate');
         }
@@ -2897,6 +2914,11 @@ export function initParticipants() {
             return;
         }
         setParticipantsPrimaryActionButtonsDisabled(true);
+        // The previous preview no longer counts: confirming it now would unlock step 4, whose
+        // click is dropped silently while this run holds the lock.
+        participantsPreviewCompleted = false;
+        const confirmAnnotBtn = document.getElementById('participantsAnnotationConfirmBtn');
+        if (confirmAnnotBtn) confirmAnnotBtn.disabled = true;
         
         try {
             previewStage = 'syncing annotation editor';
@@ -3261,8 +3283,9 @@ export function initParticipants() {
         updateParticipantsMergeApplyStatusBadge(previewData);
     
         const confirmAnnotBtn = document.getElementById('participantsAnnotationConfirmBtn');
+        participantsAnnotationWidgetReady = false;
         if (confirmAnnotBtn) {
-            confirmAnnotBtn.disabled = false;
+            confirmAnnotBtn.disabled = true;
         }
     
         refreshParticipantsWorkflowSummary();
@@ -3274,7 +3297,10 @@ export function initParticipants() {
         if (confirmHint) confirmHint.textContent = 'Check every column, then confirm to unlock step 4.';
 
         // Keep annotation view in sync with latest preview/schema as soon as step 1 completes.
-        loadNeurobagelWidget();
+        loadNeurobagelWidget().finally(() => {
+            participantsAnnotationWidgetReady = true; // also after a failed load: the page then says so, the button must not stay stuck
+            updateParticipantsButtonState({ skipIdAutoDetect: true });
+        });
     }
     
     function buildAnnotatedParticipantsSchemaFromWidgetState() {

@@ -7,7 +7,9 @@ and sync the recipe offsets.
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -86,7 +88,7 @@ def extract_tasks_from_output(output_root: Path) -> list[str]:
     tasks = set()
     for file_path in Path(output_root).rglob("*"):
         if file_path.is_file() and "_task-" in file_path.name:
-            match = re.search(r"_task-([a-zA-Z0-9]+)", file_path.name)
+            match = re.search(r"_task-([^_.]+)", file_path.name)
             if match:
                 tasks.add(match.group(1))
     return sorted(tasks)
@@ -122,6 +124,43 @@ def cleanup_stale_tool_limesurvey_sidecars(
     return removed
 
 
+def _merge_participants_into_staged(project_root: Path, staged_root: Path, log) -> None:
+    """Keep the project's participants.tsv / .json: they replace the staged ones, then the staged subjects are added.
+
+    A conversion into an empty staging folder writes a bare ID list; copying that over the project's file would
+    drop every column the Sociodemographics import (or the user) put there. Rows already in the project stay as
+    they are, subjects it lacks are appended (``register_subjects``), and when nothing is new the file is unchanged.
+    """
+    from src.utils.io import register_subjects
+
+    for name in ("participants.tsv", "participants.json"):
+        if (project_root / name).is_file():
+            shutil.copy2(project_root / name, staged_root / name)
+    if not (staged_root / "participants.tsv").is_file():
+        return  # neither side has a participants table: nothing to protect or to add to
+    register_subjects(
+        staged_root,
+        [p.name for p in staged_root.glob("sub-*") if p.is_dir()],
+        log_fn=lambda message: log(message, "info") if "Updated participants.tsv" in message else None,
+    )
+
+
+def _is_kept_dataset_description(project_root: Path, staged_root: Path, item: Path) -> bool:
+    """The staged root dataset_description.json holds placeholders (the staging folder has no project.json), so it is
+    not copied when the project already has the file (a dangling link counts): a conversion never replaces it."""
+    return item == staged_root / "dataset_description.json" and os.path.lexists(project_root / "dataset_description.json")
+
+
+def _stage_bidsignore(project_root: Path, staged_root: Path) -> None:
+    """Stage the project's .bidsignore with the PRISM-only folders listed, so BIDS validators skip them and the
+    DataLad-aware copy saves it with the conversion."""
+    from src.bids_integration import check_and_update_bidsignore
+
+    if (project_root / ".bidsignore").is_file():
+        shutil.copy2(project_root / ".bidsignore", staged_root / ".bidsignore")
+    check_and_update_bidsignore(str(staged_root), [])
+
+
 def save_conversion_to_project(
     *,
     project_root,
@@ -143,11 +182,13 @@ def save_conversion_to_project(
     log = log_fn or _quiet
 
     log(f"Saving output to project: {project_root.name} (into project root)", "info")
+    _merge_participants_into_staged(project_root, staged_root, log)
+    _stage_bidsignore(project_root, staged_root)
     pairs: list[tuple[Path, Path]] = []
     for item in sorted(staged_root.rglob("*")):
-        if item.is_file() and filter_system_files([item.name]):
+        if item.is_file() and filter_system_files([item.name]) and not _is_kept_dataset_description(project_root, staged_root, item):
             pairs.append((item, project_root / item.relative_to(staged_root)))
-    output_rel = {dest.relative_to(project_root).as_posix() for _src, dest in pairs}
+    output_rel = {dest.relative_to(project_root).as_posix() for _src, dest in pairs} - {".bidsignore"}
     pairs.extend(extra_pairs or [])  # e.g. the templates the conversion used: copied, but not "converted output"
     if archive_sourcedata and source_path:
         pairs.append((Path(source_path), project_root / "sourcedata" / source_name))
@@ -219,14 +260,15 @@ def register_converted_physio_sessions(project_path, converted, dataset_name, lo
     registered: list[str] = []
     for (session, folder), tasks in session_tasks.items():
         tasks = sorted(set(tasks))
+        label = "ses-" + session.removeprefix("ses-")
         try:
             register_session_in_project(Path(project_path), session, tasks, folder, dataset_name, "physio")
             registered.append(session)
             if log_fn:
-                log_fn(f"Registered in project.json: ses-{session} ({folder}){' → ' + ', '.join(tasks) if tasks else ''}", "info")
+                log_fn(f"Registered in project.json: {label} ({folder}){' → ' + ', '.join(tasks) if tasks else ''}", "info")
         except Exception as error:  # noqa: BLE001 - a registration problem never fails a saved conversion
             if log_fn:
-                log_fn(f"⚠️ Could not register session ses-{session} in project.json: {error}", "warning")
+                log_fn(f"⚠️ Could not register session {label} in project.json: {error}", "warning")
     return registered
 
 
@@ -252,12 +294,21 @@ def save_physio_batch_to_project(
     pairs: list[tuple[Path, Path]] = []
     warnings: list[str] = []
     warned: set[str] = set()
+    mapped = {c.subject for c in converted if getattr(c, "mapped", False)}
+    into_prism = target_root == project_root
+    if into_prism:  # the staged participants table is a bare ID list: merge it, never copy it over the project's
+        _merge_participants_into_staged(project_root, staged_root, log_fn or _quiet)
+        _stage_bidsignore(project_root, staged_root)
     for item in sorted(staged_root.rglob("*")):
-        if not item.is_file():
+        if not item.is_file() or (into_prism and _is_kept_dataset_description(project_root, staged_root, item)):
             continue
+        if not into_prism and item.name in ("participants.tsv", "participants.json"):
+            continue  # sourcedata/ and rawdata/ hold raw files, not the participants table
         if cancel_check and cancel_check():
             raise ConversionCancelled()
-        rel = rewrite_subject_in_relative_path(item.relative_to(staged_root), subject_rewrite_mode)
+        rel = item.relative_to(staged_root)
+        if not any(part.split("_")[0] in mapped for part in rel.parts):  # a code map's participant stays
+            rel = rewrite_subject_in_relative_path(rel, subject_rewrite_mode)
         if should_use_flat_project_copy(dest_root, flat_structure):
             folder = modality_filter if modality_filter != "all" else "physio"
             pairs.append((item, target_root / folder / rel.name))
@@ -272,7 +323,7 @@ def save_physio_batch_to_project(
     saved = ProjectSave(
         copied_paths=[str(p) for p in copy_result.get("copied_paths") or []], datalad=copy_result.get("datalad"), warnings=warnings
     )
-    saved.output_paths = [project_root / rel for rel in saved.copied_paths]
+    saved.output_paths = [project_root / rel for rel in saved.copied_paths if rel != ".bidsignore"]  # not converted output
     saved.registered_sessions = register_converted_physio_sessions(project_root, converted, dataset_name, log_fn)
     return saved
 
@@ -292,13 +343,19 @@ def save_renamed_to_project(
     """Copy renamed files into the project: ``items`` are ``(source file, new name)``. Each lands, under its
     (subject-rewritten) name, flat in ``<modality>/`` or organized as ``sub-/ses-/<modality>/``; a subject folder
     the project does not have yet is reported."""
+    from src.batch_convert import map_file_names
+
     project_root = Path(project_root)
+    items = list(items)
+    # Participants from the project's code maps, before anything is copied; the session stays as written
+    mapped_names, notes = map_file_names([(name, modality) for _, name in items], project_root, session_rule=False)
     target_root = resolve_project_copy_root(project_root, dest_root)
     pairs: list[tuple[Path, Path]] = []
-    warnings: list[str] = []
+    warnings: list[str] = list(notes)
     warned: set[str] = set()
-    for source, new_name in items:
-        name = rewrite_subject_in_filename(new_name, subject_rewrite_mode)
+    for index, (source, new_name) in enumerate(items):
+        # a code map's participant stays as it is
+        name = mapped_names[index] if index in mapped_names else rewrite_subject_in_filename(new_name, subject_rewrite_mode)
         if should_use_flat_project_copy(dest_root, flat_structure):
             pairs.append((Path(source), target_root / modality / name))
             continue

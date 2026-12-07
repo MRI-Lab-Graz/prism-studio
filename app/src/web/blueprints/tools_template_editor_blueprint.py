@@ -312,6 +312,29 @@ def api_template_editor_validate():
         return jsonify({"error": str(e)}), 500
 
 
+def _change_language_response(change):
+    payload = request.get_json(silent=True)
+    payload = payload if isinstance(payload, dict) else {}
+    try:
+        return jsonify({"template": change(payload.get("template"), payload.get("language"))}), 200
+    except ValueError as e:  # not a JSON object, not a language code
+        return jsonify({"error": str(e)}), 400
+
+
+@tools_template_editor_bp.route("/api/template-editor/remove-language", methods=["POST"])
+def api_template_editor_remove_language():
+    from src.template_languages import remove_language
+
+    return _change_language_response(remove_language)
+
+
+@tools_template_editor_bp.route("/api/template-editor/add-language", methods=["POST"])
+def api_template_editor_add_language():
+    from src.template_languages import add_language
+
+    return _change_language_response(add_language)
+
+
 @tools_template_editor_bp.route("/api/template-editor/completeness", methods=["POST"])
 def api_template_editor_completeness():
     """How complete the template in the editor is (the numbers `library template-score` prints)."""
@@ -437,6 +460,25 @@ def api_template_editor_export_questionnaire():
         return jsonify({"error": str(e)}), 501
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+@tools_template_editor_bp.route(
+    "/api/template-editor/preview-questionnaire", methods=["POST"]
+)
+def api_template_editor_preview_questionnaire():
+    """The questionnaire as HTML for the Preview Questionnaire window: the same blocks the Word export draws."""
+    payload = request.get_json(silent=True) or {}
+    template = payload.get("template")
+    if not isinstance(template, dict):
+        return jsonify({"error": "Template must be a JSON object"}), 400
+    language = (payload.get("language") or "en").strip()
+    variant = (payload.get("variant") or "").strip() or None
+    print(
+        "[PRISM] CLI equivalent: python prism_tools.py survey export-questionnaire-docx --format html --template T --output preview.html"
+    )
+    from src.questionnaire_renderer import render_questionnaire_html
+
+    return jsonify({"html": render_questionnaire_html(template, language, variant, payload.get("options") or {})})
 
 
 @tools_template_editor_bp.route("/api/template-editor/save", methods=["POST"])
@@ -637,6 +679,7 @@ def api_template_editor_import_limesurvey():
 
     project_path = (request.form.get("project_path") or "").strip() or None
     use_library = (request.form.get("use_library") or "").strip().lower() in ("1", "true")
+    name = (request.form.get("name") or "").strip() or None
 
     from src.converters.limesurvey import (
         limesurvey_questionnaire,
@@ -648,7 +691,7 @@ def api_template_editor_import_limesurvey():
     command = f"python prism_tools.py survey import-limesurvey --input {file.filename} --split {split}"
     if project_path:
         command += " --project <project>"
-    print(f"[PRISM] CLI equivalent: {command}" + (f" --select {key}{' --use-library' if use_library else ''} --output <dir>" if key else ""))
+    print(f"[PRISM] CLI equivalent: {command}" + (f" --select {key}{' --use-library' if use_library else ''}{f' --name {name!r}' if name else ''} --output <dir>" if key else ""))
     try:
         xml = read_lss_xml(file.read(), file.filename)
         if not key:
@@ -657,7 +700,9 @@ def api_template_editor_import_limesurvey():
             )
             return jsonify({"questionnaires": questionnaires, "split": split}), 200
         template, notes = limesurvey_questionnaire(xml, key, split)
-        payload = finish_import(template, template["Study"]["OriginalName"], project_path, use_library, notes)
+        payload = finish_import(
+            template, template["Study"]["OriginalName"], project_path, use_library, notes, rename=name
+        )
     except ValueError as e:
         print(f"[PRISM] LimeSurvey import failed: {e}")
         return jsonify({"error": str(e)}), 400
@@ -726,11 +771,12 @@ def api_template_editor_import_excel():
     project_path = (request.form.get("project_path") or "").strip() or None
 
     try:
-        from src.converters.excel_template_import import parse_excel_groups, summarize_groups
+        from src.converters.excel_template_import import group_notes, parse_excel_groups, summarize_groups
         from src.converters.template_import import finish_import
 
         file_bytes = file.read()
-        groups = parse_excel_groups(file_bytes, file.filename)
+        problems = []
+        groups = parse_excel_groups(file_bytes, file.filename, problems)
         if not groups:
             return jsonify({"error": "No variables found in the file"}), 400
 
@@ -749,7 +795,8 @@ def api_template_editor_import_excel():
         if template is None:
             return jsonify({"error": f"Group '{group}' not found in file"}), 400
 
-        return jsonify(finish_import(template, group, project_path)), 200
+        notes = group_notes(template, problems)
+        return jsonify(finish_import(template, group, project_path, notes=notes)), 200
 
     except ValueError as e:
         return jsonify({"error": str(e)}), 400

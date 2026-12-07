@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from src.project_ready import ProjectNotReadyError, require_project_ready
+from src.rawdata_state import RawDataClosedError, require_rawdata_open
 
 CommandHandler = Callable[[Namespace], None]
 
@@ -26,6 +27,58 @@ GATE_EXEMPT_COMMANDS = {
     "preregistration",  # a draft is prepared before the project is complete
     "methods",  # like the GUI routes: gaps are reported as warnings, not blocked
 }
+
+
+# Commands that change rawdata, as (command, action): refused while the project's rawdata is closed.
+# Every other command is listed with a reason in tests/test_rawdata_guard_cli.py (NOT_WRITERS), so a new
+# command cannot be forgotten. What a writer writes to is its --project or --output (its --file for the
+# in-place editors below); --dataset, --input and other --file values are read.
+RAWDATA_WRITERS = {
+    ("convert", "physio"),
+    ("wide-to-long", None),
+    ("anonymize", None),
+    ("participants", "convert"),
+    ("participants", "merge"),
+    ("participants", "fix-bids"),
+    ("participants", "save-schema"),
+    ("project", "delete"),
+    ("project", "fix"),
+    ("survey", "convert"),
+    ("survey", "import-limesurvey"),
+    ("survey", "import-codebook"),
+    ("survey", "import-pavlovia"),
+    ("biometrics", "convert"),
+    ("physio", "batch-convert"),
+    ("biosample", "import"),
+    ("biosample", "migrate-wide"),
+    ("environment", "convert"),
+    ("dataset", "rename-subjects"),
+    ("dataset", "rewrite-entities"),
+    ("dataset", "rename-sessions"),
+    ("dataset", "renumber-runs"),
+    ("dataset", "undo"),
+    ("file-management", "delete-files"),
+    ("file-management", "remove-scans-tsv"),
+    ("file-management", "rename-physio"),
+    ("json-editor", "save"),
+}
+_IN_PLACE_FILE_WRITERS = {("participants", "fix-bids")}  # edit their --file in place; elsewhere --file is a source
+
+
+def _refuse_if_rawdata_closed(args: Namespace) -> None:
+    action = getattr(args, "action", None) or getattr(args, "modality", None)
+    key = (args.command, action)
+    if key not in RAWDATA_WRITERS:
+        return
+    for name in ("file",) if key in _IN_PLACE_FILE_WRITERS else ("project", "output"):
+        value = getattr(args, name, None)
+        if not value:
+            continue
+        try:
+            require_rawdata_open(value)
+        except RawDataClosedError as exc:
+            print(f"Error: {exc}")
+            sys.exit(2)
 
 
 def project_path_from_args(args: Namespace) -> str | None:
@@ -50,7 +103,9 @@ def dispatch_prism_tools(
     root_parser = parsers["root"]
 
     diagnostic = args.command == "datalad" and getattr(args, "action", None) == "doctor"
-    if args.command not in GATE_EXEMPT_COMMANDS and not diagnostic:
+    read_only = args.command == "rawdata" and getattr(args, "action", None) == "status"
+    marking = args.command == "project" and getattr(args, "action", None) == "mark"  # for unfinished projects too
+    if args.command not in GATE_EXEMPT_COMMANDS and not (diagnostic or read_only or marking):
         project = project_path_from_args(args)
         if project:
             try:
@@ -63,6 +118,8 @@ def dispatch_prism_tools(
                 )
                 sys.exit(2)
 
+    _refuse_if_rawdata_closed(args)
+
     if args.command == "anonymize":
         handlers["anonymize"](args)
     elif args.command == "template-export":
@@ -73,7 +130,7 @@ def dispatch_prism_tools(
         else:
             parsers["modality"].print_help()
     elif args.command == "spec":
-        if args.action == "local" and getattr(args, "local_action", None) in ("list", "add-term", "remove", "add-values", "remove-values"):
+        if args.action == "local" and getattr(args, "local_action", None) in ("list", "add-term", "remove", "add-values", "remove-values", "add-survey", "remove-survey"):
             handlers[f"spec_local_{args.local_action.replace('-', '_')}"](args)
         elif args.action == "propose":
             handlers["spec_propose"](args)
@@ -91,9 +148,13 @@ def dispatch_prism_tools(
             handlers["spec_check_kind_name"](args)
         else:
             parsers["spec"].print_help()
+    elif args.command == "doi":
+        handlers["doi_lookup"](args)
+    elif args.command == "orcid":
+        handlers["orcid_search"](args)
     elif args.command == "terms":
-        if args.action in ("list", "show", "suggest", "propose"):
-            handlers[f"terms_{args.action}"](args)
+        if args.action in ("list", "show", "suggest", "propose", "freeze", "resolve", "check-links", "export-links", "coverage"):
+            handlers[f"terms_{args.action.replace('-', '_')}"](args)
         else:
             parsers["terms"].print_help()
     elif args.command == "modality-version":
@@ -134,6 +195,11 @@ def dispatch_prism_tools(
             handlers[f"settings_{args.action}"](args)
         else:
             parsers["settings"].print_help()
+    elif args.command == "rawdata":
+        if args.action in ("close", "reopen", "methods", "status"):
+            handlers[f"rawdata_{args.action}"](args)
+        else:
+            parsers["rawdata"].print_help()
     elif args.command == "session-map":
         if args.action == "show":
             handlers["session_map_show"](args)
@@ -156,7 +222,7 @@ def dispatch_prism_tools(
         else:
             parsers["preregistration"].print_help()
     elif args.command == "project":
-        if args.action in ("generate-readme", "regenerate-citation", "fixable", "fix", "delete", "set-schema-version"):
+        if args.action in ("generate-readme", "regenerate-citation", "fixable", "fix", "delete", "set-schema-version", "mark"):
             handlers[f"project_{args.action.replace('-', '_')}"](args)
         else:
             parsers["project"].print_help()
@@ -171,14 +237,12 @@ def dispatch_prism_tools(
         else:
             parsers["methods"].print_help()
     elif args.command == "sessions":
-        if args.action in ("review", "set", "unset"):
+        if args.action in ("review", "set", "unset", "forget-import"):
             handlers[f"sessions_{args.action}"](args)
         else:
             parsers["sessions"].print_help()
     elif args.command == "merge-versions":
         handlers["merge_versions"](args)
-    elif args.command == "publish":
-        handlers["publish"](args)
     elif args.command == "save-gate":
         handlers["save_gate"](args)
     elif args.command == "datalad":
@@ -186,9 +250,7 @@ def dispatch_prism_tools(
             handlers["datalad_doctor"](args)
         elif args.action == "identity":
             handlers["datalad_identity"](args)
-        elif args.action == "sync":
-            handlers["datalad_sync"](args)
-        elif args.action in ("enable", "save", "update", "status", "put-on-server", "open-from-server", "get-data"):
+        elif args.action in ("enable", "save", "status"):
             handlers[f"datalad_{args.action.replace('-', '_')}"](args)
         else:
             parsers["datalad"].print_help()
@@ -222,6 +284,8 @@ def dispatch_prism_tools(
             handlers["survey_export_questionnaire_docx"](args)
         elif args.action == "import-limesurvey":
             handlers["survey_import_limesurvey"](args)
+        elif args.action == "item-map":
+            handlers["survey_item_map"](args)
         elif args.action == "import-codebook":
             handlers["survey_import_codebook"](args)
         elif args.action == "import-pavlovia":
@@ -255,6 +319,15 @@ def dispatch_prism_tools(
             handlers["biometrics_import_excel"](args)
         else:
             parsers["biometrics"].print_help()
+    elif args.command == "biosample":
+        if args.action == "template":
+            handlers["biosample_template"](args)
+        elif args.action == "import":
+            handlers["biosample_import"](args)
+        elif args.action == "migrate-wide":
+            handlers["biosample_migrate_wide"](args)
+        else:
+            parsers["biosample"].print_help()
     elif args.command == "physio":
         if args.action == "batch-convert":
             handlers["physio_batch_convert"](args)
@@ -277,6 +350,10 @@ def dispatch_prism_tools(
             handlers["library_save_templates"](args)
         elif args.action == "template-validate":
             handlers["library_template_validate"](args)
+        elif args.action == "template-add-language":
+            handlers["library_template_add_language"](args)
+        elif args.action == "template-remove-language":
+            handlers["library_template_remove_language"](args)
         elif args.action == "template-score":
             handlers["library_template_score"](args)
         elif args.action == "template-delete":
@@ -335,8 +412,10 @@ def dispatch_prism_tools(
             handlers["recipes_validate_file"](args)
         elif args.kind == "save":
             handlers["recipes_save"](args)
-        elif args.kind in {"templates", "draft", "load"}:
+        elif args.kind in {"templates", "draft", "load", "modalities"}:
             handlers[f"recipes_{args.kind}"](args)
+        elif args.kind in {"formula-check", "formula-latex"}:
+            handlers[f"recipes_{args.kind.replace('-', '_')}"](args)
         else:
             parsers["recipes"].print_help()
     else:

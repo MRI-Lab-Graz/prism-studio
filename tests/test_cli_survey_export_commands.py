@@ -30,12 +30,12 @@ from src.cli.commands.survey import (  # noqa: E402
     cmd_survey_export_questionnaire_docx,
 )
 
-GAD7_PATH = (
+DEMO_PATH = (
     Path(__file__).resolve().parent.parent
     / "official"
     / "library"
     / "survey"
-    / "survey-gad7.json"
+    / "survey-demo.json"
 )
 
 
@@ -51,12 +51,12 @@ def _args(**overrides) -> SimpleNamespace:
     return SimpleNamespace(**defaults)
 
 
-@pytest.mark.skipif(not GAD7_PATH.exists(), reason="Global library not available")
+@pytest.mark.skipif(not DEMO_PATH.exists(), reason="Global library not available")
 class TestExportLss:
     def test_exports_lss_file_from_template(self, tmp_path, capsys):
         output = tmp_path / "export.lss"
         cmd_survey_export_lss(
-            _args(files=[str(GAD7_PATH)], output=str(output))
+            _args(files=[str(DEMO_PATH)], output=str(output))
         )
 
         assert output.exists()
@@ -87,7 +87,7 @@ class TestExportLss:
 
         cmd_survey_export_lss(
             _args(
-                files=[str(GAD7_PATH)] if GAD7_PATH.exists() else ["x.json"],
+                files=[str(DEMO_PATH)] if DEMO_PATH.exists() else ["x.json"],
                 output=str(tmp_path / "out.lss"),
                 languages="en,de",
             )
@@ -299,22 +299,67 @@ class TestExportQuestionnaireDocx:
         assert exc_info.value.code == 1
 
 
-@pytest.mark.skipif(not GAD7_PATH.exists(), reason="Global library not available")
+@pytest.mark.skipif(not DEMO_PATH.exists(), reason="Global library not available")
 class TestExportLssInclude:
     def test_include_keeps_only_the_listed_questions(self, tmp_path):
         output = tmp_path / "export.lss"
         cmd_survey_export_lss(
-            _args(files=[str(GAD7_PATH)], output=str(output), include="GAD701,GAD702", matrix=False)
+            _args(files=[str(DEMO_PATH)], output=str(output), include="DEMO01,DEMO02", matrix=False)
         )
 
         text = output.read_text()
-        assert "GAD701" in text and "GAD702" in text
-        assert "GAD703" not in text
+        assert "DEMO01" in text and "DEMO02" in text
+        assert "DEMO03" not in text
 
     def test_include_with_several_files_is_refused(self, tmp_path, capsys):
         with pytest.raises(SystemExit) as exc_info:
             cmd_survey_export_lss(
-                _args(files=[str(GAD7_PATH), str(GAD7_PATH)], output=str(tmp_path / "x.lss"), include="GAD701")
+                _args(files=[str(DEMO_PATH), str(DEMO_PATH)], output=str(tmp_path / "x.lss"), include="DEMO01")
             )
         assert exc_info.value.code == 1
         assert "--include" in capsys.readouterr().out
+
+
+class TestExportQuestionnaireHtml:
+    """`export-questionnaire-docx --format html` writes what Studio's Preview Questionnaire shows."""
+
+    TEMPLATE = TestExportQuestionnaireDocx.LIKERT_TEMPLATE
+
+    def test_html_format_writes_the_preview(self, tmp_path, capsys):
+        template_path = tmp_path / "template.json"
+        template_path.write_text(dump_complete(self.TEMPLATE), encoding="utf-8")
+        output = tmp_path / "out.html"
+
+        cmd_survey_export_questionnaire_docx(
+            SimpleNamespace(template=str(template_path), output=str(output), language="en", variant_id=None,
+                            options_json=None, format="html")
+        )
+
+        text = output.read_text(encoding="utf-8")
+        assert "I feel happy" in text and "Always" in text
+        assert "HTML" in capsys.readouterr().out
+
+
+def test_the_preview_route_returns_the_same_html_as_the_command(tmp_path):
+    import importlib
+    import os
+    import sys
+    from pathlib import Path
+
+    from flask import Flask
+
+    app_root = Path(__file__).resolve().parents[1] / "app"
+    sys.path.insert(0, str(app_root))
+    handlers = importlib.import_module("src.web.blueprints.tools_template_editor_blueprint")
+    app = Flask(__name__, root_path=str(app_root))
+    app.secret_key = os.urandom(32)
+    template = TestExportQuestionnaireDocx.LIKERT_TEMPLATE
+    body = {"template": template, "language": "en", "options": {"show_item_codes": True}}
+
+    with app.test_request_context("/api/template-editor/preview-questionnaire", method="POST", json=body):
+        response = handlers.api_template_editor_preview_questionnaire()
+
+    html = response.get_json()["html"]
+    from src.questionnaire_renderer import render_questionnaire_html
+
+    assert html == render_questionnaire_html(template, "en", None, {"show_item_codes": True})

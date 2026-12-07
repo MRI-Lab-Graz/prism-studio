@@ -7,6 +7,10 @@ from datetime import datetime
 import os
 import io
 
+from src.limesurvey_codes import (
+    LS_ANSWER_CODE_MAX_LENGTH,
+    ls_answer_codes,
+)
 from src.limesurvey_attributes import LS_DESIGN_ATTRIBUTES, LS_ROW_TYPES
 from src.survey_export_settings import strip_export_settings
 from src.text_sanitizer import sanitize_answer_text, strip_invalid_xml_chars
@@ -49,11 +53,6 @@ def _fill_metadata_cells(cells, metadata_kwargs, code_map):
 # - Only alphanumeric characters allowed (no underscores, hyphens, spaces)
 LS_QUESTION_CODE_MAX_LENGTH = 15
 
-# LimeSurvey answer code limits:
-# - Default limit is 5 characters (can be increased in LS settings, but we use 5 for compatibility)
-# - Only alphanumeric characters allowed
-LS_ANSWER_CODE_MAX_LENGTH = 5
-
 # LimeSurvey subquestion code limits:
 # - Default limit is 5 characters (same as answer codes)
 # - Must start with a letter (a-z, A-Z)
@@ -67,70 +66,6 @@ LS_SHORT_TEXT_SUBCODE_MAX_LENGTH = 15
 
 # Types whose answer options LimeSurvey defines itself: an <answers> row would not be used.
 LS_FIXED_ANSWER_TYPES = {"Y", "G", "5"}
-
-
-def _sanitize_answer_code(
-    code: str, existing_codes: set, max_length: int = LS_ANSWER_CODE_MAX_LENGTH
-) -> str:
-    """
-    Sanitize answer code for LimeSurvey compatibility.
-
-    LimeSurvey answer codes have a 5-character limit by default.
-    This function shortens long codes and ensures uniqueness within a question.
-
-    Args:
-        code: Original answer code (e.g., "corrected_glasses", "n/a")
-        existing_codes: Set of already-used codes for this question (to avoid collisions)
-        max_length: Maximum allowed length (default: 5)
-
-    Returns:
-        Sanitized unique code (e.g., "cores", "na", "A1", "A2")
-    """
-    import re
-
-    # Handle special cases
-    if code == "n/a" or code == "N/A":
-        result = "na"
-        if result not in existing_codes:
-            return result
-
-    # Remove non-alphanumeric characters
-    sanitized = re.sub(r"[^a-zA-Z0-9]", "", code)
-
-    # If short enough and unique, use as-is
-    if len(sanitized) <= max_length:
-        if sanitized not in existing_codes:
-            return sanitized
-        # Need to make unique
-        for i in range(1, 100):
-            candidate = f"{sanitized[: max_length - 1]}{i}"[:max_length]
-            if candidate not in existing_codes:
-                return candidate
-
-    # For long codes, create abbreviated version
-    # Try to keep meaningful parts: first chars + last chars
-    if len(sanitized) > max_length:
-        # Take first 3 chars + last 2 chars (or adjusted based on max_length)
-        prefix_len = max_length - 2
-        suffix_len = 2
-        abbreviated = sanitized[:prefix_len] + sanitized[-suffix_len:]
-
-        if abbreviated not in existing_codes:
-            return abbreviated
-
-        # If collision, use incremental suffix
-        for i in range(1, 100):
-            candidate = f"{sanitized[: max_length - 1]}{i}"[:max_length]
-            if candidate not in existing_codes:
-                return candidate
-
-    # Fallback: generate unique code A1, A2, etc.
-    for i in range(1, 1000):
-        candidate = f"A{i}"
-        if candidate not in existing_codes:
-            return candidate
-
-    return sanitized[:max_length]  # Last resort
 
 
 def _sanitize_subquestion_code(
@@ -502,15 +437,6 @@ def _determine_ls_question_type(q_data, has_levels):
 def ls_question_type(q_data: dict) -> str:
     """The LimeSurvey question type the export uses for this item when the user overrides nothing."""
     return _determine_ls_question_type(q_data, bool(q_data.get("Levels")))[0]
-
-
-def _answer_code_map(levels):
-    """Levels key -> the answer code written into the survey (shortened, unique, in Levels order)."""
-    codes, used = {}, set()
-    for key in levels:
-        codes[key] = _sanitize_answer_code(key, used)
-        used.add(codes[key])
-    return codes
 
 
 def _condition(q_data):
@@ -1255,7 +1181,7 @@ def generate_lss_from_customization(
             relevance = override or _build_relevance_equation(
                 original_data, ls_codes, value_codes, unresolved, q_code
             )
-            answer_codes = _answer_code_map(levels or {})
+            answer_codes = ls_answer_codes(levels or {})
 
             if is_matrix:
                 q_type = "Q" if short_texts_parent else "F"

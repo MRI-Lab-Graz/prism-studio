@@ -782,3 +782,75 @@ def test_undo_last_operation_reverses_entity_rewrite(tmp_path):
     assert not (func_dir / "sub-001_ses-01_task-rest_bold.nii.gz").exists()
     assert UndoLog(project_root).peek_last() is None
     assert not (project_root / "sub-002").exists()
+
+
+def _nested_project(tmp_path, monkeypatch, *, fail_superproject_save=False):
+    """Two subjects that are their own datasets (sub-X/.git), run with a fake datalad."""
+    root = tmp_path / "project"
+    (root / ".datalad").mkdir(parents=True)
+    for sub in ("sub-1293001", "sub-1293002"):
+        func = root / sub / "ses-01" / "func"
+        func.mkdir(parents=True)
+        (root / sub / ".git").write_text("gitdir: x")
+        (func / f"{sub}_ses-01_task-rest_bold.nii.gz").write_bytes(b"nii")
+    monkeypatch.setattr(
+        "src.datalad_execution.shutil.which",
+        lambda command: "/usr/bin/datalad" if command == "datalad" else "",
+    )
+    calls: list[tuple[list[str], str]] = []
+
+    def _fake_run(command, cwd=None, capture_output=True, text=True, timeout=None, check=False, env=None):
+        calls.append(([str(c) for c in command], str(cwd)))
+        is_super_save = command[1] == "save" and str(cwd) == str(root) and "--" in command
+        if fail_superproject_save and is_super_save:
+            return SimpleNamespace(returncode=1, stdout="", stderr="boom")
+        return SimpleNamespace(returncode=0, stdout="ok", stderr="")
+
+    monkeypatch.setattr("src.datalad_execution.subprocess.run", _fake_run)
+    return root, calls
+
+
+def _rewrite(root, **kwargs):
+    return apply_subject_rewrite(
+        root, mode="last3", example_subject=None, keep_fragment=None, allow_many_to_one=False, **kwargs
+    )
+
+
+def test_nested_subjects_commit_inside_themselves_and_the_project_is_saved_once(tmp_path, monkeypatch):
+    root, calls = _nested_project(tmp_path, monkeypatch)
+    _rewrite(root)
+    inside = [c for c, cwd in calls if c[1] == "save" and cwd in {str(root / "sub-001"), str(root / "sub-002")}]
+    assert len(inside) == 2
+    project_saves = [c for c, cwd in calls if c[1] == "save" and cwd == str(root) and "--" in c]
+    assert len(project_saves) == 1
+    paths = project_saves[0][project_saves[0].index("--") + 1 :]
+    assert {"sub-1293001", "sub-001", "sub-1293002", "sub-002"} <= set(paths)
+
+
+def test_failed_project_save_after_nested_renames_is_reported(tmp_path, monkeypatch):
+    root, _ = _nested_project(tmp_path, monkeypatch, fail_superproject_save=True)
+    try:
+        _rewrite(root)
+        raised = False
+    except Exception as exc:
+        raised = True
+        assert "NOT committed" in str(exc)
+    assert raised
+
+
+def test_an_interrupt_mid_batch_still_records_the_nested_subjects_already_renamed(tmp_path, monkeypatch):
+    root, calls = _nested_project(tmp_path, monkeypatch)
+    seen = {"n": 0}
+
+    def _cancel():
+        seen["n"] += 1
+        if seen["n"] == 2:
+            raise KeyboardInterrupt
+        return False
+
+    try:
+        _rewrite(root, is_cancelled=_cancel)
+    except KeyboardInterrupt:
+        pass
+    project_saves = [c for c, cwd in calls if c[1] == "save" and cwd == str(root) and "--" in c]
+    assert len(project_saves) == 1

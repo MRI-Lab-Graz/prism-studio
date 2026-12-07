@@ -50,6 +50,27 @@ def test_items_without_levels_are_not_checked():
     assert _find(["x"], None) == []
 
 
+RANGE_ONLY = {"DataType": "integer", "MinValue": 0, "MaxValue": 20}  # "hours per week", no labels
+
+
+def test_an_item_without_levels_but_with_min_max_is_checked_against_that_range():
+    (issue,) = _find(["3", "99", "20", "-1"], RANGE_ONLY)
+    assert issue["type"] == "out_of_range" and issue["severity"] == "error"
+    assert issue["range"] == "0-20" and issue["out_of_range_count"] == 2
+    assert issue["examples"] == ["P2: 99", "P4: -1"]
+
+
+def test_text_in_an_item_with_only_min_max_is_unexpected():
+    (issue,) = _find(["3", "many"], RANGE_ONLY)
+    assert issue["type"] == "unexpected_values" and issue["examples"] == ["P2: many"]
+
+
+def test_one_sided_range_only_checks_that_side():
+    assert _find(["5", "500"], {"MinValue": 0}) == []
+    (issue,) = _find(["-5", "500"], {"MinValue": 0})
+    assert issue["examples"] == ["P1: -5"]
+
+
 def test_many_violations_are_counted_and_examples_capped():
     (issue,) = _find([str(v) for v in range(10, 30)])
     assert issue["out_of_range_count"] == 20 and len(issue["examples"]) == 5
@@ -61,7 +82,7 @@ def test_dry_run_preview_lists_the_violations_unless_a_task_offset_is_set(tmp_pa
     from pathlib import Path
 
     src = tmp_path / "s.csv"
-    src.write_text("participant_id,BRS01,BRS02,BRS03\nP001,9,4,2\nP002,often,1,1\n")
+    src.write_text("participant_id,DEMO01,DEMO02,DEMO03\nP001,9,4,2\nP002,often,1,1\n")
     root = Path(__file__).resolve().parents[1]
     base = [sys.executable, str(root / "prism_tools.py"), "survey", "convert", "--input", str(src),
             "--output", str(tmp_path / "out"), "--session", "1", "--dry-run",
@@ -69,7 +90,7 @@ def test_dry_run_preview_lists_the_violations_unless_a_task_offset_is_set(tmp_pa
     env = {**__import__("os").environ, "PRISM_SKIP_VENV_CHECK": "1"}
     plain = subprocess.run(base, capture_output=True, text=True, encoding="utf-8", env=env).stdout
     assert "P001: 9" in plain and "P002: often" in plain
-    shifted = subprocess.run(base + ["--value-offset", "brs=1"], capture_output=True, text=True, encoding="utf-8", env=env).stdout
+    shifted = subprocess.run(base + ["--value-offset", "demo=1"], capture_output=True, text=True, encoding="utf-8", env=env).stdout
     assert "P001: 9" not in shifted
 
 

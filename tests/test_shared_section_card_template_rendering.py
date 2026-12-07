@@ -79,6 +79,10 @@ def _build_template_app() -> Flask:
     def upload_dataset():
         return "ok"
 
+    @validation_bp.route("/validate/schema-version", methods=["POST"])
+    def decide_schema_version():
+        return "ok"
+
     @validation_bp.route("/validate_folder", methods=["POST"])
     def validate_folder():
         return "ok"

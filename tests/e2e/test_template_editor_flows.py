@@ -2,12 +2,13 @@
 readiness bars follow live, and the numbers are the backend's."""
 
 import json
+from pathlib import Path
 
-from tests.template_fixtures import project_template
+from tests.template_fixtures import bilingual, project_template
 
 
 def _open_incomplete_template(page, project, studio_url):
-    template = project_template()
+    template = bilingual(project_template())  # the language tests need a template that already has a second language
     template["Technical"].pop("Respondent")
     template["Study"].pop("Authors", None)
     (project / "code" / "library" / "survey" / "survey-x.json").write_text(json.dumps(template), encoding="utf-8")
@@ -64,9 +65,10 @@ def test_languages_is_a_pull_down_and_the_pick_becomes_a_green_chip(page, projec
     field = section.locator("[data-field-path='I18n/Languages']")
     field.locator("select").wait_for()
     field.locator("select").select_option("fr")
+    page.wait_for_function("() => document.querySelector('#langBadges')?.textContent.includes('fr')")  # the backend adds it
     assert "fr" in page.locator("#langBadges").inner_text()  # the same code as the language bar: item texts get the slot too
     chips = [t.replace("\n", " ") for t in field.locator(".chip-badge").all_inner_texts()]
-    assert chips == ["de (German) ×", "en (English) ×", "fr (French) ×"]
+    assert chips == ["en (English) ×", "de (German) ×", "fr (French) ×"]
     assert field.locator("select option[value='fr']").count() == 0  # a picked language leaves the list
     assert field.locator("select option[value='de']").count() == 0  # so does one the template already has
 
@@ -78,16 +80,19 @@ def test_default_language_offers_the_chosen_languages_and_follows_them(page, pro
     languages = section.locator("[data-field-path='I18n/Languages']")
     default = section.locator("select[data-field-path='I18n/DefaultLanguage']")
     default.wait_for()
-    assert default.locator("option").evaluate_all("o => o.map(x => x.value)") == ["", "de", "en"]
+    assert default.locator("option").evaluate_all("o => o.map(x => x.value)") == ["", "en", "de"]
 
     languages.locator("select").select_option("fr")
+    page.wait_for_function("() => document.querySelector('#langBadges')?.textContent.includes('fr')")  # the backend adds it
     assert "fr" in default.locator("option").evaluate_all("o => o.map(x => x.value)")
 
     default.select_option("fr")
     page.once("dialog", lambda dialog: dialog.accept())
     languages.locator(".chip-badge", has_text="fr").click()
-    assert default.input_value() == ""
-    assert default.locator("option").evaluate_all("o => o.map(x => x.value)") == ["", "de", "en"]
+    # the backend runs the removal; the default moves to a language the template still has
+    page.wait_for_function("() => !document.querySelector(\"[data-field-path='I18n/DefaultLanguage'] option[value='fr']\")")
+    assert default.input_value() == "en"
+    assert default.locator("option").evaluate_all("o => o.map(x => x.value)") == ["", "en", "de"]
 
 
 def _languages_section(page):
@@ -104,6 +109,7 @@ def test_the_language_bar_adds_from_a_pull_down_and_declares_the_language(page, 
     _open_incomplete_template(page, project, studio_url)
     page.click("#btnAddLang")
     page.locator("#langChooser").select_option("fr")
+    page.wait_for_function("() => document.querySelector('#langBadges')?.textContent.includes('fr')")  # the backend adds it
     assert "fr" in page.locator("#langBadges").inner_text()
     assert "fr" in _chip_codes(_languages_section(page))
 
@@ -121,7 +127,7 @@ def test_removing_a_chip_asks_first_and_declining_keeps_it(page, project, studio
     section = _languages_section(page)
     page.once("dialog", lambda dialog: dialog.dismiss())
     section.locator("[data-field-path='I18n/Languages'] .chip-badge", has_text="en").click()
-    assert _chip_codes(section) == ["de", "en"]
+    assert _chip_codes(section) == ["en", "de"]
 
 
 def _open_template_without_items(page, project, studio_url):
@@ -141,6 +147,7 @@ def test_a_language_added_to_a_template_without_items_shows_in_the_bar(page, pro
     _open_template_without_items(page, project, studio_url)
     page.click("#btnAddLang")
     page.locator("#langChooser").select_option("fr")
+    page.wait_for_function("() => document.querySelector('#langBadges')?.textContent.includes('fr')")  # the backend adds it
     assert page.locator("#langBadges [data-lang='fr']").count() == 1
     assert page.locator("#langBadges [data-lang='en']").count() == 1  # the declared one is listed too
 
@@ -158,6 +165,7 @@ def test_every_language_in_the_bar_has_an_x_that_removes_it(page, project, studi
     _open_template_without_items(page, project, studio_url)
     page.once("dialog", lambda dialog: dialog.accept())
     page.locator("#langBadges [data-lang='en'] [data-lang-remove]").click()
+    page.wait_for_function("() => !document.querySelector(\"#langBadges [data-lang='en']\")")
     assert page.locator("#langBadges [data-lang='en']").count() == 0
 
 
@@ -201,3 +209,85 @@ def test_the_languages_badge_is_green_once_a_language_is_chosen(page, project, s
     section = page.locator("details.te-subgroup", has=page.locator(".te-subgroup-title", has_text="Languages"))
     section.locator("summary").click()
     _wait_for_badge(page, "I18n/Languages", "bg-success")
+
+
+def test_an_items_required_badge_is_green_while_filled_and_red_when_emptied(page, project, studio_url):
+    _open_incomplete_template(page, project, studio_url)
+    page.click("#tabItems")
+    page.locator("#itemList .list-group-item").first.click()
+    badge = "#itemForm [data-field-path='ITEM/Description'] > .studio-field-label > .badge"
+    page.wait_for_function(f"document.querySelector(\"{badge}\")?.classList.contains('bg-success')")  # filled
+
+    texts = page.locator("#field_ITEM_Description textarea, #field_ITEM_Description input")
+    for i in range(texts.count()):
+        texts.nth(i).fill("")
+    page.wait_for_function(f"document.querySelector(\"{badge}\")?.classList.contains('bg-danger')")
+    for i in range(texts.count()):
+        texts.nth(i).fill("I drink coffee")
+    page.wait_for_function(f"document.querySelector(\"{badge}\")?.classList.contains('bg-success')")
+
+
+def test_the_prism_id_follows_the_task_name(page, project, studio_url):
+    _open_incomplete_template(page, project, studio_url)
+    page.evaluate("document.querySelectorAll('details.te-subgroup').forEach((d) => { d.open = true; })")
+    slot = page.locator(".te-prism-id")
+    task = page.locator("#field_Study_TaskName")
+
+    page.wait_for_function("document.querySelector('.te-prism-id')?.textContent.includes('prism:')")
+    assert slot.inner_text() == f"PRISM ID: prism:{task.input_value().lower().replace('_', '-')}"
+
+    task.fill("demo")
+    page.wait_for_function("document.querySelector('.te-prism-id').textContent.includes('prism:demo')")
+    task.fill("")
+    page.wait_for_function("document.querySelector('.te-prism-id').textContent.trim() === ''")
+    task.fill("not valid!")
+    page.wait_for_timeout(500)
+    assert slot.inner_text().strip() == ""
+
+
+def test_a_library_template_shows_its_project_fields_as_open_not_green_or_red(page, project, studio_url):
+    page.goto(f"{studio_url}/template-editor", wait_until="networkidle")
+    page.select_option("#globalTemplateSelect", "survey-demo.json")
+    page.wait_for_selector("#completionPanel", state="visible")
+    administration = _administration(page)
+
+    _wait_for_badge(page, "Technical/Respondent", "badge-tier-project")
+    badge = page.locator("[data-field-path='Technical/Respondent'] > .studio-field-label > .badge")
+    assert badge.inner_text() == "PROJECT" and "bg-success" not in badge.get_attribute("class") and "bg-danger" not in badge.get_attribute("class")
+    assert "is-invalid" not in administration.locator("#field_Technical_Respondent").get_attribute("class")
+    project_badge = administration.locator(".te-subgroup-tally .badge", has_text="Project")
+    assert project_badge.inner_text() == "Project 0/3" and "bg-success" not in project_badge.get_attribute("class")
+
+    administration.locator("#field_Technical_Respondent").select_option("self")
+    _wait_for_badge(page, "Technical/Respondent", "bg-success")
+
+
+
+def _open_biometrics_template(page, project, studio_url):
+    library = project / "code" / "library" / "biometrics"
+    library.mkdir(parents=True)
+    official = Path(__file__).resolve().parents[2] / "official" / "library" / "biometrics" / "biometrics-fitness.json"
+    (library / "biometrics-fitness.json").write_text(official.read_text(encoding="utf-8"), encoding="utf-8")
+    page.goto(f"{studio_url}/template-editor", wait_until="networkidle")
+    page.select_option("#modality", "biometrics")
+    page.select_option("#projectTemplateSelect", "biometrics-fitness.json")
+    # the value, not the field: the blank form of the new modality has the field too and is replaced a moment later
+    page.wait_for_function("document.querySelector('#field_Study_BiometricName')?.value")
+    page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
+
+
+def test_biometrics_required_badges_follow_the_value_and_descriptive_fields_are_english_only(page, project, studio_url):
+    _open_biometrics_template(page, project, studio_url)
+    required = page.locator("div[data-field-path='Study/BiometricName'] > .studio-field-label > .badge")
+
+    assert required.inner_text() == "REQUIRED" and "bg-success" in required.get_attribute("class")
+    page.locator("#field_Study_BiometricName").fill("")
+    assert "bg-danger" in required.get_attribute("class")
+    page.locator("#field_Study_BiometricName").fill("fitness")
+    assert "bg-success" in required.get_attribute("class")
+
+    # no offer to add a language to a descriptive field; a free-text field (Instructions) keeps it
+    description = page.locator("[data-field-path='Study/Description']").first
+    instructions = page.locator("[data-field-path='Study/Instructions']").first
+    assert description.get_by_text("Add language").count() == 0
+    assert instructions.get_by_text("Add language").count() == 1

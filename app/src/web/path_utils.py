@@ -119,6 +119,11 @@ def strip_temp_path_from_message(msg: str, dataset_path: Optional[str] = None) -
     if not msg:
         return msg
 
+    # A command the message tells the user to run must stay runnable: keep its paths.
+    head, separator, command = msg.partition("python prism_tools.py ")
+    if separator:
+        return strip_temp_path_from_message(head, dataset_path) + separator + command
+
     msg = msg.replace("\\", "/")
 
     # If dataset_path is provided, try to strip up to its parent folder

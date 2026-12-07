@@ -113,13 +113,16 @@ python prism_tools.py recipes surveys --prism /path/to/dataset --format prism
 python prism_tools.py recipes biometrics --prism /path/to/dataset --format xlsx
 ```
 
+**`recipes modalities --project P`** — the modalities the Recipe Builder offers: those with `survey`/`beh`/`biometrics` data, or a template in `code/library/<modality>/` (JSON). With `--for-run`: what the Recipes page offers to run (modalities with data and recipes, from the project or the configured global recipes folder) and the default one.
+
 **`recipes validate-file`** — validate a recipe JSON file's structure on its own,
 without running a scoring job. Matches the validation Studio's Recipe Builder
 "Save" action uses; pass `--known-items-from` a matched template to also catch
-typo'd item IDs in `Scores`/`Transforms`:
+typo'd item IDs in `Scores`/`Transforms`, and `--project` so that the project's
+`participants.tsv` columns count as known variables (see [Recipes](RECIPES.md)):
 
 ```bash
-python prism_tools.py recipes validate-file recipe-ads.json --known-items-from survey-ads.json
+python prism_tools.py recipes validate-file recipe-demo.json --known-items-from survey-demo.json --project /path/to/project
 ```
 
 **`recipes save`** — validate a recipe against its matching template (project library
@@ -128,7 +131,14 @@ first, then the official library) and write it to
 as Studio's Recipe Builder "Save" action:
 
 ```bash
-python prism_tools.py recipes save --project /path/to/project --recipe recipe-ads.json
+python prism_tools.py recipes save --project /path/to/project --recipe recipe-demo.json
+```
+
+**`recipes formula-check`** / **`recipes formula-latex`** — evaluate a score formula on sample values, or show it as LaTeX (JSON; the Recipe Builder formula helper calls the same functions). `--items` is comma-separated (item names have no commas); write a formula that starts with `-` as `--formula=-{a}+1`:
+
+```bash
+python prism_tools.py recipes formula-check --formula 'max({a}, {b})' --items a,b --values '{"a": "65", "b": "70"}'
+python prism_tools.py recipes formula-latex --formula '({a} + {b}) / 2'
 ```
 
 **`library`** — maintain the PRISM library:
@@ -160,6 +170,16 @@ project is checked:
 python prism_tools.py library template-check --project /path/to/project
 ```
 
+**`library template-remove-language`** — what Studio's Template Editor does with *Remove Language*: takes a
+language (`--language en`) out of every item description, answer level and the study instructions, and out of
+`I18n.Languages`. The general header (`OriginalName`, `Description`, `Citation`, ...) is never touched, and if the
+removed language was `I18n.DefaultLanguage`, another remaining one becomes the default. Prints the template, or writes
+it to `--output`:
+
+```bash
+python prism_tools.py library template-remove-language --template survey-mytask.json --language en --output survey-mytask.de.json
+```
+
 **`library template-score`** — how complete one template is, the numbers behind the rings
 in Studio's Template Editor: required fields filled (what a template needs before data can
 be converted or exported with it) and recommended fields filled (the FAIR ring: short name,
@@ -189,7 +209,8 @@ python prism_tools.py survey convert --input survey_export.xlsx --output /tmp/my
 
 `survey convert` key options: `--library` (template folder), `--lang` (i18n
 language, `de` default / `auto` for `.lsa`), `--unknown {error,warn,ignore}`
-(unmapped columns), `--dry-run`, `--force`,
+(unmapped columns), `--id-column`, `--id-map FILE` (maps the IDs in the survey to participant IDs; LimeSurvey's `id`,
+the response number, is refused as `--id-column`), `--dry-run`, `--force`,
 `--duplicate-handling {error,keep_first,keep_last,sessions}` (repeated IDs; `sessions`
 numbers each ID's rows 1, 2, … by `startdate`/`datestamp`).
 `--skip-existing` imports only what is new: a response already in the output project
@@ -199,6 +220,9 @@ flagged, and a different response in an occupied subject/session/survey slot is 
 conflict and never overwritten. A recorded response is skipped as a whole, even if the project lacks a file for one of the
 questionnaires in the export (the check is about new *responses*). Without a record in that file it falls back to the
 file name and says so.
+
+Participant codes: `--id-map FILE` maps the values of the ID column to participant IDs. Without it,
+the project's `code/survey_*code_map.tsv` files are used, see [Participant code maps](CODE_MAPS.md).
 
 Templates are optional for `.lsa` files: questionnaires without a library template are
 left out of the conversion and listed as a warning; the matched ones convert.
@@ -215,16 +239,19 @@ templates (what loading templates into the Survey Customizer does); edit it,
 then pass it to `export-lss-customized`.
 
 ```bash
-python prism_tools.py survey export-lss library/survey/survey-gad7.json --output gad7.lss
+python prism_tools.py survey export-lss library/survey/survey-dass21.json --output dass21.lss
 # keep only some questions (one template; same as un-ticking questions in the GUI)
-python prism_tools.py survey export-lss library/survey/survey-gad7.json \
-  --include GAD701,GAD702 --output gad7_short.lss
+python prism_tools.py survey export-lss library/survey/survey-dass21.json \
+  --include DASS2101,DASS2102 --output dass21_short.lss
 python prism_tools.py survey customizer-groups \
-  --template library/survey/survey-gad7.json --output my_customization.json
+  --template library/survey/survey-dass21.json --output my_customization.json
 python prism_tools.py survey export-lss-customized \
   --customization-json my_customization.json --output custom.lss
 python prism_tools.py survey export-questionnaire-docx \
-  --template library/survey/survey-gad7.json --output gad7.docx
+  --template library/survey/survey-dass21.json --output dass21.docx
+# the page Studio shows for "Preview Questionnaire" (same questions and answers as the Word file)
+python prism_tools.py survey export-questionnaire-docx --format html \
+  --template library/survey/survey-dass21.json --output dass21.html
 ```
 
 **`survey export-pavlovia`** — export a PRISM survey template to a
@@ -233,9 +260,9 @@ of the "Pavlovia/PsychoPy" option in Studio's Survey Generator "Target
 Tool" selector:
 
 ```bash
-python prism_tools.py survey export-pavlovia library/survey/survey-gad7.json \
-  --output ./pavlovia_export --experiment-name gad7_study --language en \
-  --include GAD701,GAD702   # optional: keep only these questions
+python prism_tools.py survey export-pavlovia library/survey/survey-dass21.json \
+  --output ./pavlovia_export --experiment-name dass21_study --language en \
+  --include DASS2101,DASS2102   # optional: keep only these questions
 ```
 
 Pavlovia export is single-language scoped: `--language`/`-l` picks which
@@ -271,6 +298,20 @@ global library is only read, never written.
 python prism_tools.py survey import-limesurvey --input instrument.lsa --select g30 --use-library --output ./templates
 ```
 
+**`survey item-map`** — map the column names of a survey file onto the item IDs of a project template
+(stored per task in `code/item_maps/<task>.json`; later `survey convert` runs rename the columns by it):
+
+```bash
+python prism_tools.py survey item-map --input data.csv --project ./myproject                        # tasks the file does not cover
+python prism_tools.py survey item-map --input data.csv --project ./myproject --task demo             # print the guess, write nothing
+python prism_tools.py survey item-map --input data.csv --project ./myproject --task demo --accept    # save the guess
+python prism_tools.py survey item-map --input data.csv --project ./myproject --task demo --accept --set DEMO02=A01 DEMO05=
+```
+
+The guess prints one line per item (`DEMO01 <- A01  (number)`; `(none)` when nothing matches). `--set ITEM=COLUMN`
+overrides a row of the guess (`ITEM=` clears it); `--set` alone saves only what was set. A column that is not in
+the file, or used for two items, is refused. Same function as the Studio item-map dialog.
+
 **`survey import-codebook`** — turn the instrument groups of an Excel/CSV/TSV codebook into PRISM
 templates (one per variable prefix), like Studio's Template Editor "Import Template Source". Every import
 (codebook, LimeSurvey, Pavlovia) goes through the same step: it is matched against the template library and
@@ -278,7 +319,7 @@ the result is printed, `--project` adds that project's library:
 
 ```bash
 python prism_tools.py survey import-codebook --input codebook.xlsx                         # list groups + library match
-python prism_tools.py survey import-codebook --input codebook.xlsx --select ads pss --output ./templates --project ./myproject
+python prism_tools.py survey import-codebook --input codebook.xlsx --select demo dass21 --output ./templates --project ./myproject
 ```
 
 (`survey import-excel` is the older importer that writes a whole library at once.)
@@ -344,6 +385,43 @@ python prism_tools.py survey i18n-autotranslate \
   --provider deepl --source-lang en --target-lang de
 # or --provider libretranslate --api-url https://libretranslate.example/translate
 ```
+
+### Biosample
+
+**`biosample template`** / **`biosample import`** — write the biosample Excel template, then import the filled
+file (`.xlsx`, or `.csv` for the data sheet) into a project as `biosample/` TSV + JSON files:
+
+```bash
+python prism_tools.py biosample template --output biosample.xlsx
+python prism_tools.py biosample import --input biosample.xlsx --project /path/to/project \
+  [--specimen serum] [--overwrite] [--dry-run]
+```
+
+`--specimen` (a SpecimenType from the biosample schema) applies to panels that name none; default none.
+`--overwrite` and `--dry-run` default to off. Warnings and written paths are printed (`would write ...`
+with `--dry-run`); errors go to stderr and the exit code is non-zero.
+
+**`biosample migrate-wide`** — convert a legacy wide sheet (`.xlsx` or `.csv`, one column group per analyte
+such as `Estradiol Results` / `Estradiol Unit`) into the filled biosample template, ready for `biosample import`:
+
+```bash
+python prism_tools.py biosample migrate-wide --input legacy.csv --output biosample.xlsx \
+  [--panel bloodhormones] [--specimen serum] [--id-column "Patient No."] [--session-column Visit] [--overwrite]
+```
+
+Defaults: `--panel bloodhormones`, `--specimen`, `--id-column` and `--session-column` none (the columns outside the
+analyte groups are used when there are exactly two), `--overwrite` off (an existing output is an error). `--output`
+must end in `.xlsx`. Cell text is copied as written; only the participant and session cells lose surrounding spaces.
+A header with the same column name twice (also after trimming spaces), a control character (other than tab, line
+feed or carriage return) in a cell or header, and an `--output` that is the input file are errors. Cells are written as
+text, so a cell starting with `=` stays text and is never an Excel formula. Output: `Wrote <file>`, then
+`Rows read` (with the rows skipped for having no values), `Data rows written`, and, when non-empty,
+`Analytes written`, `Analytes dropped (empty in this file)` (no value and no comment anywhere in the file),
+`Units repaired` (garbled unit text fixed), `Assumptions` (for example an unverified SpecimenType) and `Warnings`:
+other columns that hold data but are not migrated (when `--id-column`/`--session-column` are given), each comment or
+unit cell without a value (not written; one summary line when there are more than ten), and values with an empty
+unit cell.
+Errors go to stderr as `Error: ...` with exit code 1; warnings alone exit 0.
 
 ### Biometrics
 
@@ -418,6 +496,11 @@ python prism_tools.py participants convert --input /absolute/path/to/T1.xlsx --i
 python prism_tools.py participants merge --input /absolute/path/to/T1.xlsx --id-column ID --project /absolute/path/to/my-project/project.json --json
 python prism_tools.py participants merge --input /absolute/path/to/T1.xlsx --id-column ID --project /absolute/path/to/my-project/project.json --apply --json
 python prism_tools.py participants merge --input /absolute/path/to/T1.xlsx --id-column ID --project /absolute/path/to/my-project/project.json --conflicts-csv
+
+# CSV/Excel exported by LimeSurvey (a .lsa does this by itself): give template columns their
+# names and answer codes back (educationlevel -> education_level, nonry -> nonbinary).
+# Works with detect-id, preview, convert and merge; Studio: "Advanced" on the participants page.
+python prism_tools.py participants convert --input /absolute/path/to/results.xlsx --limesurvey --id-column ID --project /absolute/path/to/my-project/project.json --json
 
 # Repeated IDs without a session column (LimeSurvey): number each ID's rows 1, 2, ... by date
 # (default column startdate, falling back to datestamp); works on preview, convert and merge
@@ -544,6 +627,16 @@ they survive re-exports:
 `survey convert --duplicate-handling sessions` and `participants … --sessions-from-date` apply
 them automatically.
 
+**`sessions forget-import`** — a response already imported (recorded in `code/survey_imports.json`)
+is skipped by a re-import, so fixing a wrong session numbering needs it forgotten first. The command
+takes the ledger entries out; it never deletes files, and it prints the `sub-*/ses-*` folders left to delete by hand:
+
+```bash
+python prism_tools.py sessions forget-import --project /abs/path/my-project --subject sub-12            # all its sessions
+python prism_tools.py sessions forget-import --project /abs/path/my-project --subject sub-12 --session ses-2
+python prism_tools.py sessions forget-import --project /abs/path/my-project --survey 999999 --response 502   # a reviewed response
+```
+
 The legacy `survey import-limesurvey-batch --session-map t1:ses-1,...` is a different,
 older per-import rename of LimeSurvey archives. It is refused when the output folder is a
 PRISM project (one or several timepoints): use `survey convert`, which enforces the project's
@@ -559,28 +652,6 @@ python prism_tools.py settings show
 python prism_tools.py settings set --datalad-for-new-projects on
 python prism_tools.py settings set --personal-library-path /absolute/path/to/my-library
 ```
-
-### Publish
-
-Pushes a DataLad dataset on a department share to its server sibling, but only if the
-dataset validates. Refusals are exit code `1` (validation errors) or `2` (anything else:
-no identity, no sibling, not a dataset, uncommitted changes (run `datalad save` first), bad `--as`, existing hook). Success is `0`.
-
-```bash
-# Validate and push (identity: --as, else PRISM_USER_NAME/PRISM_USER_EMAIL, else git config)
-python prism_tools.py publish --project /absolute/path/to/share/my-project --as "Ada Lovelace <ada@example.org>" --json
-
-# Validate only; exit 1 on errors (this is what the pre-push hook runs)
-python prism_tools.py publish --check --project /absolute/path/to/share/my-project
-
-# Install the git pre-push hook that enforces the same rule on plain `git push`
-python prism_tools.py publish --install-hook --project /absolute/path/to/share/my-project
-```
-
-Options: `--project` (required), `--sibling`, `--as "Name <email>"`, `--allow-invalid`, `--check`,
-`--install-hook`, `--json`. `--allow-invalid` sends the dataset despite validation errors (you acknowledge them);
-the result is `pushed_with_errors`, still lists the errors, and the audit log records it with the error count. See [DataLad](DATALAD.md#publishing-from-a-department-share)
-for the hook's requirements and limits.
 
 ### Methods section and preregistration draft
 
@@ -598,6 +669,44 @@ instrument without a citation) are printed to stderr as warnings and are never
 invented. `--format bib` writes the instrument references as BibTeX; the `.tex` output cites them with `\citep{key}` and ends with `\bibliography{references}`, so save the bib as `references.bib` next to the `.tex` and compile with `pdflatex`, `bibtex`, `pdflatex` twice (citations without a readable author and year stay plain text). `docx`
 needs `--output` and the `python-docx` package (exit code 2 otherwise); the Studio
 Projects page offers the same downloads (Word, TeX, BibTeX).
+
+### Mark a PRISM project
+
+```bash
+python prism_tools.py project mark --project <path>   # one project
+python prism_tools.py project mark --recent           # every reachable project of the recent list
+```
+
+Adds `"PRISM": {"Version": "..."}` to `project.json`, so other tools (Worldline) can tell a PRISM project from a
+plain BIDS dataset. New projects carry it from the start; Studio runs this for the recent projects at start-up and for
+each project you open. An older project is marked only if its `project.json` has `TaskDefinitions` and
+`dataset_description.json` has a `BIDSVersion`. An existing marker is never changed, and a read-only or linked
+`project.json` is left alone. Each project is reported as `marked`, `present`, `not_prism` or `failed`; with
+`--project` the last two exit with code 1.
+
+### Close the rawdata
+
+```bash
+python prism_tools.py rawdata close --project /path/to/project \
+    [--no-missing-data] \
+    (--deviations "Scanner upgrade after sub-020" | --no-deviations) [--yes]
+python prism_tools.py rawdata reopen --project /path/to/project --reason "late participant"
+python prism_tools.py rawdata methods --project /path/to/project
+python prism_tools.py rawdata status --project /path/to/project [--json]
+```
+
+Ends the rawdata phase: all data is in, work continues in derivatives. `close` writes the
+`RawData` block of `project.json` (`Status`, `Version`, `ClosedAt`, `Exclusions`, `Deviations`,
+`ReopenLog`), which Worldline reads to make the rawdata read-only, and writes `code/methods.md`.
+Dropouts and missing data are entered once, in **Missing Files** of the study metadata
+(`MissingData.MissingFiles`, one `subject | session | modality | reason | detail` line each; reasons
+include `participant_withdrew`, `excluded_criteria` and `excluded_quality`). Closing is refused (exit
+code 2) until the missing data and the deviations are declared: Missing Files has entries, or
+`--no-missing-data` says that nothing is missing; `--deviations` or `--no-deviations` for the
+deviations. "None" is an answer, silence is not. Each entry needs a subject and a reason; a subject
+not in the dataset is a warning. The entries are copied into `RawData.Exclusions`. Validator errors, missing required project fields and an empty dataset also refuse; validator
+warnings need `--yes`. `reopen` increments `Version` and logs the reason. `methods` regenerates
+`code/methods.md` (overwritten each time).
 
 ### Save gate
 
@@ -622,6 +731,8 @@ Options: `--project` (required), `--check`, `--install-hooks`, `--status`, `--js
 
 Hook requirements and limits:
 
+- Without PRISM Studio: `pip install prism-validator` provides `prism-validator save-gate --check --project <root>`, and the
+  hook uses it when `prism_tools` is not found. The commit is still refused when neither is on `PATH`.
 - The hook runs `$PRISM_TOOLS save-gate --check ...` (default `prism_tools`). `PRISM_TOOLS` must be
   an **executable file**; if the hook cannot find it, the commit is blocked.
 - `git commit --no-verify` bypasses the hook.
@@ -703,9 +814,9 @@ as ambiguous and refused until made more specific.
 a single multi-variant template:
 
 ```bash
-python prism_tools.py merge-versions survey-bdi.json bdi_long.xlsx                      # auto-detects version names
-python prism_tools.py merge-versions survey-bdi.json bdi_long.json --new-version long --existing-version short
-python prism_tools.py merge-versions survey-bdi.json bdi_long.xlsx --dry-run            # preview only
+python prism_tools.py merge-versions survey-demo.json demo_long.xlsx                      # auto-detects version names
+python prism_tools.py merge-versions survey-demo.json demo_long.json --new-version long --existing-version short
+python prism_tools.py merge-versions survey-demo.json demo_long.xlsx --dry-run            # preview only
 ```
 
 ### Dataset utilities, anonymize, and export
@@ -818,7 +929,7 @@ Most files under `scripts/` are implementation details called by the CLIs. If
 you're a new user, prefer `prism-validator ...`, `python prism_tools.py ...`, and
 `python prism-studio.py` instead of calling scripts directly.
 
-## DataLad server (setup check, get latest, sync)
+## DataLad (setup check, enable, save, status)
 
 Checks that this machine can use DataLad with a DataLad server: Git, git-annex, DataLad,
 the SSH client, an SSH key (set up by your IT admin, not by PRISM), and (with a server URL) a real key-based login. Each failed
@@ -831,81 +942,15 @@ python prism_tools.py datalad doctor --url user@server.example.org:/data/study
 python prism_tools.py datalad doctor --url user@server.example.org:/data/study --json
 ```
 
-`update` gets what others have saved on the server. It only fast-forwards (it never
-merges), refuses while the project has unsaved changes, and skips a project that has no
-server yet. `sync` runs `update`, then sends your saved changes, and only if the dataset
-validates; unsaved changes must be saved first. The server is the project's `origin`
-(or `--sibling-name`). `--allow-invalid` sends despite validation errors (as `datalad save --allow-invalid`
-saves); the result is `pushed_with_errors` and the audit log records it. Exit codes: 0 ok, 1 refused or failed, 2 bad usage.
-
-```bash
-python prism_tools.py datalad update --project /absolute/path/to/my-project
-python prism_tools.py datalad sync --project /absolute/path/to/my-project
-```
-
-`put-on-server` is for the first person: it creates the project's dataset at `--location` (a local or network
-folder such as `/srv/lab/study` or `C:\share\study`, `user@host:path`, or `ssh://host/path`; web addresses and
-values starting with `-` are refused), names it `origin` (or `--sibling-name`) and then sends it like `sync`. Before
-anything is created on the server it refuses a project that already has that server (use `sync`), a folder that is
-not empty ("open it from the server instead"), unsaved changes, validation errors (unless `--allow-invalid`) and a
-public host while `sourcedata/` is tracked. Nested subject datasets are created too. If the send is interrupted after
-the server dataset exists, run `sync`. Studio's `POST /api/projects/datalad/put-on-server` runs the same function as a
-job (`location`, `sibling_name`, `allow_invalid`, and `name`/`email` for `--as`). An ssh location whose user or server
-name starts with `-` or contains spaces, and any location containing `::` (git transport helpers), is refused.
-
-```bash
-python prism_tools.py datalad put-on-server --project /absolute/path/to/my-project --location user@lab.example.org:/data/study
-```
-
-`open-from-server` is for everybody else: it needs no project. It clones the project at `--location` (same forms and
-refusals as `put-on-server`; a relative folder is relative to your working directory) into `--target`, an empty or new
-folder given as a full path, with the server as `origin`. It installs the nested subject datasets level by level without
-their data (fetch it with Get data). Before a dataset's nested datasets are installed, its own files are checked; a
-failed check stops the install. What is checked: the dataset was checked out completely (`git status`, at most 60
-seconds); its committed `.datalad/config` holds only `datalad.dataset.id` and its `.gitmodules` only `path`, `url` and
-`datalad-id` (any other setting could redirect an address); `.datalad`, `.datalad/config` and `.gitmodules` are not
-links; every `url` is a relative path inside the dataset (what DataLad writes, `./sub-01`) or an address under the
-exact `--location`; every `path` is a nested dataset recorded in that very dataset (not a deeper path such as
-`sub-01/ses-1`, not a link) and a real folder. For a folder location (the server is read on your computer), the
-location, every folder down to each nested dataset's source on the server and each of their `.git` must be real
-folders (a link or a `gitdir:` file is refused) without `.git/objects/info/alternates`, and no copied dataset may end
-up with an alternates file (either would make the copy read another repository of your computer). For an ssh location
-the addresses are resolved on the server and are not checked on your computer beyond the rules above. The server's own
-`origin` is not added to your copy. Known limitation: a nested dataset recorded with `datalad-url` (DataLad writes it
-when a subdataset was added from an address rather than created in place; PRISM never does) cannot be opened this way. The save-gate hook goes into every dataset as soon as it is there (git
-does not copy hooks). It stops before cloning when the target is not a full path, not empty, or inside a git
-repository, when DataLad, git or git-annex is missing, or git does not know your name and email (`reason`:
-`bad_location`, `bad_target`, `target_not_empty`, `no_datalad`, `no_identity`, `clone_failed`). If a nested install
-fails after the clone, the copy is left incomplete (and gated): delete the folder named in the message, then try again.
-Studio's `POST /api/projects/datalad/open-from-server` (`location`, `target`) runs the same function as a job (a target
-that is not a full path is refused with 400) and then opens the new copy as the current project.
-
-```bash
-python prism_tools.py datalad open-from-server --location user@lab.example.org:/data/study --target ~/projects/study
-```
-
-`get-data --project <root> [filters] [--json]` fetches the data (MRI, physio, ...) of your own copy from the server
-(`origin`). It takes the export's filter flags, added by the same helper to the `export` commands:
-`--exclude-subject`, `--exclude-session`, `--exclude-modality`, `--exclude-acq MODALITY=LABEL`, `--exclude-task MODALITY=TASK`,
-`--include-sourcedata`, `--no-derivatives`, `--no-code`, `--include-analysis` (same defaults as the export). Without filters
-everything the defaults keep is fetched. A project without `origin` is not an error (`skipped: true`, exit 0, "nothing to fetch
-from"); an unreachable server, or files no server has (listed in the message and in `failed_paths`), exit 1. Studio's
-`POST /api/projects/datalad/get-data` runs the same function as a job (the filters under the export page's option names,
-e.g. `exclude_subjects`). The selection itself is `src/export_selection.py`, which the export's "fetch annexed content"
-step uses too.
-
-```bash
-python prism_tools.py datalad get-data --project ~/projects/study --exclude-subject sub-02 --exclude-modality physio
-```
+Sending your saves to a server, getting the latest, opening a copy from a server and getting data are done in
+[Worldline Desktop](https://worldline-desktop.readthedocs.io/en/latest/install.html); `prism_tools.py` has no commands for them.
 
 `status` shows how many changes are unsaved and the one next step the DataLad page offers
-(`install_datalad`, `enable`, `put_on_server`, `save` or `sync`; `save` also when the unsaved changes cannot be counted, `checked: false`). `--check-server` asks the server whether it can be reached
-(10 s limit; an unreachable server is reported as `reachable: false`, never an error, and never changes
-the next step), `--validate` adds `valid` and `error_count`, `--json` prints what Studio's `GET /api/projects/datalad/state`
-returns. A server not called `origin` is listed in `other_servers`.
+(`install_datalad`, `enable`, `put_on_server`, `save` or `sync`; `save` also when the unsaved changes cannot be counted, `checked: false`). `--check-nested` also counts subject datasets not registered yet, `--json` prints what Studio's `GET /api/projects/datalad/state`
+returns. Whether the server can be reached and whether the dataset validates are `datalad doctor`'s job.
 
 ```bash
-python prism_tools.py datalad status --project /absolute/path/to/my-project --check-server --json
+python prism_tools.py datalad status --project /absolute/path/to/my-project --json
 ```
 
 On Windows the install hint is: install Git for Windows, then (without uv)
@@ -932,17 +977,43 @@ without `--check`. See `MODALITY_PROPOSALS.md`.
 Look up the shipped metric terms (the term registry, see the Terms section of
 `specs/biosample.md`).
 
+`--modality participants` is the columns of `participants.tsv` (the specification's `tables`): `terms list`, `suggest`,
+`propose`, `coverage` and `spec local add-term` take it like a modality, and `height`, `weight` and `bmi` resolve to the
+biometrics terms (`terms list` and `coverage` count only the participant terms themselves). A term there needs neither units nor levels. `validate` gives notices for the columns of
+`participants.json`, never errors. It has no schema, so `spec local add-values` does not apply.
+
     python prism_tools.py terms list [--modality biosample] [--json]
     python prism_tools.py terms show <term> [--modality biosample] [--json]
+    python prism_tools.py terms freeze --modality survey [--json]
+    python prism_tools.py terms resolve --sidecar <survey-sidecar.json> [--project <project>] [--json]
     python prism_tools.py terms suggest <column> [--specimen saliva] [--modality biosample] [--json]
-    python prism_tools.py terms propose (--sidecar <sidecar.json> | --data <file.tsv>) --column <column> [--label TEXT] [--open] [--out FILE] [--modality biosample] [--json]
+    python prism_tools.py terms check-links (--dir <folder> | --project <project>) [--json]
+    python prism_tools.py terms export-links [--project <project>] [--out <file>] [--json]
+    python prism_tools.py terms coverage [--modality <kind>] [--project <project>] [--missing] [--json]
+    python prism_tools.py terms propose (--sidecar <sidecar.json> | --data <file.tsv>) --column <column> [--label TEXT] [--link VOCABULARY=URL ...] [--open] [--out FILE] [--modality biosample] [--json]
+
+
+`terms resolve` prints four tab-separated columns: column, item ID (`-` for none), reason, source (`library` or
+`local`). With `--project` the project's own survey fingerprints (`code/specification/survey/<task>.json`) also count,
+and messages about invalid fingerprint files are shown first as `warning: ...` (JSON: `problems`, always present, empty without `--project`). `spec local add-survey`
+stores only hashes of an item's wording and scale (never the item text); `--language` registers one language, and
+a later call adds another language to the same task file. `remove-survey` deletes the task's file. For a task the library ships, local fingerprints are consulted only for items the library has (a task only the project has uses its local file for all items). A task only the project has gets `local:<task>` and `local:<task>.<item>` names: they are not official and not frozen, so they can change when the task is later added to the library. The wording hash ignores case, punctuation and quote style, and includes the answer labels (a reversed scale reads as `changed wording`).
 
 - `list`: every term with its level, units and status.
-- `show`: one term; `<term>` is an ID (`prism:cortisol`), a local name, a label, an alias or an equivalent. Exit code 1 if it is unknown.
+- `show`: one term; `<term>` is an ID (`prism:cortisol`), a local name, a label, an alias or an equivalent. Exit code 1 if it is unknown. Its ontology links (`SameAs` in `official/library/mappings/<modality>/`, for example SNOMED CT) are listed under `Links` (`links` with `--json`), the parent term's included, each with the term it comes from. `Measures` (a child without its own shows its parent's, with the ID it comes from; `measures`, `measures_from` with `--json`) and the term's own `ValueRules` (`value_rules`) from the same mapping files are printed when present.
+- `--modality survey` lists and shows the IDs of the official survey library, derived from the templates and recipes: `prism:<task>` (instrument), `prism:<task>.<item-key>` (item, e.g. `prism:demo.demo02`), `prism:<task>.score-<name>` (score, e.g. `prism:demo.score-routine`). `terms show` also prints `RecallPeriod`, `HigherMeans` and `LowerMeans` when the template or recipe sets them.
+- `freeze`: adds the survey IDs that are new to `official/library/survey/term-ids.txt` (commit it); an ID is frozen once released, so it refuses (exit 1) when a released ID of a shipped instrument is gone. A released ID whose instrument has no template here (third-party templates are not always shipped) is not an error: the command prints `N released ID(s) of instruments whose template is not shipped` (`not_shipped` with `--json`) and exits 0; the released list is never shortened.
+- `resolve`: gives each column of a project's survey sidecar its item ID (`prism:<task>.<item-key>` for a library task, `local:<task>.<item-key>` for a task only the project has: not official, not frozen), or `-` and the reason: `unknown instrument`, `unknown item`, `alias`, `changed scale`, `changed wording`, `language not registered`. An item whose answer values, minimum/maximum or wording (in a language the library also has) were edited has no official ID. Nothing is written; validation does not change. Exit 1 if the file cannot be read.
 - `suggest`: how the validator relates a column name to the registry (`suggestion`, `unknown`, ...) and which official terms look similar.
-- `propose`: builds a proposal for a new metric from a column of your sidecar (a new analyte gets a parent and a child term, a known analyte with a new specimen only a child) and checks it with the rules of the specification repository. **Nothing is sent** unless you add `--open`, which opens a prefilled "Propose a Metric" form in the [prism-specification](https://github.com/MRI-Lab-Graz/prism-specification) repository in your browser (if the link would be too long, the command prints the form address and you paste the proposal). A bot checks it there and a maintainer takes it from there; the maintainers may choose a different ID or name, and your column name is kept as an alias. `--label` sets the name of the new term (default: the column name, or the name of a `Term` the column already carries). `--out FILE` also saves the proposal document (format v2), for sending to a maintainer if you do not use GitHub. Give either the sidecar that defines the column and `Technical` (`--sidecar`), or a data file (`--data`, a `.tsv`): then its sidecar is resolved with BIDS inheritance (root-level merged with subject-level), exactly as the validator reads it. - `local add-values`: allows new values of an enum field of the biosample schema in this project, for example `--field Technical.SpecimenType --value sweat` (lowercase letters, digits and `-`). They are stored in `code/specification/patches/biosample.json` (a schema patch: `add_enum_values`, checked by the vendored `schema_patch.py`) and the validator uses them from the next run; a value the official schema has is left out and reported. A value outside such a field's enum prints this command in the validator's error. Exit code 1 for a field that cannot be extended or a value that is not allowed; a broken patch file is never overwritten.
+- `check-links`: checks mapping files, the links from PRISM IDs to external vocabularies, with the specification's own checker (the same one that guards the official `mappings/`). `--dir <folder>` checks a folder of `<modality>/<family>.json` files; `--project <project>` checks the project's local links (`code/specification/mappings`) against the official IDs and the project's local terms. It reports an unknown vocabulary, an address that does not fit its vocabulary, an ID that does not exist, a file whose name is not the ID's family, and an ID mapped twice; exit code 1 when there is any problem. It only reads; nothing is changed or sent.
+- `coverage`: counts, per modality (all of them unless `--modality` is given), how many IDs have a link to an outside vocabulary: *linked* (its own `SameAs` or `Measures`), *via the parent* (only the parent has one) and *without a link*. `--missing` lists the IDs without any link. `--project <project>` counts the project's own terms and links too. It is how a lab sees what is not mapped yet; `ValueRules` and `Levels` do not count as links. It only reads.
+- `export-links`: writes the links of `mappings/` as SSSOM, the standard table an outside reasoner reads: one row per link, a YAML header with the prefixes. `SameAs` becomes `skos:exactMatch`; a `Measures` entry becomes the SKOS match its `Match` names (`related` when none), with `Source` as `author_label` and `Checked` as `mapping_date`; `Status` and `Higher` go to `comment` (no confidence number is made up). `ValueRules` and `Levels` are not links and are not exported. `--project <project>` adds the project's own links (`local:` IDs); `--out <file>` writes a file instead of printing. It only reads.
+- `propose`: builds a proposal for a new metric from a column of your sidecar (a new analyte gets a parent and a child term, a known analyte with a new specimen only a child) and checks it with the rules of the specification repository. **Nothing is sent** unless you add `--open`, which opens a prefilled "Propose a Metric" form in the [prism-specification](https://github.com/MRI-Lab-Graz/prism-specification) repository in your browser (if the link would be too long, the command prints the form address and you paste the proposal). A bot checks it there and a maintainer takes it from there; the maintainers may choose a different ID or name, and your column name is kept as an alias. `--label` sets the name of the new term (default: the column name, or the name of a `Term` the column already carries). `--link VOCABULARY=URL` (repeatable, for example `loinc=https://loinc.org/2276-4`) links the new term to an external vocabulary: the proposal then carries a file under `mappings/`. `--out FILE` also saves the proposal document (format v2), for sending to a maintainer if you do not use GitHub. Give either the sidecar that defines the column and `Technical` (`--sidecar`), or a data file (`--data`, a `.tsv`): then its sidecar is resolved with BIDS inheritance (root-level merged with subject-level), exactly as the validator reads it.
+- `local add-values`: allows new values of an enum field of the biosample schema in this project, for example `--field Technical.SpecimenType --value sweat` (lowercase letters, digits and `-`). They are stored in `code/specification/patches/biosample.json` (a schema patch: `add_enum_values`, checked by the vendored `schema_patch.py`) and the validator uses them from the next run; a value the official schema has is left out and reported. A value outside such a field's enum prints this command in the validator's error. Exit code 1 for a field that cannot be extended or a value that is not allowed; a broken patch file is never overwritten.
 - `local remove-values`: removes values added this way; removing the last one removes the file. `local list` shows these items as layer 2 (`local`, `now-official` or `invalid`).
 - `propose --patch`: shares the schema additions (file `patches/biosample.json` of the proposal); `--all` includes them, and a term whose specimen only a local addition provides brings them along. The maintainers' bot applies the patch to the real schema and prepares the release (archive, minor version, regenerated spec page) for review.
+
+`spec local add-term --link VOCABULARY=URL` (repeatable) links the new local term to an external vocabulary: the link is stored in the project (`code/specification/mappings/<modality>/<family>.json`, the same layout as the official `mappings/`) and `spec propose` shares it with the term. Any vocabulary of `mappings/vocabularies.json`, any modality. The old sidecar column field `LOINC` is gone (biosample schema 1.1.3); a link belongs to the term's ID.
 
 The validator's "not an official metric" notice prints the matching `--data` command. Exit code 1 if the metric is already official (the message names the term to use with `Term`), the sidecar or column cannot be read, or the proposal fails the checks.
 
@@ -954,14 +1025,17 @@ JSON file per term, exactly the term a proposal carries) and are read by the val
 official registry; the official registry always wins, and a local term never reaches another project.
 
     python prism_tools.py spec local list --project <project> [--json]
-    python prism_tools.py spec local add-term --project <project> (--data <file.tsv> | --sidecar <sidecar.json>) --column <column> [--label TEXT] [--json]
+    python prism_tools.py spec local add-term --project <project> (--data <file.tsv> | --sidecar <sidecar.json>) --column <column> [--label TEXT] [--link VOCABULARY=URL ...] [--json]
     python prism_tools.py spec local remove --project <project> <term-id> [--json]
     python prism_tools.py spec local add-values --project <project> --field <field> --value <value> [--value <value> ...] [--json]
     python prism_tools.py spec local remove-values --project <project> --field <field> --value <value> [--value <value> ...] [--json]
+    python prism_tools.py spec local add-survey --project <project> --sidecar <survey-sidecar.json> [--language <code>] [--json]
+    python prism_tools.py spec local remove-survey --project <project> <task> [--json]
     python prism_tools.py spec propose --project <project> (--term <term-id> [--term <term-id> ...] | --all | --patch) [--patch] [--out FILE] [--open] [--json]
 
 - `local list`: every local item with its status: `local`, `now-official` (the official registry has it since; the official definition is used, remove your copy) or `invalid` (a file that was skipped, with the reason).
 - `local add-term`: makes the metric of a column a local term (a new analyte gets a parent and a child, a known analyte with a new specimen only a child), after the same checks a proposal passes. The validator uses it from the next run; a column that carries `"Term": "<id>"` inherits its unit and range. Exit code 1 for an official metric (the message names the term to use), a name an existing term owns, or an unreadable source.
+- A project's own terms are `local:<slug>` (files, `Term` in a column, `local list`, `local remove`); `propose` turns them into the `prism:<slug>` form the maintainers receive. A `local:` term whose slug the official registry has since taken is `now-official`: use `prism:<slug>`. Old files that still say `prism:<slug>` load as `local:`; a column's `Term` must now say `local:<slug>`.
 - `local remove`: removes a term; removing a parent also removes its local children.
 - `propose`: the same as `terms propose`, for local terms: `--term` (repeatable) names the ones to share, `--all` shares every local term of the project in one proposal. A named child brings its local parent, a named parent its local children. Terms the official registry has adopted since are left out and listed (`skipped` in `--json`). The proposal is checked with the specification repository's rules and sent as a **format v2** document (`prism-proposal/2`: the files it adds, up to 40, at most 50,000 bytes); `--out FILE` saves that document, and with `--open` the prefilled form opens (a proposal too long for a link is pasted into the form's text field). **Nothing is sent** otherwise.
 
@@ -973,7 +1047,7 @@ These need no project and send nothing unless you add `--open`; they are what *S
 
     python prism_tools.py spec catalog [--json]
     python prism_tools.py spec propose-values --modality <modality> --field <field> --value <value> [--value <value> ...] [--not-sure] [--closest <name>] [--entry FIELD=VALUE ...] [--out FILE] [--open] [--json]
-    python prism_tools.py spec propose-metric --name <name> --description <text> --units <units> --specimen <specimen> [--alias <name> ...] [--modality biosample|environment] [--level CODE=LABEL ...] [--cf-standard-name <name>] [--group <heading>] [--project <folder>] [--not-sure] [--closest <name>] [--entry FIELD=VALUE ...] [--out FILE] [--open] [--json]
+    python prism_tools.py spec propose-metric --name <name> --description <text> --units <units> --specimen <specimen> [--alias <name> ...] [--modality biosample|environment] [--level CODE=LABEL ...] [--cf-standard-name <name>] [--group <heading>] [--link VOCABULARY=URL ...] [--project <folder>] [--not-sure] [--closest <name>] [--entry FIELD=VALUE ...] [--out FILE] [--open] [--json]
     python prism_tools.py spec example --modality <modality> [--template <stem>] [--json]
     python prism_tools.py spec check-kind-name <name> [--json]
     python prism_tools.py spec propose-new-kind (--description <text> | --measured <text> --holds <text> [--device <text>] [--row <text>]) --sample <file> [--name <name>] [--closest <name>] [--out FILE] [--open] [--json]

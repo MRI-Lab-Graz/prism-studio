@@ -30,6 +30,7 @@ from typing import Any, Callable, cast
 
 import numpy as np
 
+from src.code_maps import CodeMapError, ProjectCodeMaps, UnknownCodeError, project_map_participants
 from src.physio_renamer import PHYSIO_TASK_DESTINATIONS
 from src.session_map import SessionMapError, resolve_import_session
 
@@ -90,6 +91,7 @@ class ConvertedFile:
     success: bool
     error: str | None = None
     target_folder: str = "physio"
+    mapped: bool = False  # participant from a project code map; never rewritten again
 
 
 @dataclass
@@ -304,26 +306,16 @@ def _create_physio_sidecar(
 
 
 def _extract_edf_metadata(edf_path: Path) -> dict:
-    """Extract metadata from an EDF file using pyedflib."""
+    """Extract metadata from an EDF file."""
     try:
-        import pyedflib
+        import edfio
         from collections import Counter
 
-        f = pyedflib.EdfReader(str(edf_path))
-
-        # Get basic info
-        n_channels = f.signals_in_file
-        duration = f.file_duration
-        start_datetime = f.getStartdatetime()
-
-        # Get channel info
-        channels = []
-        sampling_rates = []
-        for i in range(n_channels):
-            channels.append(f.getLabel(i))
-            sampling_rates.append(f.getSampleFrequency(i))
-
-        f.close()
+        edf = edfio.read_edf(edf_path, header_encoding="latin-1")
+        channels = list(edf.labels)
+        sampling_rates = [signal.sampling_frequency for signal in edf.signals]
+        duration = edf.duration
+        start_time = edf.starttime
 
         # Use the most common sampling rate as the default
         common_sr = (
@@ -333,9 +325,7 @@ def _extract_edf_metadata(edf_path: Path) -> dict:
         return {
             "SamplingFrequency": common_sr,
             "RecordingDuration": duration,
-            "StartTime": (
-                start_datetime.strftime("%H:%M:%S") if start_datetime else None
-            ),
+            "StartTime": start_time.strftime("%H:%M:%S"),
             "Channels": channels,
             "AllSamplingRates": sampling_rates,
         }
@@ -585,6 +575,32 @@ def _physio_report_name(converted: ConvertedFile) -> str:
     return "_".join(p for p in parts if p) + "_physio_report.html"
 
 
+def _physio_report_dir(output_folder: Path, converted) -> Path:
+    """The folder of one recording's report; the derivative it belongs to gets its own dataset_description.json."""
+    derivative = output_folder / "derivatives" / "physio"
+    derivative.mkdir(parents=True, exist_ok=True)
+    description = derivative / "dataset_description.json"
+    if not description.exists():
+        description.write_text(
+            json.dumps(
+                {
+                    "Name": "PRISM physio reports",
+                    "BIDSVersion": "1.9.0",
+                    "DatasetType": "derivative",
+                    "GeneratedBy": [{"Name": "PRISM Studio"}],
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    report_dir = derivative / converted.subject
+    if converted.session:
+        report_dir = report_dir / converted.session
+    report_dir.mkdir(parents=True, exist_ok=True)
+    return report_dir
+
+
 def _generate_physio_html_report(
     *,
     converted: ConvertedFile,
@@ -596,60 +612,32 @@ def _generate_physio_html_report(
 
     edf_path = edf_files[0]
 
-    try:
-        import pyedflib
-    except Exception:
-        report_dir = output_folder / "derivatives" / "physio" / converted.subject
-        if converted.session:
-            report_dir = report_dir / converted.session
-        report_dir.mkdir(parents=True, exist_ok=True)
-        report_path = report_dir / _physio_report_name(converted)
-        report_path.write_text(
-            "<html><body><h1>Physio report unavailable</h1><p>pyedflib is required to generate reports.</p></body></html>",
-            encoding="utf-8",
-        )
-        return report_path
+    import edfio
 
-    with pyedflib.EdfReader(str(edf_path)) as reader:
-        labels = [reader.getLabel(i).strip() for i in range(reader.signals_in_file)]
-        if not labels:
-            return None
+    edf = edfio.read_edf(edf_path, lazy_load_data=False, header_encoding="latin-1")
+    channel_specs = [
+        {
+            "index": idx,
+            "label": signal.label.strip() or f"channel-{idx}",
+            "fs": float(signal.sampling_frequency),
+            "unit": signal.physical_dimension or "n/a",
+            "signal": np.asarray(signal.data, dtype=float),
+        }
+        for idx, signal in enumerate(edf.signals)
+    ]
+    if not channel_specs:
+        return None
 
-        channel_specs = []
-        for idx, label in enumerate(labels):
-            fs = float(reader.getSampleFrequency(idx))
-            try:
-                unit = reader.getPhysicalDimension(idx)
-            except Exception:
-                unit = ""
-            signal = np.asarray(reader.readSignal(idx), dtype=float)
-            channel_specs.append(
-                {
-                    "index": idx,
-                    "label": label or f"channel-{idx}",
-                    "fs": fs,
-                    "unit": unit or "n/a",
-                    "signal": signal,
-                }
-            )
-
-        ecg_idx = None
-        for idx, label in enumerate(labels):
-            lower = label.lower()
-            if "ecg" in lower or "ekg" in lower:
-                ecg_idx = idx
-                break
-        if ecg_idx is None:
-            ecg_idx = 0
-
-        ecg_label = labels[ecg_idx]
-        ecg_unit = (
-            channel_specs[ecg_idx]["unit"] if ecg_idx < len(channel_specs) else "uV"
-        )
-        sampling_rate = float(reader.getSampleFrequency(ecg_idx))
-        ecg = np.asarray(reader.readSignal(ecg_idx), dtype=float)
-        if ecg.size == 0:
-            return None
+    labels = [spec["label"] for spec in channel_specs]
+    ecg_idx = next(
+        (i for i, label in enumerate(labels) if "ecg" in label.lower() or "ekg" in label.lower()), 0
+    )
+    ecg_label = labels[ecg_idx]
+    ecg_unit = channel_specs[ecg_idx]["unit"]
+    sampling_rate = channel_specs[ecg_idx]["fs"]
+    ecg = channel_specs[ecg_idx]["signal"]
+    if ecg.size == 0:
+        return None
 
     sidecar_path = _find_physio_sidecar(output_folder, converted.task or "", edf_path)
     sidecar_info = {}
@@ -812,10 +800,7 @@ def _generate_physio_html_report(
         else None
     )
 
-    report_dir = output_folder / "derivatives" / "physio" / converted.subject
-    if converted.session:
-        report_dir = report_dir / converted.session
-    report_dir.mkdir(parents=True, exist_ok=True)
+    report_dir = _physio_report_dir(output_folder, converted)
 
     report_path = report_dir / _physio_report_name(converted)
     task = converted.task or ""
@@ -936,7 +921,7 @@ def convert_physio_file(
 
     try:
         if folder != "physio":
-            # Task-bound: BIDS tsv.gz + flat sidecar in the chosen folder (never pyedflib).
+            # Task-bound: BIDS tsv.gz + flat sidecar in the chosen folder (no EDF file is written).
             if ext == "edf":
                 from src.physio_bids import edf_to_bids_physio
 
@@ -1002,7 +987,7 @@ def convert_physio_file(
                 # Fallback: just copy file and create minimal sidecar
                 if log_callback:
                     log_callback(
-                        f"  ⚠️ Cannot convert RAW to EDF: {ie}. Missing pyedflib? Install with: pip install pyedflib",
+                        f"  ⚠️ Cannot convert RAW to EDF: {ie}. Missing a package? Run the setup script again",
                         "warning",
                     )
                     log_callback(
@@ -1199,6 +1184,128 @@ def check_physio_destination(
     _check_task_bound_physio(files, modality_filter, physio_destination)
 
 
+def _file_target(file_path: Path, modality_filter: str) -> tuple[str, str | None, str]:
+    """(extension, detected modality, modality of the output folder) of one raw file."""
+    ext = file_path.suffix.lower()
+    # Handle double extensions that Path.suffix can't see on its own
+    for double in (".nii.gz", ".tsv.gz"):
+        if file_path.name.lower().endswith(double):
+            ext = double
+    # A specific modality is a generic copy, except physio itself
+    if modality_filter not in ("all", "physio"):
+        return ext, "generic", modality_filter
+    modality = detect_modality(ext)
+    return ext, modality, modality if modality is not None else "generic"
+
+
+def map_file_names(
+    files: list[tuple[str, str]], project_root: Path, *, session_rule: bool
+) -> tuple[dict[int, str], list[str]]:
+    """The participant of each ``(file name, output modality)`` under the project's code maps.
+
+    Returns ({index: name with the participant}, notes) for every file that now names a participant of a
+    map; an index that is missing keeps its name (no maps, or not a ``sub-`` name). Raises before anything
+    is written: an unlisted code, a file without a map for its modality in a project that has maps, or two
+    codes whose files could overwrite each other. ``session_rule``: the written session is the project's.
+    """
+    participants_of_maps = project_map_participants(project_root)
+    maps_by_modality: dict[str, ProjectCodeMaps | None] = {}
+    rows: dict[str, list[tuple[int, dict, str | None]]] = {}
+    for index, (name, modality) in enumerate(files):
+        parsed = parse_bids_filename(name)
+        if not parsed:
+            continue
+        if modality not in maps_by_modality:
+            maps_by_modality[modality] = ProjectCodeMaps.open(project_root, modality)
+        session = (parsed["ses"] or "").removeprefix("ses-")
+        if session_rule:
+            try:  # a file with an unusable session is skipped later, under its mapped name
+                session = resolve_import_session(project_root, session)[0] or session
+            except SessionMapError:
+                pass
+        rows.setdefault(modality, []).append((index, parsed, session.removeprefix("ses-") or None))
+
+    unknown: list[str] = []
+    resolved: list[tuple[int, str, dict, str | None, str]] = []
+    for modality, entries in rows.items():
+        maps = maps_by_modality[modality]
+        if maps is None:
+            if participants_of_maps is None:
+                continue
+            foreign = sorted({p["sub"][4:] for _, p, _ in entries if p["sub"].casefold() not in participants_of_maps})
+            if foreign:
+                raise CodeMapError(
+                    f"The project has code maps but none for {modality} files: {', '.join(foreign)}. Add "
+                    f"code/{modality}_code_map.tsv or leave these files out. Nothing was written."
+                )
+            resolved += [(i, modality, p, ses, p["sub"]) for i, p, ses in entries]
+            continue
+        tasks = {p["task"][5:] for _, p, _ in entries if p["task"]}
+        for code_map in maps.maps:  # else a miswritten task map is silently passed over
+            for task in tasks:
+                if code_map.task and code_map.task != task and code_map.task.lower() == task.lower():
+                    raise CodeMapError(f"Code map {code_map.name}: the task is written task-{task}; rename the file.")
+        try:
+            participants = maps.resolve_all(
+                [(p["sub"][4:], [p["task"][5:]] if p["task"] else [], ses) for _, p, ses in entries],
+                keep_targets=True,
+            )
+        except UnknownCodeError as exc:
+            unknown += exc.codes
+            continue
+        resolved += [(i, modality, p, ses, sub) for (i, p, ses), sub in zip(entries, participants)]
+    if unknown:
+        raise UnknownCodeError(unknown)
+
+    names: dict[int, str] = {}
+    codes_by_output: dict[tuple, str] = {}
+    for index, modality, parsed, session, participant in resolved:
+        names[index] = participant + files[index][0][len(parsed["sub"]):]
+        code = parsed["sub"].lower()
+        # Not the rest of the name: converters add suffixes themselves, so different names can meet in one file
+        key = (modality, participant, session, (parsed["task"] or "").lower())
+        if codes_by_output.setdefault(key, code) != code:
+            raise CodeMapError(
+                f"Two codes lead to one participant, session and task ({names[index]}); their files could "
+                "overwrite each other. Nothing was written."
+            )
+    return names, [note for maps in maps_by_modality.values() if maps for note in maps.notes()]
+
+
+def _apply_code_maps(
+    files: list[Path], project_root: Path, modality_filter: str, copies: Path
+) -> tuple[list[Path], set[Path], list[str]]:
+    """``map_file_names`` for raw files, before anything is converted.
+
+    A renamed file is replaced by a copy in ``copies`` that carries the participant in its name, so no later
+    step (output names, sidecars, logs, reports) sees the code. Returns (files, those of a map, notes).
+    """
+    try:
+        from helpers.physio.convert_varioport import _find_companion_definition_file
+    except ImportError:
+        from app.helpers.physio.convert_varioport import _find_companion_definition_file
+
+    targets = [_file_target(f, modality_filter)[2] for f in files]
+    names, notes = map_file_names(
+        [(f.name, "extra" if target == "generic" else target) for f, target in zip(files, targets)],
+        project_root,
+        session_rule=True,
+    )
+    result = list(files)
+    for index, name in names.items():
+        file_path = files[index]
+        if name == file_path.name:
+            continue
+        folder = copies / str(index)
+        folder.mkdir()
+        result[index] = Path(shutil.copy2(file_path, folder / name))
+        # Varioport reads its channel definitions from a .def; its name may hold the code too
+        definition = _find_companion_definition_file(file_path)
+        if definition:
+            shutil.copy2(definition, folder / (Path(name).stem + ".def"))
+    return result, {result[index] for index in names}, notes
+
+
 def batch_convert_folder(
     source_folder: Path | str,
     output_folder: Path | str,
@@ -1210,6 +1317,7 @@ def batch_convert_folder(
     cancel_check: Callable[[], bool] | None = None,
     dry_run: bool = False,
     physio_destination: str | None = None,
+    project_root: Path | str | None = None,
 ) -> BatchConvertResult:
     """Batch convert all supported files from a flat folder structure.
 
@@ -1223,12 +1331,14 @@ def batch_convert_folder(
                       where level is "info", "success", "warning", or "error"
         physio_destination: "beh", "func" or "eeg"; required when a physio file has a task-
                             entity (task-free physio always goes to physio/)
+        project_root: Project whose session rule and code maps apply (default: output_folder)
 
     Returns:
         BatchConvertResult with details of all conversions
 
     Raises:
         PhysioDestinationError (a ValueError): task-bound physio files but no physio_destination (nothing is written)
+        CodeMapError (a ValueError): a code no map lists, or two codes for one file (nothing is written)
     """
 
     def log(msg: str, level: str = "info"):
@@ -1277,12 +1387,22 @@ def batch_convert_folder(
 
     _check_task_bound_physio(files_to_process, modality_filter, physio_destination)
 
-    # Created only after the pre-scan above can no longer raise.
+    project_root = Path(project_root) if project_root else output_folder
+    copies = tempfile.TemporaryDirectory(prefix="prism_code_maps_")  # also removed when this call raises
+    files_to_process, mapped_files, notes = _apply_code_maps(
+        files_to_process, project_root, modality_filter, Path(copies.name)
+    )
+    for note in notes:
+        result.warnings.append(note)
+        log(note, "info")
+
+    # Created only after the pre-scans above can no longer raise.
     # A dry run converts into a throw-away staging folder, so nothing lands in the real output folder.
     staging = Path(tempfile.mkdtemp(prefix="prism_dry_run_")) if dry_run else None
     work_folder = staging or output_folder
 
     log(f"📋 Found {len(files_to_process)} files to process", "info")
+    written: set[Path] = set()  # data files of this run (a data file's own .json is not one)
 
     for idx, file_path in enumerate(files_to_process, 1):
         if cancel_check and cancel_check():
@@ -1290,12 +1410,6 @@ def batch_convert_folder(
             if staging is not None:
                 shutil.rmtree(staging, ignore_errors=True)
             return result
-
-        ext = file_path.suffix.lower()
-        if file_path.name.lower().endswith(".nii.gz"):
-            ext = ".nii.gz"
-        elif file_path.name.lower().endswith(".tsv.gz"):
-            ext = ".tsv.gz"
 
         # Parse filename
         parsed = parse_bids_filename(file_path.name)
@@ -1311,7 +1425,7 @@ def batch_convert_folder(
         raw_session = parsed.get("ses") or ""
         try:  # the project's Timepoints decide the session name
             target, warning = resolve_import_session(
-                output_folder, raw_session[4:] if raw_session.startswith("ses-") else raw_session
+                project_root, raw_session[4:] if raw_session.startswith("ses-") else raw_session
             )
         except SessionMapError as exc:
             result.skipped.append((file_path, str(exc)))
@@ -1332,15 +1446,7 @@ def batch_convert_folder(
         )
 
         # Detect modality and convert
-        modality = detect_modality(ext)
-
-        # Override modality if filter is specific and not 'all'
-        target_modality: str
-        if modality_filter not in ("all", "physio"):
-            modality = "generic"
-            target_modality = modality_filter
-        else:
-            target_modality = modality if modality is not None else "generic"
+        ext, modality, target_modality = _file_target(file_path, modality_filter)
 
         if not parsed["task"] and target_modality != "physio":
             msg = "No task- entity: only physio files may omit it"
@@ -1382,6 +1488,12 @@ def batch_convert_folder(
 
         if staging is not None:  # report the paths the real run would write
             converted.output_files = [output_folder / f.relative_to(staging) for f in converted.output_files]
+        converted.mapped = file_path in mapped_files
+        if converted.success and converted.output_files:
+            data_file = converted.output_files[0]
+            if data_file in written:  # e.g. two session labels that are one session in this project
+                result.conflicts.append(FileConflict(data_file, file_path, "different"))
+            written.add(data_file)
         result.converted.append(converted)
 
         if converted.success:
@@ -1495,6 +1607,7 @@ def batch_convert_folder(
 
     if staging is not None:
         shutil.rmtree(staging, ignore_errors=True)
+    copies.cleanup()
     return result
 
 

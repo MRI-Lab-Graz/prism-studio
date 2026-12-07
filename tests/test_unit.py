@@ -161,7 +161,7 @@ class TestIssues:
             assert "File Management" in get_fix_hint(code, message), code
 
     def test_missing_survey_recipe_warning_has_its_own_code(self):
-        message = "Missing survey recipes for dataset-used surveys: brs."
+        message = "Missing survey recipes for dataset-used surveys: demo."
 
         assert infer_code_from_message(message) == "PRISM708"
         assert "Recipe builder" in get_fix_hint("PRISM708", message)
@@ -1008,11 +1008,11 @@ class TestAPI:
         data = response.get_json()
         assert "error" in data
 
-    def test_validate_nonexistent_path(self, api_blueprint):
+    def test_validate_nonexistent_path(self, api_blueprint, tmp_path):
         """Test validation with non-existent path"""
         response = api_blueprint.post(
             "/api/v1/validate",
-            json={"path": "/nonexistent/path/to/dataset"},
+            json={"path": str(tmp_path / "does_not_exist")},
             content_type="application/json",
         )
         assert response.status_code == 404

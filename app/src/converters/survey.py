@@ -31,6 +31,7 @@ except ImportError:
 
 from ..cross_platform import describe_case_insensitive_id_collisions
 from src.dataset_description import write_dataset_description
+from src.limesurvey_codes import original_answer_code
 from src.survey_export_settings import strip_export_settings
 from src.text_sanitizer import html_to_text
 from ..utils.io import (
@@ -51,6 +52,8 @@ from ..session_map import (
     session_map_for_conversion,
     single_session_warning,
 )
+from ..participants_sessions import is_limesurvey_response_table, require_participant_id_column
+from .survey_column_mapping import group_item_renames
 from .survey_processing import (
     _RUN_SUFFIX_PATTERNS,
     LIMESURVEY_SYSTEM_COLUMNS,
@@ -68,12 +71,6 @@ from .survey_core import (
     _build_bids_survey_filename,
     _determine_task_runs,
     _resolve_existing_project_root,
-    _read_alias_rows,
-    _build_alias_map,
-    _build_canonical_aliases,
-    _apply_alias_file_to_dataframe,
-    _apply_alias_map_to_dataframe,
-    _canonicalize_template_items,
     _inject_missing_token,
     _apply_technical_overrides,
 )
@@ -135,12 +132,6 @@ _COMPAT_SURVEY_HELPER_EXPORTS = (
     _is_language_dict,
     _pick_language_value,
     _localize_survey_template,
-    _read_alias_rows,
-    _build_alias_map,
-    _build_canonical_aliases,
-    _apply_alias_file_to_dataframe,
-    _apply_alias_map_to_dataframe,
-    _canonicalize_template_items,
     _inject_missing_token,
     _apply_technical_overrides,
     _survey_lsa._infer_lsa_language_and_tech,
@@ -445,7 +436,6 @@ class SurveyResponsesConverter:
         name: str | None = None,
         authors: list[str] | None = None,
         language: str | None = None,
-        alias_file: str | Path | None = None,
         id_map_file: str | Path | None = None,
         separator: str | None = None,
         duplicate_handling: str = "error",
@@ -473,7 +463,6 @@ class SurveyResponsesConverter:
             name=name,
             authors=authors,
             language=language,
-            alias_file=alias_file,
             id_map_file=id_map_file,
             separator=separator,
             duplicate_handling=duplicate_handling,
@@ -503,7 +492,6 @@ class SurveyResponsesConverter:
         name: str | None = None,
         authors: list[str] | None = None,
         language: str | None = None,
-        alias_file: str | Path | None = None,
         id_map_file: str | Path | None = None,
         strict_levels: bool | None = None,
         duplicate_handling: str = "error",
@@ -530,7 +518,6 @@ class SurveyResponsesConverter:
             name=name,
             authors=authors,
             language=language,
-            alias_file=alias_file,
             id_map_file=id_map_file,
             strict_levels=strict_levels,
             duplicate_handling=duplicate_handling,
@@ -584,7 +571,6 @@ def _convert_survey_file_to_prism_dataset_impl(
     name: str | None = None,
     authors: list[str] | None = None,
     language: str | None = None,
-    alias_file: str | Path | None = None,
     id_map_file: str | Path | None = None,
     separator: str | None = None,
     duplicate_handling: str = "error",
@@ -638,7 +624,6 @@ def _convert_survey_file_to_prism_dataset_impl(
         name=name,
         authors=authors,
         language=language,
-        alias_file=alias_file,
         id_map_file=id_map_file,
         strict_levels=True,
         duplicate_handling=duplicate_handling,
@@ -724,7 +709,6 @@ def _convert_survey_lsa_to_prism_dataset_impl(
     name: str | None = None,
     authors: list[str] | None = None,
     language: str | None = None,
-    alias_file: str | Path | None = None,
     id_map_file: str | Path | None = None,
     strict_levels: bool | None = None,
     duplicate_handling: str = "error",
@@ -784,7 +768,6 @@ def _convert_survey_lsa_to_prism_dataset_impl(
         authors=authors,
         language=effective_language,
         technical_overrides=inferred_tech,
-        alias_file=alias_file,
         id_map_file=id_map_file,
         strict_levels=effective_strict_levels,
         duplicate_handling=duplicate_handling,
@@ -831,7 +814,6 @@ def convert_survey_file_to_prism_dataset(
     name: str | None = None,
     authors: list[str] | None = None,
     language: str | None = None,
-    alias_file: str | Path | None = None,
     id_map_file: str | Path | None = None,
     separator: str | None = None,
     duplicate_handling: str = "error",
@@ -863,7 +845,6 @@ def convert_survey_file_to_prism_dataset(
         name=name,
         authors=authors,
         language=language,
-        alias_file=alias_file,
         id_map_file=id_map_file,
         separator=separator,
         duplicate_handling=duplicate_handling,
@@ -898,7 +879,6 @@ def convert_survey_lsa_to_prism_dataset(
     name: str | None = None,
     authors: list[str] | None = None,
     language: str | None = None,
-    alias_file: str | Path | None = None,
     id_map_file: str | Path | None = None,
     strict_levels: bool | None = None,
     duplicate_handling: str = "error",
@@ -929,7 +909,6 @@ def convert_survey_lsa_to_prism_dataset(
         name=name,
         authors=authors,
         language=language,
-        alias_file=alias_file,
         id_map_file=id_map_file,
         strict_levels=strict_levels,
         duplicate_handling=duplicate_handling,
@@ -948,27 +927,6 @@ def convert_survey_lsa_to_prism_dataset(
     return result
 
 
-def _debug_print_file_head(input_path: Path, num_lines: int = 4):
-    """Print the first few lines of a text file for debugging/visibility in terminal."""
-    try:
-        # Avoid binary files
-        if input_path.suffix.lower() in {".xlsx", ".xls", ".lsa", ".zip", ".gz"}:
-            return
-
-        with open(input_path, "r", encoding="utf-8", errors="replace") as f:
-            print(f"\n[DEBUG] --- First {num_lines} lines of {input_path.name} ---")
-            for i in range(num_lines):
-                line = f.readline()
-                if not line:
-                    break
-                print(f"L{i + 1}: {line.rstrip()}")
-            header_len = 26 + len(input_path.name)
-            print("-" * header_len + "\n")
-    except Exception:
-        # Silently fail if we can't read/print
-        pass
-
-
 def _load_id_mapping(path: str | Path | None) -> dict[str, str] | None:
     """Load subject ID mapping (source -> participant_id) from TSV/CSV.
 
@@ -982,9 +940,6 @@ def _load_id_mapping(path: str | Path | None) -> dict[str, str] | None:
     if not p.exists():
         raise ValueError(f"ID map file not found: {p}")
 
-    # DEBUG: Log file details
-    file_size = p.stat().st_size
-    print(f"[PRISM DEBUG] Loading ID map: {p} (size: {file_size} bytes)")
 
     try:
         import pandas as pd
@@ -1001,15 +956,6 @@ def _load_id_mapping(path: str | Path | None) -> dict[str, str] | None:
     elif suffix == ".csv":
         sep = ","
 
-    # First, manually inspect the file to debug
-    try:
-        with open(p, "r", encoding="utf-8-sig") as f:
-            first_line = f.readline()
-            if first_line:
-                print(f"[PRISM DEBUG] First line of ID map: {repr(first_line[:100])}")
-    except Exception as debug_e:
-        print(f"[PRISM DEBUG] Could not read first line: {debug_e}")
-
     try:
         df = pd.read_csv(p, sep=sep, engine="python", encoding="utf-8-sig", dtype=str)
     except Exception:
@@ -1020,7 +966,6 @@ def _load_id_mapping(path: str | Path | None) -> dict[str, str] | None:
                 if not sample.strip():
                     raise ValueError("ID map file is empty")
                 sniff_sep = csv.Sniffer().sniff(sample).delimiter
-                print(f"[PRISM DEBUG] Sniffed delimiter: {repr(sniff_sep)}")
                 f.seek(0)
                 reader = csv.reader(f, delimiter=sniff_sep)
                 rows = list(reader)
@@ -1030,7 +975,6 @@ def _load_id_mapping(path: str | Path | None) -> dict[str, str] | None:
                     raise ValueError(
                         f"ID map must have at least two columns, got {len(rows[0])}"
                     )
-                print(f"[PRISM DEBUG] Manually parsed {len(rows)} rows")
                 # Use first row as header, rest as data
                 if len(rows) > 1:
                     df = pd.DataFrame(rows[1:], columns=rows[0])
@@ -1049,19 +993,18 @@ def _load_id_mapping(path: str | Path | None) -> dict[str, str] | None:
             f"ID map file {p} must have at least two columns (source_id, participant_id)"
         )
 
-    # Debug: Log current state
-    print(f"[PRISM DEBUG] DataFrame shape before processing: {df.shape}")
-    print(f"[PRISM DEBUG] DataFrame columns before processing: {list(df.columns)}")
-    print(f"[PRISM DEBUG] First 3 rows:\n{df.head(3)}")
 
     try:
-        df = df.iloc[:, :2].copy()
+        df = df.iloc[:, :2].fillna("")
         df.columns = ["source_id", "participant_id"]
-        print(f"[PRISM DEBUG] After column rename: {list(df.columns)}")
+        seen: dict[str, str] = {}
+        for source, target in df.astype(str).itertuples(index=False):
+            source, target = source.strip(), target.strip()
+            if source and target and seen.setdefault(source.casefold(), target) != target:
+                raise ValueError(f"ID map {p.name}: '{source}' is listed with two different participants.")
 
         df["source_id"] = df["source_id"].astype(str).str.strip()
         df["participant_id"] = df["participant_id"].astype(str).str.strip()
-        print(f"[PRISM DEBUG] After string conversion - dtypes: {df.dtypes.to_dict()}")
 
         mapping = {
             str(row["source_id"]).strip(): str(row["participant_id"]).strip()
@@ -1078,7 +1021,6 @@ def _load_id_mapping(path: str | Path | None) -> dict[str, str] | None:
     if not mapping:
         raise ValueError(f"ID map file {p} contains no valid mappings")
 
-    print(f"[PRISM DEBUG] Loaded ID map with {len(mapping)} entries")
     return mapping
 
 
@@ -1219,9 +1161,6 @@ def _extract_lsa_questions_map(input_path: Path) -> dict | None:
 def _read_table_as_dataframe(
     *, input_path: Path, kind: str, sheet: str | int = 0, separator: str | None = None
 ):
-    # Print head for visibility in terminal
-    _debug_print_file_head(input_path)
-
     if kind in ("xlsx", "csv", "tsv"):
         result = _read_tabular_file(
             input_path, kind=kind, sheet=sheet, separator=separator
@@ -1327,6 +1266,24 @@ def _read_table_as_dataframe(
     raise ValueError(f"Unsupported table kind: {kind}")
 
 
+def _stored_item_map(project_path, tasks, item_to_task) -> dict[str, str]:
+    """``{file column: item}`` of the stored maps of ``tasks`` (the surveys being converted), minus
+    columns that are another loaded template's item (those are never renamed)."""
+    from src.item_map import free_columns, item_alias_map
+
+    stored = item_alias_map(project_path, tasks=tasks)
+    return {c: i for c, i in stored.items() if free_columns([c], item_to_task.get(i, ""), item_to_task)}
+
+
+def _rename_item_columns(df, alias_map: dict[str, str]):
+    """Rename the columns by the item map in one step, so a swap or a shift keeps every column."""
+    df = df.rename(columns=alias_map)
+    clash = sorted({str(c) for c in df.columns[df.columns.duplicated()] if c in alias_map.values()})
+    if clash:
+        raise ValueError(f"The item map renames a column onto a column the file already has: {', '.join(clash)}")
+    return df
+
+
 def _convert_survey_dataframe_to_prism_dataset(
     *,
     df,
@@ -1345,7 +1302,6 @@ def _convert_survey_dataframe_to_prism_dataset(
     authors: list[str] | None,
     language: str | None,
     technical_overrides: dict | None = None,
-    alias_file: str | Path | None = None,
     id_map_file: str | Path | None = None,
     strict_levels: bool = True,
     duplicate_handling: str = "error",
@@ -1430,10 +1386,8 @@ def _convert_survey_dataframe_to_prism_dataset(
     loaded = _survey_core._load_survey_aliases_and_templates(
         participants_converter=participants_converter,
         library_dir=library_dir,
-        alias_file=alias_file,
         load_and_preprocess_templates_fn=_load_and_preprocess_templates,
     )
-    alias_map = loaded.alias_map
     participant_template = loaded.participant_template
     participant_columns_lower = loaded.participant_columns_lower
     templates = loaded.templates
@@ -1473,6 +1427,13 @@ def _convert_survey_dataframe_to_prism_dataset(
         survey_filter=survey,
         templates=templates,
     )
+    # A stored map belongs to its survey: only the maps of the surveys being converted apply.
+    alias_map = (
+        _stored_item_map(project_path, selected_tasks or templates, item_to_task) if project_path else {}
+    )
+    hit = sum(1 for column in df.columns if column in alias_map)
+    if hit:
+        print(f"[PRISM] Item map: {hit} column(s) renamed from code/item_maps")
 
     # --- Determine Columns ---
     from .id_detection import has_prismmeta_columns as _has_pm
@@ -1490,22 +1451,15 @@ def _convert_survey_dataframe_to_prism_dataset(
     if res_run_col:
         print(f"[PRISM INFO] Run column detected: '{res_run_col}'")
 
-    # --- Apply subject ID mapping if provided ---
-    id_map: dict[str, str] | None = _load_id_mapping(id_map_file)
-    df, res_id_col, id_map_warnings = (
-        _survey_participants_logic._apply_subject_id_mapping(
-            df=df,
-            res_id_col=res_id_col,
-            id_map=id_map,
-            id_map_file=id_map_file,
-            suggest_id_matches_fn=_suggest_id_matches,
-            missing_id_mapping_error_cls=MissingIdMappingError,
-        )
-    )
-    conversion_warnings.extend(id_map_warnings)
-
     if alias_map:
-        df = _apply_alias_map_to_dataframe(df=df, alias_map=alias_map)
+        df = _rename_item_columns(df, alias_map)
+    # an .lsa/.lss already names its columns by question id: only plain tables need this
+    bracketed = (
+        {} if source_format in {"lsa", "lss"} else group_item_renames(list(df.columns), item_to_task)
+    )
+    if bracketed:
+        df = _rename_item_columns(df, bracketed)
+        conversion_warnings.append(f"{len(bracketed)} 'Group[ITEM]' column(s) were read as their item (ITEM).")
 
     # PRISM survey conversion currently accepts long-format tables only.
     # If wide session-coded columns are detected without a session column,
@@ -1590,6 +1544,50 @@ def _convert_survey_dataframe_to_prism_dataset(
     # Handle duplicate IDs based on duplicate_handling parameter
     from src.session_assignments import load_session_assignments
     from src.session_order import content_session_order
+
+    # --- Participant IDs (--id-map or the project's code maps) ---
+    # Here, not earlier: a code map may depend on the row's session and on the file's questionnaires.
+    def _row_session(index):
+        if timepoints == "single":
+            return "1"
+        if duplicate_handling == "sessions" and not (res_ses_col and res_ses_col in df.columns):
+            return None  # numbered by date after the participant is known: no session map can apply
+        value = str(df.at[index, res_ses_col]).strip() if res_ses_col and res_ses_col in df.columns else ""
+        if value and value.lower() != "nan":
+            return _normalize_ses_id(value)
+        return _normalize_ses_id(session) if session and session != "all" else None
+
+    def _file_tasks():
+        # every questionnaire in the file, also those left out with --survey
+        mapped = _survey_column_mapping._map_survey_columns(
+            df=df, item_to_task=item_to_task, participant_columns_lower=participant_columns_lower,
+            id_col=res_id_col, ses_col=res_ses_col, run_col=res_run_col, unknown_mode="ignore",
+            templates=templates, selected_tasks=None,
+            allow_near_item_match=allow_near_item_match, near_match_tasks=near_match_tasks,
+        )[0]
+        return {mapping.task for mapping in mapped.values()}
+
+    id_map: dict[str, str] | None = _load_id_mapping(id_map_file)
+    df, res_id_col, id_map_warnings = _survey_participants_logic._apply_participant_ids(
+        df=df,
+        res_id_col=res_id_col,
+        id_map=id_map,
+        id_map_file=id_map_file,
+        project_root=_survey_core._resolve_existing_project_root(project_path),
+        file_tasks_fn=_file_tasks,
+        row_session_fn=_row_session,
+        known_tasks=set(item_to_task.values()),
+        known_sessions={"1"} if timepoints == "single" else (
+            {str(v).removeprefix("ses-") for v in session_map.values()} if session_map else None
+        ),
+        id_column_chosen=bool(id_column),
+        columns_without_id_check_fn=lambda column: require_participant_id_column(list(df.columns), column, source_format),
+        response_table=str(source_format).lower() in {"lsa", "lss"}
+        or is_limesurvey_response_table(df.columns),
+        suggest_id_matches_fn=_suggest_id_matches,
+        missing_id_mapping_error_cls=MissingIdMappingError,
+    )
+    conversion_warnings.extend(id_map_warnings)
 
     all_responses = df  # every response of the file, before incomplete ones are left out
     survey_id = survey_id_of(input_path) if input_path else "default"
@@ -1700,6 +1698,14 @@ def _convert_survey_dataframe_to_prism_dataset(
 
     refusals: list[dict] = []
     incomplete_tasks: list[str] = []
+    for task in sorted(tasks_with_data):
+        path = (templates.get(task) or {}).get("path")
+        if path and path.name.lower() != f"survey-{task}.json".lower():
+            conversion_warnings.append(
+                f"{path.name} has TaskName '{task}': its files are written as task-{task}. "
+                "Make the two agree (recipes and earlier files must use the same name); "
+                "an instrument version belongs in Study.Version, not in the name."
+            )
     for task in sorted(tasks_with_data):  # a template that is used is a project template: it must be complete
         try:
             require_complete_template(templates[task]["json"], source=str(templates[task]["path"]))
@@ -1924,7 +1930,7 @@ def _convert_survey_dataframe_to_prism_dataset(
     )
 
     # --- Remember imported LimeSurvey responses (for "skip surveys already in the project") ---
-    if ls_system_cols:
+    if ls_system_cols or is_limesurvey_response_table(df.columns):
         _survey_io._record_imported_responses(
             df=df,
             res_id_col=res_id_col,
@@ -1945,7 +1951,8 @@ def _convert_survey_dataframe_to_prism_dataset(
 
     from src.utils.io import register_subjects
 
-    register_subjects(dataset_root, normalized_ids_for_collision_check)
+    # Quiet: this is usually a temporary staging folder; saving into the project reports what is really new.
+    register_subjects(dataset_root, normalized_ids_for_collision_check, log_fn=lambda _message: None)
 
     return SurveyConvertResult(
         tasks_included=sorted(tasks_with_data),
@@ -2100,7 +2107,6 @@ def _build_participant_col_renames(
 
 def _load_and_preprocess_templates(
     library_dir: Path,
-    canonical_aliases: dict[str, list[str]] | None,
     compare_with_global: bool = True,
     template_version_overrides: dict[str, str] | None = None,
 ) -> tuple[
@@ -2112,14 +2118,12 @@ def _load_and_preprocess_templates(
     """Load and prepare survey templates from library."""
     return _survey_templates._load_and_preprocess_templates(
         library_dir=library_dir,
-        canonical_aliases=canonical_aliases,
         compare_with_global=compare_with_global,
         template_version_overrides=template_version_overrides,
         load_global_library_path_fn=_load_global_library_path,
         load_global_templates_fn=_load_global_templates,
         is_participant_template_fn=_is_participant_template,
         read_json_fn=_read_json,
-        canonicalize_template_items_fn=_canonicalize_template_items,
         non_item_keys=_NON_ITEM_TOPLEVEL_KEYS,
         find_matching_global_template_fn=_find_matching_global_template,
     )
@@ -2809,7 +2813,7 @@ def _validate_survey_item_value(
         is_missing_fn=is_missing_fn,
         task_value_offsets=task_value_offsets,
         offset_application_counts=offset_application_counts,
-        find_matching_level_key_fn=_survey_participants_logic._find_matching_level_key,
+        find_matching_level_key_fn=original_answer_code,
         missing_token=_MISSING_TOKEN,
     )
 

@@ -12,6 +12,11 @@ from pathlib import Path
 from src.save_gate import ensure_prism_tools_env
 from src.share_publish import apply_env_identity
 from src.cli.commands.anonymize import cmd_anonymize
+from src.cli.commands.biosample import (
+    cmd_biosample_import,
+    cmd_biosample_migrate_wide,
+    cmd_biosample_template,
+)
 from src.cli.commands.biometrics import (
     cmd_biometrics_convert,
     cmd_biometrics_detect,
@@ -55,6 +60,8 @@ from src.cli.commands.library import (
     cmd_library_template_check,
     cmd_library_template_delete,
     cmd_library_template_save,
+    cmd_library_template_add_language,
+    cmd_library_template_remove_language,
     cmd_library_template_score,
     cmd_library_save_templates,
     cmd_library_template_validate,
@@ -70,31 +77,33 @@ from src.cli.commands.participants import (
     cmd_participants_save_schema,
 )
 from src.cli.commands.merge_versions import cmd_merge_versions
-from src.cli.commands.publish import cmd_publish
 from src.cli.commands.save_gate import cmd_save_gate
 from src.cli.commands.datalad import (
     cmd_datalad_doctor,
     cmd_datalad_enable,
     cmd_datalad_identity,
-    cmd_datalad_get_data,
-    cmd_datalad_open_from_server,
-    cmd_datalad_put_on_server,
     cmd_datalad_save,
     cmd_datalad_status,
-    cmd_datalad_sync,
-    cmd_datalad_update,
 )
 from src.cli.commands.sessions import (
+    cmd_sessions_forget_import,
     cmd_sessions_review,
     cmd_sessions_set,
     cmd_sessions_unset,
 )
 from src.cli.commands.methods import cmd_methods_generate
+from src.cli.commands.rawdata import (
+    cmd_rawdata_close,
+    cmd_rawdata_methods,
+    cmd_rawdata_reopen,
+    cmd_rawdata_status,
+)
 from src.cli.commands.project import (
     cmd_project_delete,
     cmd_project_fix,
     cmd_project_fixable,
     cmd_project_generate_readme,
+    cmd_project_mark,
     cmd_project_regenerate_citation,
     cmd_project_set_schema_version,
 )
@@ -129,8 +138,11 @@ from src.cli.commands.session_order import (
 from src.cli.commands.recipes import (
     cmd_recipes_biometrics,
     cmd_recipes_draft,
+    cmd_recipes_formula_check,
+    cmd_recipes_formula_latex,
     cmd_recipes_load,
     cmd_recipes_save,
+    cmd_recipes_modalities,
     cmd_recipes_templates,
     cmd_recipes_surveys,
     cmd_recipes_validate_file,
@@ -147,6 +159,7 @@ from src.cli.commands.survey import (
     cmd_survey_i18n_migrate,
     cmd_survey_import_excel,
     cmd_survey_import_limesurvey,
+    cmd_survey_item_map,
     cmd_survey_import_codebook,
     cmd_survey_import_pavlovia,
     cmd_survey_prepare_pavlovia,
@@ -170,9 +183,12 @@ from src.cli.commands.spec import (
     cmd_spec_local_list,
     cmd_spec_local_remove,
     cmd_spec_local_remove_values,
+    cmd_spec_local_add_survey,
+    cmd_spec_local_remove_survey,
     cmd_spec_propose,
 )
-from src.cli.commands.terms import cmd_terms_list, cmd_terms_propose, cmd_terms_show, cmd_terms_suggest
+from src.cli.commands.lookup import cmd_doi_lookup, cmd_orcid_search
+from src.cli.commands.terms import cmd_terms_check_links, cmd_terms_coverage, cmd_terms_export_links, cmd_terms_freeze, cmd_terms_list, cmd_terms_propose, cmd_terms_resolve, cmd_terms_show, cmd_terms_suggest
 from src.cli.commands.modality_version import (
     cmd_modality_version_freeze,
     cmd_modality_version_list,
@@ -222,6 +238,8 @@ def main() -> None:
             "spec_local_remove": cmd_spec_local_remove,
             "spec_local_add_values": cmd_spec_local_add_values,
             "spec_local_remove_values": cmd_spec_local_remove_values,
+            "spec_local_add_survey": cmd_spec_local_add_survey,
+            "spec_local_remove_survey": cmd_spec_local_remove_survey,
             "spec_propose": cmd_spec_propose,
             "spec_catalog": cmd_spec_catalog,
             "spec_example": cmd_spec_example,
@@ -229,8 +247,15 @@ def main() -> None:
             "spec_propose_metric": cmd_spec_propose_metric,
             "spec_propose_new_kind": cmd_spec_propose_new_kind,
             "spec_check_kind_name": cmd_spec_check_kind_name,
+            "doi_lookup": cmd_doi_lookup,
+            "orcid_search": cmd_orcid_search,
+            "terms_check_links": cmd_terms_check_links,
+            "terms_export_links": cmd_terms_export_links,
+            "terms_coverage": cmd_terms_coverage,
             "terms_list": cmd_terms_list,
             "terms_show": cmd_terms_show,
+            "terms_freeze": cmd_terms_freeze,
+            "terms_resolve": cmd_terms_resolve,
             "terms_suggest": cmd_terms_suggest,
             "terms_propose": cmd_terms_propose,
             "modality_version_status": cmd_modality_version_status,
@@ -250,6 +275,7 @@ def main() -> None:
             "survey_export_pavlovia": cmd_survey_export_pavlovia,
             "survey_export_questionnaire_docx": cmd_survey_export_questionnaire_docx,
             "survey_import_limesurvey": cmd_survey_import_limesurvey,
+            "survey_item_map": cmd_survey_item_map,
             "survey_import_codebook": cmd_survey_import_codebook,
             "survey_import_pavlovia": cmd_survey_import_pavlovia,
             "survey_prepare_pavlovia": cmd_survey_prepare_pavlovia,
@@ -269,22 +295,22 @@ def main() -> None:
             "participants_save_schema": cmd_participants_save_schema,
             "participants_fix_bids": cmd_participants_fix_bids,
             "datalad_doctor": cmd_datalad_doctor,
-            "datalad_sync": cmd_datalad_sync,
             "preregistration_draft": cmd_preregistration_draft,
             "methods_generate": cmd_methods_generate,
+            "rawdata_close": cmd_rawdata_close,
+            "rawdata_reopen": cmd_rawdata_reopen,
+            "rawdata_methods": cmd_rawdata_methods,
+            "rawdata_status": cmd_rawdata_status,
             "project_generate_readme": cmd_project_generate_readme,
             "project_regenerate_citation": cmd_project_regenerate_citation,
             "project_fixable": cmd_project_fixable,
+            "project_mark": cmd_project_mark,
             "project_fix": cmd_project_fix,
             "project_delete": cmd_project_delete,
             "datalad_enable": cmd_datalad_enable,
             "datalad_identity": cmd_datalad_identity,
             "datalad_save": cmd_datalad_save,
-            "datalad_update": cmd_datalad_update,
             "datalad_status": cmd_datalad_status,
-            "datalad_put_on_server": cmd_datalad_put_on_server,
-            "datalad_open_from_server": cmd_datalad_open_from_server,
-            "datalad_get_data": cmd_datalad_get_data,
             "project_set_schema_version": cmd_project_set_schema_version,
             "rsync_config": cmd_rsync_config,
             "rsync_sync": cmd_rsync_sync,
@@ -312,7 +338,7 @@ def main() -> None:
             "sessions_review": cmd_sessions_review,
             "sessions_set": cmd_sessions_set,
             "sessions_unset": cmd_sessions_unset,
-            "publish": cmd_publish,
+            "sessions_forget-import": cmd_sessions_forget_import,
             "save_gate": cmd_save_gate,
             "merge_versions": cmd_merge_versions,
             "survey_import_lsq": cmd_survey_import_lsq,
@@ -322,13 +348,19 @@ def main() -> None:
             "recipes_save": cmd_recipes_save,
             "recipes_draft": cmd_recipes_draft,
             "recipes_load": cmd_recipes_load,
+            "recipes_formula_check": cmd_recipes_formula_check,
+            "recipes_formula_latex": cmd_recipes_formula_latex,
             "recipes_templates": cmd_recipes_templates,
+            "recipes_modalities": cmd_recipes_modalities,
             "environment_preview": cmd_environment_preview,
             "environment_convert": cmd_environment_convert,
             "environment_scan_mri": cmd_environment_scan_mri,
             "biometrics_detect": cmd_biometrics_detect,
             "biometrics_convert": cmd_biometrics_convert,
             "biometrics_import_excel": cmd_biometrics_import_excel,
+            "biosample_template": cmd_biosample_template,
+            "biosample_import": cmd_biosample_import,
+            "biosample_migrate_wide": cmd_biosample_migrate_wide,
             "physio_batch_convert": cmd_physio_batch_convert,
             "library_generate_methods_text": cmd_library_generate_methods_text,
             "library_sync": cmd_library_sync,
@@ -336,6 +368,8 @@ def main() -> None:
             "library_fill": cmd_library_fill,
             "library_template_save": cmd_library_template_save,
             "library_template_check": cmd_library_template_check,
+            "library_template_add_language": cmd_library_template_add_language,
+            "library_template_remove_language": cmd_library_template_remove_language,
             "library_template_score": cmd_library_template_score,
             "library_template_validate": cmd_library_template_validate,
             "library_save_templates": cmd_library_save_templates,

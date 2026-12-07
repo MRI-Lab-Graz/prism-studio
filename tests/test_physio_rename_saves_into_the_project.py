@@ -85,3 +85,43 @@ def test_the_command_and_studios_renamer_leave_the_same_project(world, tmp_path,
     assert _files(project) == _files(twin)
     assert any(name.endswith("physio.edf") for name in _files(project)), _files(project)
     assert (incoming / "rec1.edf").exists()  # the original stays
+
+
+def _write_map(project: Path, *rows) -> None:
+    (project / "code").mkdir(exist_ok=True)
+    (project / "code" / "physio_code_map.tsv").write_text(
+        "code\tparticipant_id\n" + "".join(f"{c}\t{p}\n" for c, p in rows), encoding="utf-8")
+
+
+def _data(project: Path) -> list[str]:
+    return [f for f in _files(project) if f.startswith(("sub-", "sourcedata/", "rawdata/"))]
+
+
+def test_cli_and_studio_write_the_mapped_participant(world, tmp_path, capsys):
+    project, incoming = world
+    _write_map(project, ("QQAA", "sub-1004"))
+    studio = tmp_path / "studio"
+    shutil.copytree(project, studio)
+    name = "sub-QQAA_ses-1_physio.edf"
+
+    cmd_file_management_rename_physio(_cli_args(incoming, project, replacement=name, subject_rewrite_mode="last3"))
+    response = _studio_rename(incoming, studio, replacement=name, subject_rewrite_mode="last3")
+
+    assert response.status_code == 200, response.get_json()
+    assert _data(project) == _data(studio) == ["sub-1004/ses-1/physio/sub-1004_ses-1_physio.edf"]
+    assert "Applied code map physio_code_map.tsv: 1 code(s)." in capsys.readouterr().out
+    assert any("Applied code map" in w for w in response.get_json()["warnings"])
+
+
+def test_an_unknown_code_stops_cli_and_studio_with_nothing_copied(world, capsys):
+    project, incoming = world
+    _write_map(project, ("QQAA", "sub-001"))
+    name = "sub-ZZZZ_ses-1_physio.edf"
+
+    with pytest.raises(SystemExit) as stopped:
+        cmd_file_management_rename_physio(_cli_args(incoming, project, replacement=name))
+    response = _studio_rename(incoming, project, replacement=name)
+
+    assert stopped.value.code == 2 and "missing in the mapping" in capsys.readouterr().err
+    assert response.status_code == 400 and "missing in the mapping" in response.get_json()["error"]
+    assert _data(project) == []

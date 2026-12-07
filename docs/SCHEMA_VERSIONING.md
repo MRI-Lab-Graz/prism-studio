@@ -11,6 +11,8 @@ Every modality (survey, biometrics, biosample, ...) has its own
 proposal starts at `1.0.0`. By default a validation uses the latest version of
 every modality.
 
+Within a major version a schema only adds optional things; the validator accepts a file written against an older or newer minor version of the same major version without a warning.
+
 ### Pins in project.json
 
 When a modality is first imported into a project (through Studio or the
@@ -124,8 +126,8 @@ and `VariantScales` (per-variant scale overrides — `VariantID`, `ScaleType`,
 
 ```json
 {
-  "WB01": {
-    "Description": { "en": "I have felt cheerful and in good spirits" },
+  "DEMO01": {
+    "Description": { "en": "I tidied my desk before starting work" },
     "ApplicableVersions": ["10-likert", "7-likert", "10-vas"],
     "DataType": "integer",
     "MinValue": 1,
@@ -151,10 +153,10 @@ is derived entirely from the template and the filename:
 2. **BIDS filename entity**: `acq-<version>` on multi-variant outputs.
 
 ```json
-{ "Study": { "TaskName": "wellbeing-multi", "Versions": ["10-likert", "7-likert", "10-vas"], "Version": "10-likert" } }
+{ "Study": { "TaskName": "demomulti", "Versions": ["10-likert", "7-likert", "10-vas"], "Version": "10-likert" } }
 ```
 
-produces `sub-001_ses-01_task-wellbeing-multi_acq-10-likert_survey.tsv`. A
+produces `sub-001_ses-01_task-demomulti_acq-10-likert_survey.tsv`. A
 single-version template gets no `acq` entity at all.
 
 At validation and scoring time, the version resolves from the filename's `acq`

@@ -7,6 +7,7 @@ docs/superpowers/specs/2026-10-22-biosample-term-registry-design.md (removed aft
 from __future__ import annotations
 
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -79,10 +80,80 @@ def find_term(registry: dict[str, dict], name: str) -> tuple[str, dict] | None:
     if name in registry:
         return name, registry[name]
     lowered = name.lower()
+    if lowered in registry:  # the slug in any case beats a label (survey item `DASS21` vs instrument `dass21`)
+        return lowered, registry[lowered]
     for key, term in registry.items():
         if lowered in term_names(key, term):
             return key, term
     return None
+
+
+def mappings_root() -> Path:
+    """`official/library/mappings`, next to the terms (dev, validator image, frozen build)."""
+    return terms_root().parent / "mappings"
+
+
+def load_mappings(modality: str = "biosample", root: Path | None = None) -> dict[str, dict]:
+    """Every mapping entry of a modality, keyed by full PRISM ID: {ID: {SameAs, Measures, ValueRules, Levels}}.
+
+    Files are `<root>/<modality>/<family>.json`. They are data, not trusted: an unreadable file, a
+    non-object file or an entry that is not an object is skipped (scripts/specification/check_mappings.py
+    reports problems). Only a plain `*.json` listing is read; no file name is used to build another path.
+    """
+    if not isinstance(modality, str) or not re.fullmatch(r"[a-z0-9_-]+", modality):
+        return {}
+    folder = Path(root or mappings_root()) / modality
+    found: dict[str, dict] = {}
+    for path in sorted(folder.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            found.update({k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, dict)})
+    return found
+
+
+def term_links(
+    registry: dict[str, dict], term: dict, mappings: dict[str, dict] | None = None, modality: str = "biosample"
+) -> dict[str, dict]:
+    """The ontology links (`SameAs` of mappings/) of a term: {system: {"url", "from"}}, its parent's included.
+
+    The term's own win. `from` is the TermID that carries the link. Anything that is not a string URL is
+    left out. `mappings` defaults to the official mappings of `modality`.
+    """
+    if mappings is None:
+        mappings = load_mappings(modality)
+    parent = next((t for t in registry.values() if t.get("TermID") == term.get("Parent")), None) if term.get("Parent") else None
+    links: dict[str, dict] = {}
+    for source in (parent, term):
+        tid = source.get("TermID") if source else None
+        urls = mappings.get(tid, {}).get("SameAs") if isinstance(tid, str) else None
+        if isinstance(urls, dict):
+            links.update({k: {"url": v, "from": tid} for k, v in urls.items() if isinstance(v, str)})
+    return links
+
+
+def term_meaning(term: dict, mappings: dict[str, dict], registry: dict[str, dict] | None = None) -> dict:
+    """`Measures` (own, else the parent's, with `MeasuresFrom` naming the carrying ID) and the term's own `ValueRules`.
+
+    Anything that is not a list counts as none.
+    """
+    def own(t, key):
+        tid = t.get("TermID") if isinstance(t, dict) else None
+        value = mappings.get(tid, {}).get(key) if isinstance(tid, str) else None
+        return (value if isinstance(value, list) else []), tid
+
+    measures, origin = own(term, "Measures")
+    if not measures and registry and isinstance(term.get("Parent"), str):
+        parent = next((t for t in registry.values() if t.get("TermID") == term["Parent"]), None)
+        measures, origin = own(parent, "Measures")
+    return {"Measures": measures, "MeasuresFrom": origin if measures else None, "ValueRules": own(term, "ValueRules")[0]}
+
+
+def borrowed_terms(declaration: dict) -> dict[str, dict]:
+    """The official terms of a declaration's `termsFrom` registries (participants: biometrics)."""
+    return {key: term for source in declaration.get("termsFrom", ()) for key, term in load_registry(source).items()}
 
 
 def _similar(registry: dict[str, dict], probe: str) -> tuple[str, ...]:
@@ -94,7 +165,8 @@ def _similar(registry: dict[str, dict], probe: str) -> tuple[str, ...]:
     for key, term in registry.items():
         if term.get("Level") not in ("analyte", "variable"):
             continue
-        if any(len(n) >= 3 and (n in lowered or lowered in n) for n in term_names(key, term)):
+        tokens = re.split(r"[^a-z0-9]+", lowered)  # a short name (age) must be a whole word, not part of "language"
+        if any(len(n) >= 3 and (n in (lowered if len(n) > 3 else tokens) or lowered in n) for n in term_names(key, term)):
             hits.append(term["TermID"])
     return tuple(sorted(hits))
 
@@ -164,7 +236,12 @@ def term_columns(sidecar_data: dict, modality: str) -> list[tuple[str, dict]]:
     from src.specification import current_specification  # lazy: specification imports this module
 
     spec = current_specification()
-    blocks = (spec.schemas.get(modality) or {}).get("properties") or {}
+    if modality in spec.rules.tables:  # no schema: the blocks a template may carry beside its columns
+        from src.instrument_ids import SECTIONS
+
+        blocks = {"@context", *SECTIONS}
+    else:
+        blocks = (spec.schemas.get(modality) or {}).get("properties") or {}
     skip = set(spec.term_modalities.get(modality, {}).get("nonTermColumns", ())) | set(blocks)
     return [
         (name, definition)
