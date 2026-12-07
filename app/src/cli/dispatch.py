@@ -96,21 +96,28 @@ def project_path_from_args(args: Namespace) -> str | None:
 
 def ensure_pins_for_command(args: Namespace) -> None:
     """What Studio does when a project is opened: pin every modality in use that has no pin, so a CLI run never
-    works silently against the latest schema. The notice goes to stderr (stdout may be JSON). The
-    `modality-version` commands manage pins themselves."""
-    project = project_path_from_args(args)
-    if not project or args.command == "modality-version":
+    works silently against the latest schema. Only the project the command works on (`--project`) is written;
+    `--dataset`, `--prism` and the like are read-only sources. The notice goes to stderr (stdout may be JSON).
+    Pinning is a side effect: a failure is a warning, never a reason to stop the command. The `modality-version`
+    commands manage pins themselves."""
+    value = getattr(args, "project", None)
+    if not value or args.command == "modality-version":
         return
-    from src.modality_versions import pin_unpinned_in_use
-
-    root = Path(project).expanduser()
+    path = Path(str(value)).expanduser()
+    root = path.parent if path.name == "project.json" else path
+    if not (root / "project.json").is_file():
+        return
     try:
-        require_rawdata_open(project)  # a closed project is not written to
+        require_rawdata_open(root)  # a closed project is not written to
+        from src.modality_versions import pin_unpinned_in_use
+
+        notice = pin_unpinned_in_use(root)["notice"]
     except RawDataClosedError:
         return
-    result = pin_unpinned_in_use(root.parent if root.name == "project.json" else root)
-    if result["notice"]:
-        print(result["notice"], file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        notice = f"could not pin the schema versions of {root}: {exc}"
+    if notice:
+        print(notice, file=sys.stderr)
 
 
 def dispatch_prism_tools(

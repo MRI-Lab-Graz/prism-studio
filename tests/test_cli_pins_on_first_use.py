@@ -68,3 +68,24 @@ def test_a_project_with_closed_rawdata_is_not_written_to(tmp_path, monkeypatch):
     ensure_pins_for_command(Namespace(command="validate", project=str(project)))
 
     assert read_pins(project)[0] == {}
+
+
+def test_a_read_only_dataset_argument_is_not_written_to(tmp_path):
+    from src.cli.dispatch import ensure_pins_for_command
+
+    project = _ready_project(tmp_path)
+    ensure_pins_for_command(Namespace(command="validate", project=None, dataset=str(project)))
+
+    assert read_pins(project)[0] == {}
+
+
+def test_a_failure_while_pinning_does_not_stop_the_command(tmp_path, monkeypatch, capsys):
+    import src.modality_versions as mv
+    from src.cli.dispatch import ensure_pins_for_command
+
+    project = _ready_project(tmp_path)
+    monkeypatch.setattr(mv, "pin_unpinned_in_use", lambda root: 1 / 0)
+
+    ensure_pins_for_command(Namespace(command="validate", project=str(project)))
+
+    assert "could not pin" in capsys.readouterr().err
