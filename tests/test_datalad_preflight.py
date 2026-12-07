@@ -54,6 +54,22 @@ def test_every_problem_is_reported_at_once(tmp_path, monkeypatch):
     assert len(problems) == 2
 
 
+@pytest.mark.parametrize("marker", [".nextcloudsync.log", ".sync_c814950a667c.db", ".csync_journal.db"])
+def test_project_inside_a_nextcloud_sync_folder_is_reported(clean_git, tmp_path, marker):
+    # Sync clients rewrite .git/annex files behind DataLad's back and corrupt the repository.
+    (tmp_path / "Nextcloud").mkdir()
+    (tmp_path / "Nextcloud" / marker).write_text("")
+    proj = tmp_path / "Nextcloud" / "studies" / "proj"
+    proj.mkdir(parents=True)
+    assert any("Nextcloud" in p for p in datalad_preflight(proj, which=_which_all))
+
+
+def test_project_outside_a_sync_folder_has_no_sync_problem(clean_git, tmp_path):
+    proj = tmp_path / "studies" / "proj"
+    proj.mkdir(parents=True)
+    assert not any("sync" in p.lower() for p in datalad_preflight(proj, which=_which_all))
+
+
 def test_project_inside_another_git_repository_is_reported(clean_git, tmp_path):
     subprocess.run(["git", "init", "-q", str(tmp_path / "outer")], check=True)
     proj = tmp_path / "outer" / "proj"

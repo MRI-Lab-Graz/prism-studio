@@ -109,6 +109,14 @@ def datalad_preflight(project, *, which: Callable[[str], Optional[str]] = shutil
         problems.append(f"PRISM cannot write to {project}. Check that the folder exists and that you own it.")
         return problems
 
+    sync_markers = (".nextcloudsync.log", ".sync_*.db", ".csync_journal.db")  # what a Nextcloud sync root holds
+    sync_root = next((d for d in (project, *project.parents) if any(any(d.glob(m)) for m in sync_markers)), None)
+    if sync_root:
+        problems.append(
+            f"This folder is inside a Nextcloud sync folder ({sync_root}). Syncing rewrites DataLad's .git/annex "
+            "files and corrupts the dataset. Create the project outside it (a Nextcloud folder is fine for the template library)."
+        )
+
     if validate and not (project / ".datalad").exists() and any(project.glob("sub-*")):
         from src.share_publish import validate_for_publish
 

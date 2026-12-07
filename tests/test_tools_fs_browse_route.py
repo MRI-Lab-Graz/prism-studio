@@ -175,6 +175,22 @@ class TestToolsFilesystemBrowseRoute(unittest.TestCase):
             self.assertEqual(names, ["visible"])
             self.assertEqual(sorted(shown), ["$RECYCLE.BIN", "visible"])
 
+    def test_a_system_folder_that_is_not_hidden_is_listed(self):
+        # Nextcloud marks its sync folder System (for the custom icon). Explorer
+        # shows it; only the Hidden attribute hides ($RECYCLE.BIN has both).
+        from src.web.blueprints.tools import _is_hidden
+
+        def entry(name, attrs):
+            fake = mock.Mock()
+            fake.name = name
+            fake.stat.return_value.st_file_attributes = attrs
+            return fake
+
+        nextcloud = entry("Nextcloud", 0x4)  # SYSTEM
+        self.assertFalse(_is_hidden(nextcloud))
+        self.assertTrue(_is_hidden(entry("AppData", 0x2)))  # HIDDEN
+        self.assertTrue(_is_hidden(entry("$RECYCLE.BIN", 0x6)))
+
     @unittest.skipUnless(sys.platform == "win32", "drive-relative paths are Windows-only")
     def test_fs_browse_bare_drive_letter_means_the_drive_root_not_the_cwd(self):
         drive = Path.cwd().drive
