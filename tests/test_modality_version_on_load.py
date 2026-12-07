@@ -46,13 +46,9 @@ def test_nothing_in_use_or_already_pinned_is_silent(tmp_path):
 
 
 def test_cli_ensure_prints_the_notice_and_pins(tmp_path, capsys):
-    import sys
-    from pathlib import Path
     from types import SimpleNamespace
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
     import src.cli.commands.modality_version as cmds
-    from src.cli.parser import build_prism_tools_parsers  # noqa: F401
 
     project = _project(tmp_path)
     cmds.cmd_modality_version_ensure(SimpleNamespace(project=str(project), json=True))

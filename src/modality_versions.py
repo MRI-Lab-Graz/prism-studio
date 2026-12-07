@@ -297,7 +297,7 @@ def pin_unpinned_in_use(project_root, schema_dir=None) -> dict:
     if _read_project(project_root) is None:
         return {"pinned": {}, "blocked": {}, "notice": ""}
     pins, _ = read_pins(project_root)
-    in_use = {*present_modalities(project_root, schema_dir)}
+    in_use = set(present_modalities(project_root, schema_dir))
     in_use |= {n for n in modality_names(schema_dir) if _template_files(project_root, n)}
     pinned, blocked = {}, {}
     for name in sorted(in_use - set(pins)):

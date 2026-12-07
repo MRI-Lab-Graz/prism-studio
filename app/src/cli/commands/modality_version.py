@@ -17,7 +17,6 @@ from src.modality_versions import (
     modality_names,
     pending_updates,
     pin_modalities,
-    pin_present_modalities,
     pin_unpinned_in_use,
     read_pins,
     update_modality,
@@ -73,7 +72,7 @@ def cmd_modality_version_list(args) -> None:
 def cmd_modality_version_pin(args) -> None:
     _require_project(args)
     try:
-        new = pin_modalities(args.project, args.names) if args.names else pin_present_modalities(args.project)
+        new = pin_modalities(args.project, args.names) if args.names else pin_unpinned_in_use(args.project)["pinned"]
     except (ModalityVersionError, OSError) as exc:
         _fail(args, str(exc))
         return
