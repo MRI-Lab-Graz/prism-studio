@@ -305,3 +305,59 @@ def test_mask_questions_works_without_anonymizing_ids(tmp_path):
     assert result.mapping_file is None
     assert _leaking_files(result.out_root, [QUESTION_TEXT]) == {}
     assert "sub-001" in (result.out_root / "wb.csv").read_text()
+
+
+def test_mapping_file_cannot_point_output_outside_the_project(tmp_path):
+    """The mapping file travels with a shared project: its values become paths."""
+    project_root, recipe_dir = _setup_project(tmp_path)
+    key = project_root / "code" / "anonymization" / "participants_mapping.json"
+    key.parent.mkdir(parents=True)
+    escape = "../" * 20 + str(tmp_path / "escaped").lstrip("/")
+    key.write_text(json.dumps({"mapping": {"sub-001": escape}}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="not a valid participant ID"):
+        _run_anonymized(tmp_path, project_root, recipe_dir, out_format="prism")
+
+    assert not list(tmp_path.glob("escaped*"))
+
+
+@pytest.mark.parametrize("flag", ["anonymized", "mask_questions"])
+def test_only_participant_ids_differ_from_a_plain_run(tmp_path, flag):
+    """n/a stays n/a and run-01 stays 01; a mask-only run keeps the flat file's place."""
+    project_root, recipe_dir = _setup_project(tmp_path)
+    survey_dir = project_root / "sub-001" / "ses-1" / "survey"
+    (survey_dir / "sub-001_ses-1_task-wb_survey.tsv").unlink()
+    (survey_dir / "sub-001_ses-1_task-wb_run-01_survey.tsv").write_text("WB01\nn/a\n", encoding="utf-8")
+    run = dict(prism_root=project_root, repo_root=tmp_path, recipe_dir=recipe_dir, out_format="flat")
+
+    plain = compute_survey_recipes(**run)
+    plain_path, plain_text = plain.flat_out_path, plain.flat_out_path.read_text()
+    changed = compute_survey_recipes(**run, **{flag: True})
+
+    expected = plain_text
+    if flag == "anonymized":
+        for original, pseudonym in json.loads(changed.mapping_file.read_text())["mapping"].items():
+            expected = expected.replace(original, pseudonym)
+    else:
+        assert changed.flat_out_path == plain_path
+    assert changed.flat_out_path.read_text() == expected
+
+
+def test_rerun_also_anonymizes_what_an_earlier_run_left_behind(tmp_path):
+    project_root, recipe_dir = _setup_project(tmp_path)
+    old = project_root / "derivatives" / "survey" / "long_en_anon" / "old" / "sub-002"
+    old.mkdir(parents=True)
+    (old / "sub-002_scores.tsv").write_text("participant_id\tTotal\nsub-002\t2\n", encoding="utf-8")
+
+    _run_anonymized(tmp_path, project_root, recipe_dir, out_format="csv")
+
+    assert _ids_under_derivatives(project_root) == []
+
+
+def test_unusual_id_prefix_in_participants_tsv_still_anonymizes(tmp_path):
+    project_root, recipe_dir = _setup_project(tmp_path)
+    (project_root / "participants.tsv").write_text(
+        "participant_id\nsub-001\nsub-002\nstudy.A-01\n", encoding="utf-8"
+    )
+
+    _run_anonymized(tmp_path, project_root, recipe_dir, out_format="csv")

@@ -421,13 +421,13 @@ def handle_api_recipes_surveys(data: dict):
 
     mapping_file = str(result.mapping_file) if result.mapping_file else None
     anonymized_count = result.anonymized_count
+    if mask_questions:
+        msg += "\n🔒 Masked copyrighted question text"
     if anonymize and mapping_file:
         if anonymized_count > 0:
             msg += f"\n🔒 Anonymized {anonymized_count} file(s) with {'random' if random_ids else 'deterministic'} IDs (length: {id_length})"
         else:
             msg += "\n⚠️  No output files with participant_id were anonymized"
-        if mask_questions:
-            msg += "\n🔒 Masked copyrighted question text"
         msg += f"\n⚠️  SECURITY: Keep mapping file secure: {os.path.basename(mapping_file)}"
 
     return jsonify(

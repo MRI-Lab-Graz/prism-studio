@@ -2866,7 +2866,7 @@ def compute_survey_recipes(
             layout=layout,
             output_prism_root=output_prism_root,
             fallback_note=fallback_note,
-            out_dir=out_root if staged else None,
+            out_dir=out_root if anonymized else None,
         )
         if flat_nan_cols:
             nan_report["flat_output"] = flat_nan_cols
@@ -2910,18 +2910,21 @@ def compute_survey_recipes(
 
     anonymized_count, mapping_file = 0, None
     if staged:
+        clean = functools.partial(
+            anonymize_recipe_output,
+            dataset_path=output_prism_root,
+            out_format=final_format,
+            id_length=id_length,
+            random_ids=random_ids,
+            anonymize_participant_ids=anonymized,
+            mask_questions=mask_questions,
+        )
         try:
             if anonymized:
                 _adopt_legacy_mapping_key(final_root, output_prism_root)
-            anonymized_count, mapping_file = anonymize_recipe_output(
-                dataset_path=output_prism_root,
-                out_root=out_root,
-                out_format=final_format,
-                id_length=id_length,
-                random_ids=random_ids,
-                anonymize_participant_ids=anonymized,
-                mask_questions=mask_questions,
-            )
+            anonymized_count, mapping_file = clean(out_root=out_root)
+            if final_root.is_dir():  # what earlier runs left there
+                clean(out_root=final_root)
         except Exception as e:
             raise ValueError(f"Anonymization failed: {e}") from e
         _move_into(out_root, final_root)
@@ -3283,6 +3286,8 @@ def anonymize_recipe_output(
         if pd.isna(value):
             return value
         text = str(value).strip()
+        if text in ("", "n/a"):
+            return value
         if text in mapping:
             return mapping[text]
         key = _canonical_pid_for_anonymization(text)
@@ -3357,6 +3362,13 @@ def anonymize_recipe_output(
                 id_length=id_length,
                 deterministic=not random_ids,
             )
+        # Pseudonyms become file names, and both files they come from travel
+        # with a shared project.
+        for anonymized_id in participant_mapping.values():
+            if re.search(r"[/\\:]", anonymized_id) or not anonymized_id.strip("."):
+                raise ValueError(
+                    f"{mapping_file_path}: '{anonymized_id}' is not a valid participant ID"
+                )
         for original_id, anonymized_id in participant_mapping.items():
             key = _canonical_pid_for_anonymization(original_id)
             if key and key not in canonical_mapping:
@@ -3438,7 +3450,7 @@ def anonymize_recipe_output(
 
         elif suffix in (".csv", ".tsv") and not path.stem.endswith("_codebook"):
             sep = "\t" if suffix == ".tsv" else ","
-            df_data = pd.read_csv(file_path, sep=sep)
+            df_data = pd.read_csv(file_path, sep=sep, dtype=str, keep_default_na=False)
             changed = _map_column(df_data)
             if changed:
                 changed_files.add(path)

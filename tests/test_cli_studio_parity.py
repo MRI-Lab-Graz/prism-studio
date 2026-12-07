@@ -903,3 +903,10 @@ def test_anonymized_scores_are_the_same_files_in_the_cli_and_in_studio(tmp_path,
 
     assert _scores(cli_project) == _scores(studio_project) != {}
     assert "sub-001" not in str(_scores(studio_project))
+
+    with app.app_context():
+        mask_only = handle_api_recipes_surveys({
+            "dataset_path": str(studio_project), "recipe_dir": str(recipes), "modality": "survey",
+            "format": out_format, "mask_questions": True,
+        })
+    assert "Masked" in mask_only.get_json()["message"]
