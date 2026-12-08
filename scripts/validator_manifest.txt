@@ -36,6 +36,7 @@ src/formatters.py
 src/instrument_ids.py
 src/language_codes.py
 src/modality_versions.py
+src/participant_filter.py
 src/participant_ids.py
 src/limesurvey_codes.py
 src/participants_levels.py
