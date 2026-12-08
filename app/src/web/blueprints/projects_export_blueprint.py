@@ -11,6 +11,7 @@ from threading import Lock
 from typing import Dict, Optional
 from src.export_options import (
     ExportBlocked,
+    apply_where,
     build_export_defacing_warning as _build_export_defacing_warning,
     build_export_kwargs,
     export_zip_name,
@@ -334,7 +335,10 @@ def export_project_start():
         if resolved is None:
             return jsonify({"error": "Invalid project path"}), 400
 
-        kwargs = build_export_kwargs(data)
+        try:
+            kwargs = build_export_kwargs(apply_where(resolved, data))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
         filename = export_zip_name(resolved.name, kwargs["anonymize"], data.get("export_preset", "standard"))
         job_id = str(uuid.uuid4())
         _create_export_job(job_id)

@@ -99,6 +99,7 @@ from src.template_info import (
 )
 from .tools_pages_handlers import (
     handle_api_recipes_modalities,
+    handle_api_recipes_where_options,
     handle_api_recipes_sessions,
     handle_converter,
     handle_recipe_builder,
@@ -1969,6 +1970,14 @@ def list_library_files_merged():
 def api_recipes_sessions():
     """List available session folders in a PRISM dataset."""
     return handle_api_recipes_sessions(
+        dataset_path=(request.args.get("dataset_path") or "").strip()
+    )
+
+
+@tools_bp.route("/api/recipes-where-options", methods=["GET"])
+def api_recipes_where_options():
+    """Columns and values of participants.tsv that --where can select."""
+    return handle_api_recipes_where_options(
         dataset_path=(request.args.get("dataset_path") or "").strip()
     )
 

@@ -63,6 +63,16 @@
         <div id="exportSubjectList">
             <span class="text-muted small">Load a project to see available subjects.</span>
         </div>
+        <div class="mt-2">
+            <label for="exportWhereColumn" class="form-label small mb-1">Or only subjects with a participants.tsv value</label>
+            <select class="form-select form-select-sm" id="exportWhereColumn" aria-label="Participants column" disabled>
+                <option value="">All subjects</option>
+            </select>
+            <select class="form-select form-select-sm mt-1" id="exportWhereValue" aria-label="Value" disabled>
+                <option value="">Pick a value</option>
+            </select>
+            <div id="exportWhereChips" class="mt-1"></div>
+        </div>
     </div>
     <div class="col-md-4">
         <label class="form-label fw-bold">Sessions <span class="text-muted fw-normal small">(uncheck to exclude)</span></label>

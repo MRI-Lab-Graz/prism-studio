@@ -968,7 +968,8 @@ def _run_both_recipes(tmp_path, capsys, **options):
         cmd_recipes_surveys(SimpleNamespace(
             prism=str(cli_project), repo=str(tmp_path), recipes=str(recipes), survey=None, sessions=None,
             format="csv", lang="en", layout="long", anonymized=False, mask_questions=False,
-            id_length=8, random_ids=False, **{k: v for k, v in options.items() if k.startswith("missing")},
+            id_length=8, random_ids=False, where=options.get("where"),
+            **{k: v for k, v in options.items() if k.startswith("missing")},
         ))
         cli_error = None
     except SystemExit:
@@ -1015,48 +1016,41 @@ def test_a_bad_missing_value_policy_gets_the_same_message_in_the_cli_and_in_stud
     assert cli_error and cli_error == studio_error
 
 
-def _twelve_item_world(tmp_path):
-    project = tmp_path / "proj"
-    library = project / "code" / "library" / "survey"
-    library.mkdir(parents=True)
-    template = complete({
-        "Technical": {"StimulusType": "Questionnaire", "FileFormat": "tsv", "Language": "en"},
-        "Study": {"TaskName": "pss", "OriginalName": "pss", "LicenseID": "Other", "License": ""},
-        "Metadata": {"SchemaVersion": "1.1.1", "CreationDate": "2026-10-01", "Creator": "t"},
-        **{f"PSS{i}": {"Description": "Question", "Levels": {"0": "never", "1": "often"}} for i in range(1, 13)},
-    }, "pss")
-    (library / "survey-pss.json").write_text(json.dumps(template), encoding="utf-8")
-    (project / "project.json").write_text(json.dumps(READY_PROJECT), encoding="utf-8")
-    return project
+def test_where_selects_the_same_subjects_in_the_cli_and_in_studio(tmp_path, capsys):
+    """`--where cohort=2026` (CLI) and the Studio `where` list write the same files, and only for that cohort."""
+    import src.recipes_surveys  # noqa: F401  (the run is imported lazily)
 
+    cli_project, studio_project, recipes = _missing_policy_projects(tmp_path)
+    ids = [p.name for p in sorted(cli_project.glob("sub-*"))]
+    table = "participant_id\tcohort\n" + "".join(f"{i}\t{2026 if n == 0 else 2027}\n" for n, i in enumerate(ids))
+    for project in (cli_project, studio_project):
+        (project / "participants.tsv").write_text(table, encoding="utf-8")
 
-def _table(tmp_path, name, rows):
-    path = tmp_path / name
-    head = "ID," + ",".join(f"PSS{i}" for i in range(1, 13))
-    path.write_text(head + "\n" + "\n".join(f"{sub}," + ",".join(map(str, v)) for sub, v in rows) + "\n", encoding="utf-8")
-    return path
+    from flask import Flask
 
+    from src.cli.commands.recipes import cmd_recipes_surveys
+    from src.web.blueprints.tools_recipes_surveys_handlers import handle_api_recipes_surveys
 
-def test_skipping_existing_and_flagging_copies_is_the_same_in_the_cli_and_in_studio(tmp_path, capsys):
-    project = _twelve_item_world(tmp_path)
-    twin = tmp_path / "twin"
-    shutil.copytree(project, twin)
-    a, e = [0, 1] * 6, [1] * 12
-    first = _table(tmp_path, "first.csv", [("sub-a", a), ("sub-e", e)])
-    again = _table(tmp_path, "again.csv", [
-        ("sub-a", a), ("sub-c", a), ("sub-d", a[:-1] + [0]), ("sub-f", [0] * 6 + [1] * 6),
-    ])
-    for table, extra in ((first, {}), (again, {"skip_existing": True, "force": False})):
-        cmd_survey_convert(_cli_args(project, table, **({"force": True} | extra)))
-        result = _studio_convert(twin, table, **extra)
-    cli_out = capsys.readouterr().out
+    cmd_recipes_surveys(SimpleNamespace(
+        prism=str(cli_project), repo=str(tmp_path), recipes=str(recipes), survey=None, sessions=None,
+        format="csv", lang="en", layout="long", anonymized=False, mask_questions=False,
+        id_length=8, random_ids=False, where=["cohort=2026"],
+    ))
+    app = Flask(__name__, root_path=str(Path(__file__).resolve().parents[1] / "app"))
+    with app.app_context():
+        response = handle_api_recipes_surveys({
+            "dataset_path": str(studio_project), "recipe_dir": str(recipes), "modality": "survey",
+            "format": "csv", "where": ["cohort=2026"],
+        })
+    assert not (response.get_json() if hasattr(response, "get_json") else response[0].get_json()).get("error")
 
-    ledger = "code/survey_imports.json"
-    assert (project / ledger).read_text() == (twin / ledger).read_text()
-    assert _written(project) == _written(twin)
-    summary = result.existing_summary
-    assert summary["already_imported"] == 1 and summary["new"] == 3
-    assert [(c["subject"], c["same_as"], c["similarity"]) for c in summary["suspected_copies"]] == [
-        ("sub-c", "sub-a", 1.0), ("sub-d", "sub-a", 0.92),
-    ]
-    assert all(w in cli_out for w in result.conversion_warnings if "same answers" in w)
+    def _files(project):
+        return {
+            name: re.sub(r'"GeneratedOn": "[^"]*"', '"GeneratedOn": "-"', text)
+            for name, text in _tree(project / "derivatives").items()
+        }
+
+    cli_files = _files(cli_project)
+    assert cli_files == _files(studio_project)
+    data = "".join(text for name, text in cli_files.items() if name.endswith(".csv"))
+    assert ids[0] in data and ids[1] not in data

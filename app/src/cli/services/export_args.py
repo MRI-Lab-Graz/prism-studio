@@ -24,6 +24,7 @@ def export_data_from_args(args) -> dict:
         "include_code": not getattr(args, "no_code", False),
         "include_analysis": bool(getattr(args, "include_analysis", False)),
         "exclude_subjects": list(getattr(args, "exclude_subject", None) or []),
+        "where": list(getattr(args, "where", None) or []),
         "exclude_sessions": list(getattr(args, "exclude_session", None) or []),
         "exclude_modalities": list(getattr(args, "exclude_modality", None) or []),
         "exclude_acq": _grouped(getattr(args, "exclude_acq", None)),

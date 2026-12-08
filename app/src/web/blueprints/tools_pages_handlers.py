@@ -84,6 +84,13 @@ def handle_api_recipes_sessions(dataset_path: str):
     return jsonify({"sessions": sorted(session_ids)}), 200
 
 
+def handle_api_recipes_where_options(dataset_path: str):
+    """The columns and values --where can select: the same function as `recipes where-options`."""
+    from src.participant_filter import where_options
+
+    return jsonify({"options": where_options(dataset_path) if dataset_path else {}}), 200
+
+
 def handle_api_recipes_modalities(dataset_path: str):
     """Return available recipe modalities for a given project path (for post-run refresh)."""
     return jsonify(list_run_modalities(dataset_path, _global_recipes_root())), 200
