@@ -433,6 +433,13 @@ def build_prism_tools_parsers(
         "--json", action="store_true", help="Emit machine-readable JSON"
     )
 
+    parser_participants_copies = participants_subparsers.add_parser(
+        "copies",
+        help="Find subjects whose participants row and survey answers copy another subject's (only the ID changed)",
+    )
+    parser_participants_copies.add_argument("--project", help="Project root (default: current directory)")
+    parser_participants_copies.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+
     parser_participants_save_mapping = participants_subparsers.add_parser(
         "save-mapping",
         help="Save participants_mapping.json into the project or a library directory",

@@ -169,6 +169,7 @@ NOT_WRITERS = {
     # single actions
     ("participants", "detect-id"): "read",
     ("participants", "preview"): "read",
+    ("participants", "copies"): "read",
     ("participants", "neurobagel-schema"): "writes an output file",
     ("participants", "save-mapping"): "import configuration",
     ("project", "generate-readme"): "README, not rawdata",

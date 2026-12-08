@@ -69,6 +69,7 @@ from src.cli.commands.library import (
 )
 from src.cli.commands.participants import (
     cmd_participants_convert,
+    cmd_participants_copies,
     cmd_participants_detect_id,
     cmd_participants_fix_bids,
     cmd_participants_merge,
@@ -294,6 +295,7 @@ def main() -> None:
             "participants_preview": cmd_participants_preview,
             "participants_convert": cmd_participants_convert,
             "participants_merge": cmd_participants_merge,
+            "participants_copies": cmd_participants_copies,
             "participants_save_mapping": cmd_participants_save_mapping,
             "participants_neurobagel_schema": cmd_participants_neurobagel_schema,
             "participants_save_schema": cmd_participants_save_schema,

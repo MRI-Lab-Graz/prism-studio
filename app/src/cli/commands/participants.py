@@ -812,6 +812,22 @@ def cmd_participants_merge(args) -> None:
             print(f"Backup: {backup_file}")
 
 
+def cmd_participants_copies(args) -> None:
+    from src.subject_copies import find_subject_copies
+
+    result = find_subject_copies(_resolve_project_root(getattr(args, "project", None)))
+    if bool(getattr(args, "json", False)):
+        _emit_json(result)
+        return
+    for pair in result["pairs"]:
+        print(
+            f"{pair['subject']} = {pair['same_as']}: {pair['similarity']:.0%} of {pair['shared']} shared answers "
+            f"agree ({', '.join(pair['compared'])})"
+        )
+    print(f"{len(result['pairs'])} suspected copy(ies) among {result['subjects']} subject(s). "
+          "A copy, or a coincidence: please check the source data.")
+
+
 def cmd_participants_save_mapping(args) -> None:
     mapping_text = str(getattr(args, "mapping_json", "") or "").strip()
     if not mapping_text:

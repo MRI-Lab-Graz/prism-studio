@@ -33,7 +33,7 @@ def row_fingerprint(row, columns=FINGERPRINT_COLUMNS) -> tuple[str, ...]:
 CONTENT_PREFIX = "sha256:"
 
 
-def _answer(value) -> str:
+def normalize_answer(value) -> str:
     """One answer as typed in any source: 3, 3.0 and " 3 " agree, empty is n/a."""
     value = _clean(value)
     if isinstance(value, str):
@@ -50,7 +50,7 @@ def content_fingerprint(row, columns) -> tuple[str, ...]:
 
     ponytail: any change in the set of item columns gives a new fingerprint (near-copies: ``similarity``).
     """
-    payload = json.dumps([[c, _answer(row.get(c))] for c in sorted(columns)], ensure_ascii=False)
+    payload = json.dumps([[c, normalize_answer(row.get(c))] for c in sorted(columns)], ensure_ascii=False)
     return (CONTENT_PREFIX + hashlib.sha256(payload.encode("utf-8")).hexdigest(),)
 
 
@@ -59,7 +59,7 @@ NEAR_COPY_MIN_ITEMS = 10  # fewer shared answers: chance alone makes matches too
 
 
 def answers_of(row, columns) -> dict[str, str]:
-    return {c: _answer(row.get(c)) for c in columns}
+    return {c: normalize_answer(row.get(c)) for c in columns}
 
 
 def similarity(a: dict[str, str], b: dict[str, str]) -> tuple[int, float]:

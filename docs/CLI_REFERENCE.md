@@ -522,6 +522,11 @@ python prism_tools.py participants convert --input /absolute/path/to/T1.xlsx --i
 # Save a reusable mapping (preferred target: <project>/code/library)
 python prism_tools.py participants save-mapping --mapping-json '{"participant_id": {"source_column": "ID"}}' --project /absolute/path/to/my-project/project.json
 
+# Find subjects whose participants row and survey answers copy another subject's (only the ID changed):
+# pairs that agree on >= 90% of >= 10 shared answers (participants columns and survey items pooled).
+# Read-only; Studio's /api/participants-copies runs the same function.
+python prism_tools.py participants copies --project /absolute/path/to/my-project --json
+
 # Fetch the Neurobagel vocabulary + sample local participants.tsv columns,
 # to inform building a --neurobagel-schema payload for convert/merge/save-mapping
 python prism_tools.py participants neurobagel-schema --project /absolute/path/to/my-project --json

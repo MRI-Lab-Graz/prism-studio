@@ -1060,3 +1060,25 @@ def test_skipping_existing_and_flagging_copies_is_the_same_in_the_cli_and_in_stu
         ("sub-c", "sub-a", 1.0), ("sub-d", "sub-a", 0.92),
     ]
     assert all(w in cli_out for w in result.conversion_warnings if "same answers" in w)
+
+
+def test_finding_copied_subjects_answers_the_same_in_the_cli_and_in_studio(tmp_path, capsys):
+    from flask import Flask
+
+    from src.cli.commands.participants import cmd_participants_copies
+    from src.web.blueprints import conversion_participants_blueprint as blueprint
+    from tests.test_subject_copies import ANSWERS, DEMO, _project
+
+    subjects = {"sub-x": (DEMO, ANSWERS, "1"), "sub-y": (DEMO, ANSWERS, "1"), "sub-z": ({}, [3, 1, 2] * 4, "1")}
+    project = _project(tmp_path, subjects)
+
+    cmd_participants_copies(SimpleNamespace(project=str(project), json=True))
+    cli = json.loads(capsys.readouterr().out)
+    app = Flask(__name__)
+    app.secret_key = "t"
+    with app.test_request_context(method="POST"):
+        blueprint.session["current_project_path"] = str(project)
+        studio = blueprint.api_participants_copies().get_json()
+
+    assert cli == studio
+    assert [p["subject"] for p in cli["pairs"]] == ["sub-y"]
