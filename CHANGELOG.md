@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   silently against the latest schema.
 
 ### Fixed
+- **Anonymised `.xlsx` exports no longer fail on Windows.** Reading the workbook left it open until Python's garbage
+  collector ran, so moving the finished export out of its staging folder could fail with `PermissionError [WinError 32]`.
+  The workbook is read in one call that closes the file (the SPSS CI job now runs the xlsx cases on Windows too).
 - **The missing-value policy is validated once, in the job.** Studio no longer has its own copy of the check, so a bad
   `--missing-policy`, a missing sentinel number or a sentinel that is not a number gives the same message in the CLI and
   in Studio (parity test added).

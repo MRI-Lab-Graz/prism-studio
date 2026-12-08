@@ -3480,11 +3480,9 @@ def anonymize_recipe_output(
                 _mask_question_sidecars(path, dataset_path)
 
         elif suffix == ".xlsx":
-            sheet_names = pd.ExcelFile(file_path).sheet_names
-            sheet_frames = {
-                sheet_name: pd.read_excel(file_path, sheet_name=sheet_name)
-                for sheet_name in sheet_names
-            }
+            # One call that closes the file itself: a lingering handle makes Windows refuse to move it later.
+            sheet_frames = pd.read_excel(file_path, sheet_name=None)
+            sheet_names = list(sheet_frames)
 
             file_had_participant_ids = False
             for sheet_name, df_data in sheet_frames.items():
