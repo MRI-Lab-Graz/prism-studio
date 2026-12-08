@@ -95,10 +95,10 @@ def apply_where(project_path, data: dict) -> dict:
         return data
     from src.participant_filter import select_subjects
 
-    selected = select_subjects(project_path, [str(t) for t in data["where"]])
-    if not selected:
-        raise ValueError(f"--where matches no subject: {', '.join(map(str, data['where']))}")
     everyone = {p.name for p in Path(project_path).glob("sub-*") if p.is_dir()}
+    selected = (select_subjects(project_path, [str(t) for t in data["where"]]) or set()) & everyone
+    if not selected:  # none selected, or only rows of participants.tsv that have no folder
+        raise ValueError(f"--where matches no subject: {', '.join(map(str, data['where']))}")
     rest = {k: v for k, v in data.items() if k != "where"}
     return {**rest, "exclude_subjects": sorted(normalize_scope_labels(data.get("exclude_subjects")) | (everyone - selected))}
 

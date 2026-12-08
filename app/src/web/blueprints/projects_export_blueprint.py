@@ -216,6 +216,9 @@ def export_project():
         except ExportBlocked as exc:
             os.unlink(temp_path)
             return jsonify({"error": str(exc)}), 409
+        except ValueError as exc:  # a bad --where is the user's input
+            os.unlink(temp_path)
+            return jsonify({"error": str(exc)}), 400
         except Exception:
             if os.path.exists(temp_path):
                 os.unlink(temp_path)
@@ -252,6 +255,8 @@ def export_project_folder():
             return jsonify({"success": False, "error": "Invalid project path"}), 400
         result = run_folder_export(resolved, data)
         return jsonify(result) if result.get("success") else (jsonify(result), 400)
+    except ValueError as e:  # a bad --where is the user's input, not a server error
+        return jsonify({"success": False, "error": str(e)}), 400
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
 
@@ -266,6 +271,8 @@ def export_project_git_lfs():
             return jsonify({"success": False, "error": "Invalid project path"}), 400
         result = run_git_lfs_export(resolved, data)
         return jsonify(result) if result.get("success") else (jsonify(result), 400)
+    except ValueError as e:  # a bad --where is the user's input, not a server error
+        return jsonify({"success": False, "error": str(e)}), 400
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
 
@@ -280,6 +287,8 @@ def export_project_annex_availability():
             return jsonify({"success": False, "error": "Invalid project path"}), 400
         result = run_annex_availability(resolved, data)
         return jsonify(result) if result.get("success") else (jsonify(result), 400)
+    except ValueError as e:  # a bad --where is the user's input, not a server error
+        return jsonify({"success": False, "error": str(e)}), 400
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
 
