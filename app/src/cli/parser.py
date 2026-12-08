@@ -1739,6 +1739,10 @@ def build_prism_tools_parsers(
         if _name != "load":
             _p.add_argument("--include-global", action="store_true", help="Also offer the global template library")
 
+    _p = recipes_subparsers.add_parser(
+        "where-options", help="The participants.tsv columns and values --where can select (JSON)"
+    )
+    _p.add_argument("--prism", required=True, help="PRISM dataset root (contains participants.tsv)")
     _p = recipes_subparsers.add_parser("formula-check", help="Evaluate a score formula on sample values (JSON)")
     _p.add_argument("--formula", required=True, help="Formula, e.g. 'max({a}, {b}) + {c}'")
     _p.add_argument("--items", default="", help="Comma-separated item names the score lists")

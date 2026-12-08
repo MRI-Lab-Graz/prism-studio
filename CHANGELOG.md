@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Score only some subjects: `recipes surveys|biometrics --where column=value[,value]`.** Any participants.tsv column
+  works (e.g. `cohort`, `site`); values of one column are alternatives, several `--where` terms must all match. A filter
+  that matches nobody stops with an error. The Recipes page has the same choice ("Subjects": pick a column, then its
+  values; they become chips), and `recipes where-options --prism <project>` lists the columns and values it offers.
 - **SPSS exports declare the numeric sentinel as missing and show whole numbers without decimals.** With
   `--missing-policy numeric-sentinel` the `.sav` marks the sentinel (e.g. -99) as a user-defined missing value, so SPSS
   leaves it out of statistics. Columns that hold only whole numbers get the display format `F8.0` (1, not 1.00); columns

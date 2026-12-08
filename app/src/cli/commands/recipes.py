@@ -406,6 +406,13 @@ def cmd_recipes_modalities(args) -> None:
     _print_json({"modalities": list_builder_modalities(Path(args.project).resolve())})
 
 
+def cmd_recipes_where_options(args) -> None:
+    """The columns and values `--where` can select, as the Studio pull-downs show them (JSON)."""
+    from src.participant_filter import where_options
+
+    _print_json({"options": where_options(Path(args.prism).resolve())})
+
+
 def cmd_recipes_draft(args) -> None:
     """What a new recipe for a task starts from: items, descriptions, scale ranges, reversed items (JSON)."""
     from src.recipe_builder import draft_from_template

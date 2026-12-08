@@ -135,3 +135,39 @@ def test_cli_job_passes_where_to_the_core(tmp_path: Path) -> None:
     )
     text = "".join(p.read_text(encoding="utf-8") for p in Path(result.out_root).rglob("*.csv"))
     assert "sub-158" in text and "sub-001" not in text
+
+
+def test_where_options_lists_columns_with_their_values(tmp_path: Path) -> None:
+    from src.participant_filter import where_options
+
+    root, _ = _project(tmp_path)
+    assert where_options(root) == {"cohort": ["2026", "2027"], "site": ["graz", "vienna"]}
+
+
+def test_where_options_without_participants_is_empty(tmp_path: Path) -> None:
+    from src.participant_filter import where_options
+
+    assert where_options(tmp_path) == {}
+
+
+def test_cli_and_studio_offer_the_same_where_options(tmp_path: Path, capsys) -> None:
+    """THE RULE: `recipes where-options` decides; the Studio route returns the same JSON."""
+    import importlib
+    import json
+
+    from flask import Flask
+
+    import src.cli.commands.recipes as commands
+    from src.cli.parser import build_prism_tools_parsers
+
+    root, _ = _project(tmp_path)
+    parser, _ = build_prism_tools_parsers(Path(__file__).resolve().parents[1])
+    commands.cmd_recipes_where_options(parser.parse_args(["recipes", "where-options", "--prism", str(root)]))
+    cli = json.loads(capsys.readouterr().out)
+
+    handlers = importlib.import_module("src.web.blueprints.tools_pages_handlers")
+    app = Flask(__name__, root_path=str(Path(__file__).resolve().parents[1] / "app"))
+    with app.app_context():
+        response, status = handlers.handle_api_recipes_where_options(str(root))
+    assert status == 200
+    assert cli == response.get_json() == {"options": {"cohort": ["2026", "2027"], "site": ["graz", "vienna"]}}

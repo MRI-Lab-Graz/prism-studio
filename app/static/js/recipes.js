@@ -46,6 +46,9 @@ document.addEventListener('DOMContentLoaded', function() {
   const derivSurvey = document.getElementById('derivSurvey');
   const derivSessionsAll = document.getElementById('derivSessionsAll');
   const derivSessions = document.getElementById('derivSessions');
+  const derivWhereColumn = document.getElementById('derivWhereColumn');
+  const derivWhereValue = document.getElementById('derivWhereValue');
+  const derivWhereChips = document.getElementById('derivWhereChips');
   const derivRunBtn = document.getElementById('derivRunBtn');
   const derivError = document.getElementById('derivError');
   const derivInfo = document.getElementById('derivInfo');
@@ -432,10 +435,73 @@ document.addEventListener('DOMContentLoaded', function() {
       });
   }
 
+  // Subjects filter: two pull-downs (column, then its values) and green chips; the lists come from
+  // `recipes where-options` (the backend), the picks go to the run as `where`.
+  let whereOptions = {};
+  let whereArea = null;
+  let whereFilter = null;
+  let whereRequestToken = 0;
+  const whereReady = Promise.all([
+    import(new URL('./modules/projects/chip-list.js', recipesScriptUrl).href),
+    import(new URL('./modules/recipe-run/where-filter.js', recipesScriptUrl).href),
+  ]).then(([chips, filter]) => {
+    whereFilter = filter;
+    whereArea = chips.mountChipArea(derivWhereChips, {
+      chipText: filter.whereChipText,
+      onChange: fillWhereValues,
+    });
+  });
+
+  function fillWhereColumns() {
+    derivWhereColumn.innerHTML = '';
+    derivWhereColumn.appendChild(new Option('All subjects', ''));
+    Object.keys(whereOptions).forEach(column => derivWhereColumn.appendChild(new Option(column, column)));
+    derivWhereColumn.disabled = Object.keys(whereOptions).length === 0;
+    fillWhereValues();
+  }
+
+  // What is picked leaves the list (it is a chip now); clicking the chip puts it back.
+  function fillWhereValues() {
+    const column = derivWhereColumn.value;
+    const picked = whereArea ? whereArea.getValues() : [];
+    derivWhereValue.innerHTML = '';
+    derivWhereValue.appendChild(new Option('Pick a value', ''));
+    (whereOptions[column] || [])
+      .filter(value => !picked.includes(`${column}=${value}`))
+      .forEach(value => derivWhereValue.appendChild(new Option(value, value)));
+    derivWhereValue.disabled = !column;
+  }
+
+  function refreshWhereOptions() {
+    const requestProjectPath = resolveProjectPath();
+    const token = ++whereRequestToken;
+    whereOptions = {};
+    if (whereArea) whereArea.setValues([]);
+    fillWhereColumns();
+    if (!requestProjectPath) return Promise.resolve();
+    return Promise.all([fetchWithApiFallback(`/api/recipes-where-options?dataset_path=${encodeURIComponent(requestProjectPath)}`).then(r => r.json()), whereReady])
+      .then(([data]) => {
+        if (token !== whereRequestToken) return;
+        whereOptions = (data && data.options) || {};
+        fillWhereColumns();
+      })
+      .catch(err => console.error('Failed to load subject filter options:', err));
+  }
+
+  derivWhereColumn.addEventListener('change', fillWhereValues);
+  derivWhereValue.addEventListener('change', function() {
+    const column = derivWhereColumn.value;
+    if (column && derivWhereValue.value) whereArea.addValue(`${column}=${derivWhereValue.value}`);
+  });
+  function getWhereTerms() {
+    return whereArea && whereFilter ? whereFilter.whereTerms(whereArea.getValues()) : [];
+  }
+
   // Load sessions on page load
   setRunAvailability();
   refreshModalities();
   refreshSessions();
+  refreshWhereOptions();
   loadRecipesPreferences();
 
   window.addEventListener('prism-project-changed', function() {
@@ -444,6 +510,7 @@ document.addEventListener('DOMContentLoaded', function() {
     resetRecipesResultsState();
     refreshModalities();
     refreshSessions();
+    refreshWhereOptions();
     loadRecipesPreferences();
     setRunAvailability();
   });
@@ -490,6 +557,7 @@ document.addEventListener('DOMContentLoaded', function() {
       format: derivFormat.value,
       survey: derivSurvey.value.trim(),
       sessions: getSessionsFilter(),
+      where: getWhereTerms(),
       lang: derivLang.value,
       layout: derivLayout.value,
       include_raw: derivIncludeRaw.checked,
@@ -514,6 +582,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (payload.mask_questions) logToTerminal(`🔒 Masking copyrighted question text`, 'warning');
       if (payload.survey) logToTerminal(`Recipe filter: ${payload.survey}`);
       if (payload.sessions) logToTerminal(`Sessions filter: ${payload.sessions}`);
+      payload.where.forEach(term => logToTerminal(`Subjects filter: ${term}`));
     } else {
       logToTerminal('Overwrite confirmed. Re-running output creation now...');
     }

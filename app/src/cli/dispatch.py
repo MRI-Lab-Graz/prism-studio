@@ -443,8 +443,8 @@ def dispatch_prism_tools(
             handlers["recipes_save"](args)
         elif args.kind == "migrate-reversed":
             handlers["recipes_migrate_reversed"](args)
-        elif args.kind in {"templates", "draft", "load", "modalities"}:
-            handlers[f"recipes_{args.kind}"](args)
+        elif args.kind in {"templates", "draft", "load", "modalities", "where-options"}:
+            handlers[f"recipes_{args.kind.replace('-', '_')}"](args)
         elif args.kind in {"formula-check", "formula-latex"}:
             handlers[f"recipes_{args.kind.replace('-', '_')}"](args)
         else:

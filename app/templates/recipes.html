@@ -144,6 +144,23 @@
               <input type="text" class="form-control" id="derivSurvey" placeholder="e.g. demo,dass21">
               <div class="form-text">Optional. Leave empty to run all matching recipes.</div>
             </div>
+            <div class="col-12">
+              <label for="derivWhereColumn" class="form-label">Subjects</label>
+              <div class="row g-2">
+                <div class="col-md-4">
+                  <select class="form-select" id="derivWhereColumn" aria-label="Participants column" disabled>
+                    <option value="">All subjects</option>
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <select class="form-select" id="derivWhereValue" aria-label="Value" disabled>
+                    <option value="">Pick a value</option>
+                  </select>
+                </div>
+              </div>
+              <div id="derivWhereChips" class="mt-2"></div>
+              <div class="form-text">Optional. Score only the subjects with these participants.tsv values (several values of one column are alternatives; columns all have to match).</div>
+            </div>
           </div>
         </div>
 

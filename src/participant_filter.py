@@ -16,6 +16,28 @@ def _parse_term(term: str) -> tuple[str, set[str]]:
     return column.strip(), values
 
 
+def _read_participants(tsv: Path) -> tuple[list[str], list[dict[str, str]]]:
+    with tsv.open(encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f, delimiter="\t")
+        return reader.fieldnames or [], list(reader)
+
+
+def where_options(prism_root: str | Path) -> dict[str, list[str]]:
+    """What ``--where`` can select: every participants.tsv column (except the ID) with its distinct values.
+
+    The Studio pull-downs and ``recipes where-options`` both show this. No participants.tsv: nothing to select.
+    """
+    tsv = Path(prism_root) / "participants.tsv"
+    if not tsv.is_file():
+        return {}
+    columns, rows = _read_participants(tsv)
+    options = {}
+    for column in columns:
+        if column != "participant_id":
+            options[column] = sorted({(r.get(column) or "").strip() for r in rows} - {""})
+    return options
+
+
 def select_subjects(prism_root: str | Path, where: list[str] | None) -> set[str] | None:
     """Return the ``sub-<id>`` set matching every term, or None when there are no terms.
 
@@ -29,10 +51,7 @@ def select_subjects(prism_root: str | Path, where: list[str] | None) -> set[str]
     tsv = Path(prism_root) / "participants.tsv"
     if not tsv.is_file():
         raise ValueError(f"--where needs participants.tsv, not found under: {prism_root}")
-    with tsv.open(encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        columns = reader.fieldnames or []
-        rows = list(reader)
+    columns, rows = _read_participants(tsv)
 
     for column, _values in terms:
         if column not in columns:
