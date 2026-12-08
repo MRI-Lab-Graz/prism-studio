@@ -45,3 +45,23 @@ def test_load_and_validate_recipes_accepts_recipe_prefix(tmp_path: Path) -> None
 
     assert "ads" in recipes
     assert loaded_dir == recipe_dir.resolve()
+
+
+def test_invalid_unselected_recipe_does_not_block_selected_one(tmp_path: Path) -> None:
+    recipe_dir = tmp_path / "recipes"
+    recipe_dir.mkdir()
+    _write_minimal_recipe(recipe_dir / "recipe-good.json", "good")
+    (recipe_dir / "recipe-bad.json").write_text(
+        '{"Kind": "survey", "RecipeVersion": "1.0.0", "Survey": {"TaskName": "bad"}, "Scores": []}',
+        encoding="utf-8",
+    )
+
+    recipes, _ = _load_and_validate_recipes(
+        repo_root=tmp_path, modality="survey", survey_ids="good", recipe_dir=recipe_dir
+    )
+    assert set(recipes) == {"good"}
+
+    with pytest.raises(ValueError, match="Invalid derivative recipe"):
+        _load_and_validate_recipes(
+            repo_root=tmp_path, modality="survey", survey_ids="bad", recipe_dir=recipe_dir
+        )

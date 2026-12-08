@@ -1369,13 +1369,31 @@ def _load_and_validate_recipes(
     if not all_recipes:
         raise ValueError("No valid recipes could be loaded.")
 
+    # Select first, validate only what will run: a broken recipe nobody
+    # selected must not block the others.
+    if survey_ids:
+        requested = [p.strip() for p in str(survey_ids).replace(";", ",").split(",")]
+        requested = [_normalize_survey_key(p) for p in requested if p.strip()]
+        selected_set = set([p for p in requested if p])
+
+        unknown = sorted([s for s in selected_set if s not in all_recipes])
+        if unknown:
+            raise ValueError(
+                f"Unknown {modality} recipe names: "
+                + ", ".join(unknown)
+                + ". Available: "
+                + ", ".join(sorted(all_recipes.keys()))
+            )
+    else:
+        selected_set = set(all_recipes)
+
     # Validate recipe structure (including item references) before executing.
     template_dataset_path = prism_root if prism_root else repo_root
     info_key = "Survey" if modality == "survey" else "Biometrics"
     task_key = "TaskName" if modality == "survey" else "BiometricName"
 
     recipe_errors: list[str] = []
-    for recipe_id, rec in sorted(all_recipes.items()):
+    for recipe_id, rec in sorted((k, all_recipes[k]) for k in selected_set):
         recipe_json = rec.get("json") or {}
         task = str((recipe_json.get(info_key) or {}).get(task_key) or "").strip()
         known_items = _known_item_ids_for_recipe_task(
@@ -1394,23 +1412,6 @@ def _load_and_validate_recipes(
     if recipe_errors:
         raise ValueError(
             "Invalid derivative recipe(s):\n- " + "\n- ".join(recipe_errors)
-        )
-
-    if not survey_ids:
-        return all_recipes, recipes_dir
-
-    # Filter by selected IDs
-    requested = [p.strip() for p in str(survey_ids).replace(";", ",").split(",")]
-    requested = [_normalize_survey_key(p) for p in requested if p.strip()]
-    selected_set = set([p for p in requested if p])
-
-    unknown = sorted([s for s in selected_set if s not in all_recipes])
-    if unknown:
-        raise ValueError(
-            f"Unknown {modality} recipe names: "
-            + ", ".join(unknown)
-            + ". Available: "
-            + ", ".join(sorted(all_recipes.keys()))
         )
 
     return {k: v for k, v in all_recipes.items() if k in selected_set}, recipes_dir
