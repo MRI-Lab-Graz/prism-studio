@@ -52,6 +52,9 @@ to the explicit version number and the templates are stamped with it. A modality
 Opening a project in Studio (or `modality-version ensure`) does this for every modality in use that has no pin: the
 user is told that SchemaVersion is required, and the latest version is pinned as an explicit number. A modality whose
 templates fail that version stays unpinned and the notice names the failing templates.
+Every `prism_tools.py` command given `--project` does the same before it runs (the notice goes to stderr; `--dataset` and other source arguments are never written to; a failure to pin is a warning);
+a project with closed rawdata is not written to. The standalone validator (`prism.py`) only reads: it uses the pin
+if there is one, else the latest.
 Either choice is remembered in `SchemaVersionsAcknowledged`; freezing keeps the
 pin and only silences the hint until a still newer version is released. The
 Studio notice with "Update" and "Keep current version" buttons is coming; today

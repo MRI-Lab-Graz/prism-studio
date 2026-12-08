@@ -15,8 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A project without a SchemaVersion is pinned when it is opened.** Studio (and `modality-version ensure`) tells the user
   that SchemaVersion is required and pins the latest version, as an explicit number, for every modality in use that has
   no pin; templates are checked and stamped first, and a failing one blocks that modality and is named.
+  Every `prism_tools.py` command given `--project` does the same on first use, so a CLI-only run no longer works
+  silently against the latest schema.
 
 ### Fixed
+- **Anonymised `.xlsx` exports no longer fail on Windows.** Reading the workbook left it open until Python's garbage
+  collector ran, so moving the finished export out of its staging folder could fail with `PermissionError [WinError 32]`.
+  The workbook is read in one call that closes the file (the SPSS CI job now runs the xlsx cases on Windows too).
 - **The missing-value policy is validated once, in the job.** Studio no longer has its own copy of the check, so a bad
   `--missing-policy`, a missing sentinel number or a sentinel that is not a number gives the same message in the CLI and
   in Studio (parity test added).

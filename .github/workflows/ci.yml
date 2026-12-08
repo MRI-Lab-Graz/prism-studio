@@ -236,8 +236,9 @@ jobs:
       - name: SPSS export tests
         run: |
           python -c "import pyreadstat; print('pyreadstat', pyreadstat.__version__)"
-          pytest -q -rf -k "not xlsx" \
+          pytest -q -rf \
             tests/test_sav_user_missing.py \
+            tests/test_recipes_xlsx_handles.py \
             tests/test_recipes_anonymize_every_output.py \
             tests/test_recipes_anonymize_output.py \
             tests/test_recipes_output_subfolder.py \

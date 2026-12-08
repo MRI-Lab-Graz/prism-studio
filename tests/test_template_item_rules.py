@@ -205,3 +205,13 @@ def test_scale_labelled_only_at_the_ends_is_not_warned():
 def test_blank_end_of_a_scale_is_still_warned():
     levels = {"1": {"en": "never"}, "2": {"en": ""}, "3": {"en": ""}}
     assert _unlabelled(levels) == ["Q1/Levels/2", "Q1/Levels/3"]
+
+
+def test_forgotten_middle_label_is_still_warned():
+    levels = {"1": {"en": "never"}, "2": {"en": ""}, "3": {"en": "sometimes"}, "4": {"en": ""}, "5": {"en": "always"}}
+    assert _unlabelled(levels) == ["Q1/Levels/2", "Q1/Levels/4"]
+
+
+def test_odd_numeric_keys_do_not_decide_the_ends():
+    levels = {"nan": {"en": ""}, "1": {"en": "a"}, "2": {"en": "b"}}  # not all plain numbers: file order, "nan" is an end
+    assert _unlabelled(levels) == ["Q1/Levels/nan"]
