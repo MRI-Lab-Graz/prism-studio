@@ -598,6 +598,10 @@ def _build_tools_recipes_surveys_terminal_command(req) -> str:
     if sessions_filter:
         cmd_parts.extend(["--sessions", sessions_filter])
 
+    for term in payload.get("where") or []:
+        if str(term).strip():
+            cmd_parts.extend(["--where", str(term).strip()])
+
     recipe_dir = _absolute_path_value(payload.get("recipe_dir"))
     if recipe_dir:
         cmd_parts.extend(["--recipes", recipe_dir])

@@ -151,6 +151,7 @@ def handle_api_recipes_surveys(data: dict):
     out_format = _normalize_output_format((data.get("format") or "sav").strip().lower() or "sav")
     survey_filter = (data.get("survey") or "").strip() or None
     sessions = (data.get("sessions") or "").strip() or None
+    where = [str(t).strip() for t in (data.get("where") or []) if str(t).strip()] or None
     lang = (data.get("lang") or "en").strip().lower() or "en"
     layout = (data.get("layout") or "long").strip().lower() or "long"
     include_raw = bool(data.get("include_raw", False))
@@ -268,6 +269,8 @@ def handle_api_recipes_surveys(data: dict):
             cmd_parts.append(f'--survey "{survey_filter}"')
         if sessions:
             cmd_parts.append(f'--sessions "{sessions}"')
+        for term in where or []:
+            cmd_parts.append(f'--where "{term}"')
         if out_format != "flat":
             cmd_parts.append(f"--format {out_format}")
         if layout != "long":
@@ -308,6 +311,7 @@ def handle_api_recipes_surveys(data: dict):
                 recipe_dir=effective_recipe_dir,
                 recipe_filter=survey_filter,
                 sessions_filter=sessions,
+                where=where,
                 out_format=out_format,
                 modality=modality,
                 lang=lang,

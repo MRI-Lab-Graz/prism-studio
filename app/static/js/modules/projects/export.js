@@ -8,6 +8,8 @@ import { getById, setHtml, hide, show, escapeHtml } from '../../shared/dom.js';
 import { fetchWithApiFallback } from '../../shared/api.js';
 import { resolveCurrentProjectPath } from '../../shared/project-state.js';
 import { isSameProjectPath } from '../../shared/project-state.js';
+import { mountChipArea } from './chip-list.js';
+import { mountWhereFilter } from '../../shared/where-filter.js';
 
 const EXPORT_VALIDATION_MODES = new Set(['both', 'bids', 'prism', 'ignore']);
 const EXPORT_REPOSITORY_MODES = new Set(['datalad_free', 'datalad_preserving', 'git_lfs']);
@@ -369,8 +371,31 @@ function syncMriScrubControls() {
  * The scope the content filters choose (includes/projects/content_scope_filters.html): the include_* and exclude_*
  * options the export sends (the backend's filters_from_options reads them).
  */
+// The "select by participants.tsv column" picker under the subject list: its picks go to the export as `where`
+// (the backend leaves out every other subject); the lists come from `recipes where-options`.
+let whereFilter = null;
+function getWhereFilter() {
+    const columnSelect = getById('exportWhereColumn');
+    if (!whereFilter && columnSelect) {
+        whereFilter = mountWhereFilter({
+            columnSelect,
+            valueSelect: getById('exportWhereValue'),
+            chipsEl: getById('exportWhereChips'),
+            mountChipArea,
+            loadOptions: async () => {
+                const projectPath = resolveCurrentProjectPath();
+                if (!projectPath) return {};
+                const resp = await fetchWithApiFallback(`/api/recipes-where-options?dataset_path=${encodeURIComponent(projectPath)}`);
+                return (await resp.json()).options || {};
+            },
+        });
+    }
+    return whereFilter;
+}
+
 export function readContentScope() {
     return {
+        where: getWhereFilter()?.terms() || [],
         include_derivatives: getById('exportDerivatives')?.checked || false,
         include_sourcedata: getById('exportSourcedata')?.checked || false,
         include_code: getById('exportCode')?.checked || false,
@@ -1207,6 +1232,7 @@ export async function loadProjectStructure() {
         }
 
         renderScopeLists(data);
+        getWhereFilter()?.refresh();
         lastExportStructureStatus = {
             message: 'Current project structure loaded. Uncheck items below to narrow the export.',
             tone: 'ready',

@@ -46,6 +46,9 @@ document.addEventListener('DOMContentLoaded', function() {
   const derivSurvey = document.getElementById('derivSurvey');
   const derivSessionsAll = document.getElementById('derivSessionsAll');
   const derivSessions = document.getElementById('derivSessions');
+  const derivWhereColumn = document.getElementById('derivWhereColumn');
+  const derivWhereValue = document.getElementById('derivWhereValue');
+  const derivWhereChips = document.getElementById('derivWhereChips');
   const derivRunBtn = document.getElementById('derivRunBtn');
   const derivError = document.getElementById('derivError');
   const derivInfo = document.getElementById('derivInfo');
@@ -432,10 +435,39 @@ document.addEventListener('DOMContentLoaded', function() {
       });
   }
 
+  // Subjects filter (shared with the export page): the lists come from `recipes where-options` (the backend),
+  // the picks go to the run as `where`.
+  let whereFilter = null;
+  const whereReady = Promise.all([
+    import(new URL('./modules/projects/chip-list.js', recipesScriptUrl).href),
+    import(new URL('./shared/where-filter.js', recipesScriptUrl).href),
+  ]).then(([chips, filter]) => {
+    whereFilter = filter.mountWhereFilter({
+      columnSelect: derivWhereColumn,
+      valueSelect: derivWhereValue,
+      chipsEl: derivWhereChips,
+      mountChipArea: chips.mountChipArea,
+      loadOptions: () => {
+        const requestProjectPath = resolveProjectPath();
+        if (!requestProjectPath) return Promise.resolve({});
+        return fetchWithApiFallback(`/api/recipes-where-options?dataset_path=${encodeURIComponent(requestProjectPath)}`)
+          .then(r => r.json())
+          .then(data => (data && data.options) || {});
+      },
+    });
+  });
+  function refreshWhereOptions() {
+    return whereReady.then(() => whereFilter.refresh());
+  }
+  function getWhereTerms() {
+    return whereFilter ? whereFilter.terms() : [];
+  }
+
   // Load sessions on page load
   setRunAvailability();
   refreshModalities();
   refreshSessions();
+  refreshWhereOptions();
   loadRecipesPreferences();
 
   window.addEventListener('prism-project-changed', function() {
@@ -444,6 +476,7 @@ document.addEventListener('DOMContentLoaded', function() {
     resetRecipesResultsState();
     refreshModalities();
     refreshSessions();
+    refreshWhereOptions();
     loadRecipesPreferences();
     setRunAvailability();
   });
@@ -490,6 +523,7 @@ document.addEventListener('DOMContentLoaded', function() {
       format: derivFormat.value,
       survey: derivSurvey.value.trim(),
       sessions: getSessionsFilter(),
+      where: getWhereTerms(),
       lang: derivLang.value,
       layout: derivLayout.value,
       include_raw: derivIncludeRaw.checked,
@@ -514,6 +548,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (payload.mask_questions) logToTerminal(`🔒 Masking copyrighted question text`, 'warning');
       if (payload.survey) logToTerminal(`Recipe filter: ${payload.survey}`);
       if (payload.sessions) logToTerminal(`Sessions filter: ${payload.sessions}`);
+      payload.where.forEach(term => logToTerminal(`Subjects filter: ${term}`));
     } else {
       logToTerminal('Overwrite confirmed. Re-running output creation now...');
     }

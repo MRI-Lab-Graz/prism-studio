@@ -688,6 +688,7 @@ from src.recipes_export_helpers import (  # noqa: E402
 # Path / filename / participant-ID utilities have been extracted to
 # ``src.recipes_path_utils``. They are re-exported below so existing
 # imports (and tests) that reference them on this module keep working.
+from src.participant_filter import select_subjects  # noqa: E402
 from src.recipes_path_utils import (  # noqa: E402
     _extract_acq_from_filename,
     _extract_task_from_survey_filename,
@@ -2142,6 +2143,7 @@ def compute_survey_recipes(
     recipe_dir: str | Path | None = None,
     survey: str | None = None,
     sessions: str | list[str] | None = None,
+    where: list[str] | None = None,
     out_format: str = "flat",
     modality: str = "survey",
     lang: str = "en",
@@ -2166,6 +2168,8 @@ def compute_survey_recipes(
             recipe_dir: Optional custom folder containing recipe JSONs.
             survey: Optional comma-separated recipe ids to apply.
             sessions: Optional comma-separated session ids (e.g., "ses-1,ses-2").
+            where: Optional ``column=value[,value]`` terms on participants.tsv;
+                only matching subjects are scored (terms AND, values OR).
             out_format: "flat" (default), "prism", "csv", "xlsx", "sav".
             lang: Language for metadata labels (e.g., "en", "de").
             layout: "long" (default) or "wide" for repeated measures.
@@ -2228,6 +2232,16 @@ def compute_survey_recipes(
     selected_sessions = _normalize_sessions(sessions)
     if selected_sessions:
         tsv_files = _filter_tsv_files_by_sessions(tsv_files, selected_sessions)
+    selected_subjects = select_subjects(prism_root, where)
+    if selected_subjects is not None:
+        tsv_files = [
+            p for p in tsv_files if _infer_sub_ses_from_path(p)[0] in selected_subjects
+        ]
+        if not tsv_files:
+            raise ValueError(
+                f"No {modality} TSV files found for subjects matching "
+                f"{' and '.join(where)} under: {prism_root}"
+            )
     if not tsv_files:
         if selected_sessions:
             raise ValueError(

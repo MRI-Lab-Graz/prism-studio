@@ -31,6 +31,7 @@ def run_recipes_job(
     recipe_dir: str | None,
     recipe_filter: str | None,
     sessions_filter: str | None,
+    where: list[str] | None = None,
     out_format: str,
     modality: str,
     lang: str,
@@ -53,6 +54,7 @@ def run_recipes_job(
         recipe_dir=recipe_dir,
         survey=recipe_filter,
         sessions=sessions_filter,
+        where=where,
         out_format=out_format,
         modality=modality,
         lang=lang,
@@ -136,11 +138,13 @@ def cmd_recipes_surveys(args):
             recipe_dir=recipe_dir,
             recipe_filter=survey_filter,
             sessions_filter=sessions_filter,
+            where=getattr(args, "where", None),
             out_format=out_format,
             modality="survey",
             lang=lang,
             layout=layout,
             include_raw=include_raw,
+            boilerplate=bool(getattr(args, "boilerplate", False)),
             merge_all=merge_all,
             include_recipe_prefix=include_recipe_prefix,
             anonymized=anonymized,
@@ -163,25 +167,6 @@ def cmd_recipes_surveys(args):
             for key, cols in result.nan_report.items():
                 joined = ", ".join(sorted(cols))
                 print(f"     - {key}: {joined}")
-
-        if getattr(args, "boilerplate", False):
-            try:
-                from src.readme_generator import generate_methods_for_dataset
-
-                text = generate_methods_for_dataset(
-                    prism_root=prism_root,
-                    repo_root=repo_root,
-                    surveys=survey_filter,
-                    sessions=sessions_filter,
-                    modality="survey",
-                    lang=lang,
-                )
-                out = result.out_root / "methods_survey.md"
-                out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_text(text, encoding="utf-8")
-                print(f"📝 Methods boilerplate written: {out}")
-            except Exception as e:
-                print(f"⚠️  Could not generate methods boilerplate: {e}")
     except Exception as e:
         print(f"❌ Error: {e}")
         sys.exit(1)
@@ -235,10 +220,12 @@ def cmd_recipes_biometrics(args):
             recipe_dir=recipe_dir,
             recipe_filter=biometric_filter,
             sessions_filter=sessions_filter,
+            where=getattr(args, "where", None),
             out_format=out_format,
             modality="biometrics",
             lang=lang,
             layout=layout,
+            boilerplate=bool(getattr(args, "boilerplate", False)),
             merge_all=merge_all,
             include_recipe_prefix=include_recipe_prefix,
             anonymized=anonymized,
@@ -400,6 +387,13 @@ def cmd_recipes_modalities(args) -> None:
         _print_json(list_run_modalities(Path(args.project).resolve(), global_recipes_root(_APP_ROOT)))
         return
     _print_json({"modalities": list_builder_modalities(Path(args.project).resolve())})
+
+
+def cmd_recipes_where_options(args) -> None:
+    """The columns and values `--where` can select, as the Studio pull-downs show them (JSON)."""
+    from src.participant_filter import where_options
+
+    _print_json({"options": where_options(Path(args.prism).resolve())})
 
 
 def cmd_recipes_draft(args) -> None:

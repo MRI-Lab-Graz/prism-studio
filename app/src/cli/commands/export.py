@@ -14,6 +14,7 @@ from src.export_options import (
     run_folder_export,
     run_git_lfs_export,
     run_project_export,
+    apply_where,
 )
 from src.cli.services.export_args import export_data_from_args
 from src.code_maps import left_out_message
@@ -26,7 +27,7 @@ def cmd_export_project(args) -> None:
     if not project.is_dir():
         print(f"Error: project folder not found: {project}")
         sys.exit(1)
-    data = export_data_from_args(args)
+    data = _export_data(project, args)
     destination = Path(args.output_folder).expanduser() if getattr(args, "output_folder", None) else project.parent
     destination.mkdir(parents=True, exist_ok=True)
     output_zip = destination / export_zip_name(project.name, data["anonymize"], normalize_export_preset(data["export_preset"]))
@@ -61,7 +62,7 @@ def cmd_export_folder(args) -> None:
     if not project.is_dir():
         print(f"Error: project folder not found: {project}")
         sys.exit(1)
-    result = run_folder_export(project, export_data_from_args(args))
+    result = run_folder_export(project, _export_data(project, args))
     if not result.get("success"):
         print(f"Error: {result.get('error') or 'folder export failed'}")
         sys.exit(1)
@@ -83,6 +84,15 @@ def _project_or_exit(args) -> Path:
     return project
 
 
+def _export_data(project: Path, args) -> dict:
+    """The export options of the flags, with `--where` turned into excluded subjects (a message, not a traceback, when it selects nobody)."""
+    try:
+        return apply_where(project, export_data_from_args(args))
+    except ValueError as exc:
+        print(f"Error: {exc}")
+        sys.exit(1)
+
+
 def _print_result(result: dict, args, done: str) -> None:
     import json
 
@@ -97,7 +107,7 @@ def _print_result(result: dict, args, done: str) -> None:
 
 def cmd_export_git_lfs(args) -> None:
     """A one-way Git LFS export snapshot: a folder, and by default an initialized repository."""
-    result = run_git_lfs_export(_project_or_exit(args), export_data_from_args(args))
+    result = run_git_lfs_export(project := _project_or_exit(args), _export_data(project, args))
     _print_result(result, args, f"Exported to {result.get('output_path') or result.get('output_root') or 'the default folder'}")
     if not getattr(args, "json", False):
         _print_left_out(result)
@@ -105,7 +115,7 @@ def cmd_export_git_lfs(args) -> None:
 
 def cmd_export_annex_availability(args) -> None:
     """Which files of the export scope are missing locally (git-annex content not fetched)."""
-    result = run_annex_availability(_project_or_exit(args), export_data_from_args(args))
+    result = run_annex_availability(project := _project_or_exit(args), _export_data(project, args))
     _print_result(result, args, "Availability checked")
 
 

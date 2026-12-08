@@ -17,6 +17,7 @@ def add_export_filter_flags(parser) -> None:
     parser.add_argument("--no-code", action="store_true", help="Leave out code/")
     parser.add_argument("--include-analysis", action="store_true", help="Also export the analysis folder")
     parser.add_argument("--exclude-subject", action="append", metavar="SUB", help="Leave out a subject (repeatable)")
+    parser.add_argument("--where", action="append", metavar="COLUMN=VALUE[,VALUE]", help="Export only the subjects whose participants.tsv column has one of the values (repeatable; all terms must match)")
     parser.add_argument("--exclude-session", action="append", metavar="SES", help="Leave out a session (repeatable)")
     parser.add_argument("--exclude-modality", action="append", metavar="MODALITY", help="Leave out a modality (repeatable)")
     parser.add_argument("--exclude-acq", action="append", metavar="MODALITY=LABEL", help="Leave out an acq label of a modality (repeatable)")
@@ -1485,6 +1486,12 @@ def build_prism_tools_parsers(
         help="Optional comma-separated session list (e.g., 'ses-1,ses-2' or '1,2'). Default: all sessions.",
     )
     parser_deriv_surveys.add_argument(
+        "--where",
+        action="append",
+        metavar="COLUMN=VALUE[,VALUE]",
+        help="Only subjects whose participants.tsv column has one of the values (e.g., 'cohort=2026'). Repeat to combine (AND). Default: all subjects.",
+    )
+    parser_deriv_surveys.add_argument(
         "--format",
         default="flat",
         choices=["prism", "flat", "csv", "xlsx", "sav", "save"],
@@ -1598,6 +1605,12 @@ def build_prism_tools_parsers(
         help="Optional comma-separated session list (e.g., 'ses-1,ses-2' or '1,2'). Default: all sessions.",
     )
     parser_deriv_biometrics.add_argument(
+        "--where",
+        action="append",
+        metavar="COLUMN=VALUE[,VALUE]",
+        help="Only subjects whose participants.tsv column has one of the values (e.g., 'cohort=2026'). Repeat to combine (AND). Default: all subjects.",
+    )
+    parser_deriv_biometrics.add_argument(
         "--format",
         default="flat",
         choices=["prism", "flat", "csv", "xlsx", "sav", "save"],
@@ -1626,6 +1639,11 @@ def build_prism_tools_parsers(
         action="store_false",
         default=True,
         help="In combined exports, keep raw item variables bare where possible; score columns remain recipe-prefixed",
+    )
+    parser_deriv_biometrics.add_argument(
+        "--boilerplate",
+        action="store_true",
+        help="Generate a scientific methods boilerplate describing the scoring logic",
     )
     parser_deriv_biometrics.add_argument(
         "--missing-policy",
@@ -1734,6 +1752,10 @@ def build_prism_tools_parsers(
         if _name != "load":
             _p.add_argument("--include-global", action="store_true", help="Also offer the global template library")
 
+    _p = recipes_subparsers.add_parser(
+        "where-options", help="The participants.tsv columns and values --where can select (JSON)"
+    )
+    _p.add_argument("--prism", required=True, help="PRISM dataset root (contains participants.tsv)")
     _p = recipes_subparsers.add_parser("formula-check", help="Evaluate a score formula on sample values (JSON)")
     _p.add_argument("--formula", required=True, help="Formula, e.g. 'max({a}, {b}) + {c}'")
     _p.add_argument("--items", default="", help="Comma-separated item names the score lists")
