@@ -14,7 +14,7 @@ from pathlib import Path
 
 from src import __version__
 from src.project_root import resolve_project_root_path
-from src.recent_projects import recent_project_paths
+from src.recent_projects import forget_missing_recent, recent_project_paths
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +40,11 @@ def mark_project(path: str | Path) -> tuple[str, str]:
 def mark_recent_projects() -> list[tuple[str, str, str]]:
     """``(path, status, reason)`` for each recent project: `project mark --recent`, and Studio at start-up.
 
-    A project that cannot be reached (unmounted drive, no access) is logged and left out. Never raises.
+    A project whose folder is gone is forgotten from the recent list; one that cannot be checked
+    (no access) is logged and left out. Never raises.
     """
+    for gone in forget_missing_recent():
+        logger.info("Recent project forgotten, folder not found: %s", gone)
     results = []
     for path in recent_project_paths():
         try:
