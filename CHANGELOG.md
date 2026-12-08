@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   silently against the latest schema.
 
 ### Fixed
+- **The "NeuroBagel Harmonize To" list shows each diagnosis once.** Healthy Control, Patient and Schizophrenia were
+  listed two or three times (one entry per spelling of the code); the other spellings are now aliases of one level.
 - **Anonymised `.xlsx` exports no longer fail on Windows.** Reading the workbook left it open until Python's garbage
   collector ran, so moving the finished export out of its staging folder could fail with `PermissionError [WinError 32]`.
   The workbook is read in one call that closes the file (the SPSS CI job now runs the xlsx cases on Windows too).
