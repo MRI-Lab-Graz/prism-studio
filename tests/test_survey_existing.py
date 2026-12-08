@@ -187,11 +187,42 @@ def test_content_fingerprint_ignores_ids_typing_and_column_order():
     assert content_fingerprint(a, cols) != content_fingerprint({**a, "q1": "2"}, cols)
 
 
-def test_copy_of_finds_the_same_answers_under_another_subject(tmp_path):
-    from src.survey_existing import content_fingerprint
+def _answers(values):
+    return {f"q{i}": v for i, v in enumerate(values, 1)}
 
-    fp = content_fingerprint({"q1": "3", "q2": "4"}, ["q1", "q2"])
-    record_imports(tmp_path, tmp_path, [("sub-1", "ses-1", fp)])
+
+def _store(root, sub, values, ses="ses-1"):
+    cols = [f"q{i}" for i in range(1, len(values) + 1)]
+    record_imports(root, root, [(sub, ses, ("x",))], answers=(cols, {(sub, ses): [str(v) for v in values]}))
+
+
+def test_an_identical_response_of_another_subject_is_a_copy_with_similarity_one(tmp_path):
+    _store(tmp_path, "sub-1", [3, 4])
     idx = ImportIndex(tmp_path)
-    assert idx.copy_of("sub-2", fp) == ("sub-1", "ses-1")
-    assert idx.copy_of("sub-1", fp) is None  # the same subject is a double import, not a copy
+    assert idx.most_similar("sub-2", _answers(["3", "4"])) == ("sub-1", "ses-1", 1.0)
+    assert idx.most_similar("sub-1", _answers(["3", "4"])) is None  # same subject: a double import, not a copy
+
+
+def test_a_response_with_one_changed_answer_of_twelve_is_a_near_copy(tmp_path):
+    _store(tmp_path, "sub-1", [1] * 12)
+    idx = ImportIndex(tmp_path)
+    assert idx.most_similar("sub-2", _answers(["1"] * 11 + ["2"])) == ("sub-1", "ses-1", 0.92)
+    assert idx.most_similar("sub-2", _answers(["1"] * 9 + ["2"] * 3)) is None  # 75 %: below the threshold
+
+
+def test_a_short_questionnaire_is_only_flagged_when_identical(tmp_path):
+    _store(tmp_path, "sub-1", [1, 1, 1, 1, 1])
+    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(["1", "1", "1", "1", "2"])) is None
+
+
+def test_unanswered_items_do_not_count_as_agreement(tmp_path):
+    _store(tmp_path, "sub-1", ["n/a"] * 12)
+    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(["n/a"] * 12)) is None
+
+
+def test_forgetting_a_slot_forgets_its_answers(tmp_path):
+    from src.survey_existing import forget_imports
+
+    _store(tmp_path, "sub-1", [3, 4])
+    forget_imports(tmp_path, subject="sub-1", session="ses-1")
+    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(["3", "4"])) is None

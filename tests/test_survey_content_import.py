@@ -43,6 +43,6 @@ def test_the_same_answers_under_another_id_are_reported_as_a_suspected_copy(tmp_
 
     assert result.existing_summary["new"] == 2  # still imported: coincidence is possible
     assert result.existing_summary["suspected_copies"] == [
-        {"subject": "sub-c", "session": "ses-1", "same_as": "sub-a", "same_as_session": "ses-1"}
+        {"subject": "sub-c", "session": "ses-1", "same_as": "sub-a", "same_as_session": "ses-1", "similarity": 1.0}
     ]
     assert any("same answers" in w for w in result.conversion_warnings)

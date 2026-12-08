@@ -1013,3 +1013,50 @@ def test_a_bad_missing_value_policy_gets_the_same_message_in_the_cli_and_in_stud
     _, _, cli_error, studio_error = _run_both_recipes(tmp_path, capsys, **options)
 
     assert cli_error and cli_error == studio_error
+
+
+def _twelve_item_world(tmp_path):
+    project = tmp_path / "proj"
+    library = project / "code" / "library" / "survey"
+    library.mkdir(parents=True)
+    template = complete({
+        "Technical": {"StimulusType": "Questionnaire", "FileFormat": "tsv", "Language": "en"},
+        "Study": {"TaskName": "pss", "OriginalName": "pss", "LicenseID": "Other", "License": ""},
+        "Metadata": {"SchemaVersion": "1.1.1", "CreationDate": "2026-10-01", "Creator": "t"},
+        **{f"PSS{i}": {"Description": "Question", "Levels": {"0": "never", "1": "often"}} for i in range(1, 13)},
+    }, "pss")
+    (library / "survey-pss.json").write_text(json.dumps(template), encoding="utf-8")
+    (project / "project.json").write_text(json.dumps(READY_PROJECT), encoding="utf-8")
+    return project
+
+
+def _table(tmp_path, name, rows):
+    path = tmp_path / name
+    head = "ID," + ",".join(f"PSS{i}" for i in range(1, 13))
+    path.write_text(head + "\n" + "\n".join(f"{sub}," + ",".join(map(str, v)) for sub, v in rows) + "\n", encoding="utf-8")
+    return path
+
+
+def test_skipping_existing_and_flagging_copies_is_the_same_in_the_cli_and_in_studio(tmp_path, capsys):
+    project = _twelve_item_world(tmp_path)
+    twin = tmp_path / "twin"
+    shutil.copytree(project, twin)
+    a, e = [0, 1] * 6, [1] * 12
+    first = _table(tmp_path, "first.csv", [("sub-a", a), ("sub-e", e)])
+    again = _table(tmp_path, "again.csv", [
+        ("sub-a", a), ("sub-c", a), ("sub-d", a[:-1] + [0]), ("sub-f", [0] * 6 + [1] * 6),
+    ])
+    for table, extra in ((first, {}), (again, {"skip_existing": True, "force": False})):
+        cmd_survey_convert(_cli_args(project, table, **{k: v for k, v in {"skip_existing": extra.get("skip_existing"), "force": extra.get("force", True)}.items() if v is not None}))
+        result = _studio_convert(twin, table, **extra)
+    cli_out = capsys.readouterr().out
+
+    ledger = "code/survey_imports.json"
+    assert (project / ledger).read_text() == (twin / ledger).read_text()
+    assert _written(project) == _written(twin)
+    summary = result.existing_summary
+    assert summary["already_imported"] == 1 and summary["new"] == 3
+    assert [(c["subject"], c["same_as"], c["similarity"]) for c in summary["suspected_copies"]] == [
+        ("sub-c", "sub-a", 1.0), ("sub-d", "sub-a", 0.92),
+    ]
+    assert all(w in cli_out for w in result.conversion_warnings if "same answers" in w)

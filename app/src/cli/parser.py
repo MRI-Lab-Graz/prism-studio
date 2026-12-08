@@ -1177,9 +1177,9 @@ def build_prism_tools_parsers(
         "--skip-existing",
         action="store_true",
         help=(
-            "Only import what is new: skip LimeSurvey responses already in the output "
-            "project (matched by their record in code/survey_imports.json) and never overwrite files "
-            "that belong to a different response"
+            "Only import what is new: skip responses already in the output "
+            "project (matched by their record in code/survey_imports.json: LimeSurvey token, or the answers), never overwrite files "
+            "that belong to a different response, and report responses that copy another subject's answers"
         ),
     )
     parser_survey_convert.add_argument(

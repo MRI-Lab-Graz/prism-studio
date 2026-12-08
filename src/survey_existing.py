@@ -51,6 +51,20 @@ def content_fingerprint(row, columns) -> tuple[str, ...]:
     return ("sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest(),)
 
 
+NEAR_COPY_SIMILARITY = 0.9  # share of equal answers from which two responses look copied
+NEAR_COPY_MIN_ITEMS = 10  # fewer shared answers: only an identical response is reported (chance is too likely)
+
+
+def answers_of(row, columns) -> dict[str, str]:
+    return {c: _answer(row.get(c)) for c in columns}
+
+
+def similarity(a: dict[str, str], b: dict[str, str]) -> tuple[int, float]:
+    """(items both answered, share of them with the same answer) of two responses."""
+    shared = [c for c in a.keys() & b.keys() if "n/a" not in (a[c], b[c])]
+    return len(shared), (sum(a[c] == b[c] for c in shared) / len(shared) if shared else 0.0)
+
+
 def fingerprint_of(row, available_columns, content_columns=()) -> tuple[str, ...]:
     """LimeSurvey fingerprint when the table has those columns, else the fingerprint of the answers."""
     columns = tuple(c for c in FINGERPRINT_COLUMNS if c in set(available_columns))
@@ -66,6 +80,12 @@ def _read_ledger(root: str | Path) -> dict:
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _stored_answers(data: dict) -> dict:
+    """{columns key: {"columns": [...], "rows": {sub: {ses: [answers]}}}}"""
+    answers = data.get("answers")
+    return answers if isinstance(answers, dict) else {}
 
 
 def _load_ledger(root: str | Path) -> dict[str, dict[str, list[str]]]:
@@ -88,11 +108,13 @@ def record_imports(
     *,
     seen: dict[str, list[str]] | None = None,
     survey_id: str = "default",
+    answers: tuple[list[str], dict] | None = None,
 ) -> None:
     """Add ``(sub, ses, fingerprint)`` entries and ``seen`` responses to the project's ledger, written under ``output_root``.
 
     The GUI converts into a scratch ``output_root`` and copies it into the project,
     so the project's ledger is merged in here and the copy carries the full result.
+    ``answers`` is ``(item columns, {(sub, ses): [answer, ...]})``: kept to find copies by similarity.
     """
     data = _read_ledger(project_root)
     responses = _load_ledger(project_root)
@@ -103,10 +125,17 @@ def record_imports(
         all_seen = {}
     if seen:
         all_seen.setdefault(survey_id, {}).update(seen)
+    all_answers = _stored_answers(data)
+    if answers and answers[1]:
+        columns, rows = answers
+        key = hashlib.sha256("\0".join(columns).encode("utf-8")).hexdigest()[:12]
+        group = all_answers.setdefault(key, {"columns": list(columns), "rows": {}})
+        for (sub, ses), values in rows.items():
+            group["rows"].setdefault(sub, {})[ses] = list(values)
     path = Path(output_root) / LEDGER
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps({"version": 1, "responses": responses, "seen": all_seen}, indent=2) + "\n",
+        json.dumps({"version": 1, "responses": responses, "seen": all_seen, "answers": all_answers}, indent=2) + "\n",
         encoding="utf-8",
     )
 
@@ -124,10 +153,13 @@ def forget_imports(
     data = _read_ledger(project_root)
     slots = _load_ledger(project_root)
     forgotten: dict = {"slots": [], "seen": []}
+    answers = _stored_answers(data)
     for sub in [subject] if subject in slots else []:
         for ses in [session] if session else list(slots[sub]):
             if slots[sub].pop(ses, None) is not None:
                 forgotten["slots"].append((sub, ses))
+                for group in answers.values():
+                    (group.get("rows", {}).get(sub) or {}).pop(ses, None)
         if not slots[sub]:
             del slots[sub]
     seen = data.get("seen") if isinstance(data.get("seen"), dict) else {}
@@ -138,7 +170,7 @@ def forget_imports(
         return forgotten
     path = Path(project_root) / LEDGER
     tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps({"version": 1, "responses": slots, "seen": seen}, indent=2) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps({"version": 1, "responses": slots, "seen": seen, "answers": answers}, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, path)
     return forgotten
 
@@ -149,6 +181,12 @@ class ImportIndex:
     def __init__(self, root: str | Path):
         seen = _read_ledger(root).get("seen")
         self._seen: dict[str, dict[str, list[str]]] = seen if isinstance(seen, dict) else {}
+        self._answers = [
+            (sub, ses, dict(zip(group.get("columns", []), values)))
+            for group in _stored_answers(_read_ledger(root)).values()
+            for sub, slots in group.get("rows", {}).items()
+            for ses, values in slots.items()
+        ]
         self._by_slot: dict[tuple[str, str], tuple[str, ...]] = {
             (sub, ses): tuple(fp) for sub, slots in _load_ledger(root).items() for ses, fp in slots.items()
         }
@@ -160,12 +198,24 @@ class ImportIndex:
             None,
         )
 
-    def copy_of(self, sub: str, fingerprint) -> tuple[str, str] | None:
-        """(subject, session) of another subject holding a response with the same fingerprint."""
-        return next(
-            ((u, s) for (u, s), fp in self._by_slot.items() if u != sub and fp == fingerprint and fp),
-            None,
-        )
+    def most_similar(self, sub: str, answers: dict[str, str]) -> tuple[str, str, float] | None:
+        """(subject, session, similarity) of the stored response of another subject that ``answers`` copies best.
+
+        Identical answers always count; a near copy needs NEAR_COPY_MIN_ITEMS shared answers
+        and NEAR_COPY_SIMILARITY. ponytail: compares against every stored response, fine for thousands.
+        """
+        best = None
+        for other, ses, stored in self._answers:
+            if other == sub:
+                continue
+            shared, score = similarity(answers, stored)
+            copied = score == 1.0 or (shared >= NEAR_COPY_MIN_ITEMS and score >= NEAR_COPY_SIMILARITY)
+            if shared and copied and (best is None or score > best[2]):
+                best = (other, ses, round(score, 2))
+        return best
+
+    def remember(self, sub: str, ses: str, answers: dict[str, str]) -> None:
+        self._answers.append((sub, ses, answers))
 
     def is_seen(self, survey_id: str, key: str, state) -> bool:
         """True when this response was reviewed before and has not changed since."""
@@ -204,15 +254,20 @@ class ExistingPolicy:
         self.content_columns = tuple(content_columns)
         self._index = ImportIndex(root)
         self._verdicts: dict[tuple, set[str]] = {}
-        self._copies: dict[tuple[str, str], tuple[str, str]] = {}
+        self._copies: dict[tuple[str, str], tuple[str, str, float]] = {}
+        self._run_answers: set[tuple[str, str]] = set()
 
     def decide(self, row, sub: str, ses: str, target: str | Path) -> str:
         fp = self.fingerprint(row)
         existing = self._root / Path(target).relative_to(self._output_root)
         verdict = self._index.classify(sub, ses, fp, target_exists=existing.exists())
         self._verdicts.setdefault((sub, ses, fp), set()).add(verdict)
-        if verdict == "import" and (other := self._index.copy_of(sub, fp)):
-            self._copies[(sub, ses)] = other
+        if verdict == "import" and (sub, ses) not in self._run_answers:
+            answers = answers_of(row, self.content_columns)
+            if match := self._index.most_similar(sub, answers):
+                self._copies[(sub, ses)] = match
+            self._index.remember(sub, ses, answers)  # later rows of this file are compared with it too
+            self._run_answers.add((sub, ses))
         return verdict
 
     def fingerprint(self, row) -> tuple[str, ...]:
@@ -226,8 +281,8 @@ class ExistingPolicy:
         """Responses by outcome: new, already_imported, conflict, moved (+ unverified)."""
         out: dict = dict.fromkeys(("new", "already_imported", "conflict", "moved", "unverified"), 0)
         out["suspected_copies"] = [
-            {"subject": sub, "session": ses, "same_as": o_sub, "same_as_session": o_ses}
-            for (sub, ses), (o_sub, o_ses) in self._copies.items()
+            {"subject": sub, "session": ses, "same_as": o_sub, "same_as_session": o_ses, "similarity": score}
+            for (sub, ses), (o_sub, o_ses, score) in self._copies.items()
         ]
         details: list[dict] = []
         for (sub, ses, fp), verdicts in self._verdicts.items():
