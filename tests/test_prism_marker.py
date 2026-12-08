@@ -232,3 +232,30 @@ def test_a_save_made_while_marking_is_not_overwritten(tmp_path, monkeypatch):
 def test_studio_marks_them_at_start_up_without_waiting():
     source = (REPO / "app/prism-studio.py").read_text(encoding="utf-8")
     assert "threading.Thread(target=mark_recent_projects, daemon=True).start()" in source
+
+
+def test_start_up_forgets_recent_projects_whose_folder_is_gone(monkeypatch, tmp_path):
+    import src.recent_projects as recent
+
+    here, gone = tmp_path / "here", tmp_path / "gone"
+    here.mkdir()
+    _project(here)
+    stored = tmp_path / "recent.json"
+    stored.write_text(json.dumps([{"path": str(gone), "name": "g"}, {"path": str(here), "name": "h"}]), encoding="utf-8")
+    monkeypatch.setattr(recent, "recent_projects_file", lambda: stored)
+    assert pm.mark_recent_projects() == [(str(here), "marked", "")]
+    assert [p["path"] for p in json.loads(stored.read_text(encoding="utf-8"))] == [str(here)]
+
+
+def test_start_up_keeps_projects_on_a_drive_that_is_not_there(monkeypatch, tmp_path):
+    import src.recent_projects as recent
+
+    usb = tmp_path / "usb"  # not mounted: no folder at all
+    empty_mount = tmp_path / "mnt"  # a mount point without its drive: an empty folder
+    empty_mount.mkdir()
+    entries = [{"path": str(usb / "study")}, {"path": str(empty_mount / "study")}]
+    stored = tmp_path / "recent.json"
+    stored.write_text(json.dumps(entries), encoding="utf-8")
+    monkeypatch.setattr(recent, "recent_projects_file", lambda: stored)
+    assert recent.forget_missing_recent() == []
+    assert json.loads(stored.read_text(encoding="utf-8")) == entries
