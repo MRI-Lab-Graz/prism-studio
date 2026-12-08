@@ -45,7 +45,7 @@ def _answer(value) -> str:
 def content_fingerprint(row, columns) -> tuple[str, ...]:
     """Fingerprint of a response by its answers (no ID, date or token): for tables without LimeSurvey columns.
 
-    ponytail: any change in the set of item columns gives a new fingerprint; near-copies are not found here.
+    ponytail: any change in the set of item columns gives a new fingerprint (near-copies: ``similarity``).
     """
     payload = json.dumps([[c, _answer(row.get(c))] for c in sorted(columns)], ensure_ascii=False)
     return ("sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest(),)
@@ -210,7 +210,7 @@ class ImportIndex:
                 continue
             shared, score = similarity(answers, stored)
             copied = score == 1.0 or (shared >= NEAR_COPY_MIN_ITEMS and score >= NEAR_COPY_SIMILARITY)
-            if shared and copied and (best is None or score > best[2]):
+            if copied and (best is None or score > best[2]):
                 best = (other, ses, round(score, 2))
         return best
 

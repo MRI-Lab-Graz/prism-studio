@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 SURVEY_DATE_COLUMN = "SurveyStartDate"
-# Import ledger with each response's start date, seed and LimeSurvey token (src/survey_existing.py).
+# Import ledger with each response's start date, seed, LimeSurvey token and answers (src/survey_existing.py).
 IMPORT_LEDGER_PARTS = ("code", "survey_imports.json")
 
 

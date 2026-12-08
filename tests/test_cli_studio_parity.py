@@ -1047,7 +1047,7 @@ def test_skipping_existing_and_flagging_copies_is_the_same_in_the_cli_and_in_stu
         ("sub-a", a), ("sub-c", a), ("sub-d", a[:-1] + [0]), ("sub-f", [0] * 6 + [1] * 6),
     ])
     for table, extra in ((first, {}), (again, {"skip_existing": True, "force": False})):
-        cmd_survey_convert(_cli_args(project, table, **{k: v for k, v in {"skip_existing": extra.get("skip_existing"), "force": extra.get("force", True)}.items() if v is not None}))
+        cmd_survey_convert(_cli_args(project, table, **({"force": True} | extra)))
         result = _studio_convert(twin, table, **extra)
     cli_out = capsys.readouterr().out
 
