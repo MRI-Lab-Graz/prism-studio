@@ -28,9 +28,11 @@ def _pairs(tmp_path, subjects, **kw):
 
 
 def test_only_the_id_changed_is_found_across_participants_and_survey(tmp_path):
-    pairs = _pairs(tmp_path, {"sub-x": (DEMO, ANSWERS, "1"), "sub-y": (DEMO, ANSWERS, "1")})
-    assert pairs == [{"subject": "sub-y", "same_as": "sub-x", "similarity": 1.0, "shared": 16,
-                      "compared": ["participants", "ses-1_task-pss"]}]
+    [pair] = _pairs(tmp_path, {"sub-x": (DEMO, ANSWERS, "1"), "sub-y": (DEMO, ANSWERS, "1")})
+    message = pair.pop("message")
+    assert pair == {"subject": "sub-y", "same_as": "sub-x", "similarity": 1.0, "shared": 16,
+                    "compared": ["participants", "ses-1_task-pss"]}
+    assert message.startswith("sub-y copies sub-x: 100% of 16 shared answers agree (participants, ses-1_task-pss).")
 
 
 def test_demographics_and_a_short_survey_count_together_towards_the_minimum(tmp_path):

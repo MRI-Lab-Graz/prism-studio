@@ -15,6 +15,27 @@ from .conversion_request_helpers import removed_alias_file_response
 _survey_convert_job_store = ConversionJobStore(log_level_key="level")
 
 
+def _add_conversion_warnings(validation_result: dict, filename: str, warnings: list[str]) -> None:
+    """Show conversion warnings with the validation result (grouped when it is a formatted report)."""
+    if not warnings:
+        return
+    validation_result.setdefault("warnings", [])
+    if "formatted" not in validation_result:
+        validation_result["warnings"].extend(warnings)
+        return
+    validation_result["warnings"].append(
+        {
+            "code": "CONVERSION",
+            "message": "Conversion Warnings",
+            "description": "Issues encountered during data conversion",
+            "files": [{"file": filename, "message": warning} for warning in warnings],
+            "count": len(warnings),
+        }
+    )
+    if "summary" in validation_result:
+        validation_result["summary"]["total_warnings"] += len(warnings)
+
+
 def handle_api_survey_convert_validate(
     *,
     convert_survey_file_to_prism_dataset,
@@ -582,28 +603,7 @@ def handle_api_survey_convert_validate(
                     f"Validation error: {str(validation_error)}"
                 )
 
-        if conversion_warnings:
-            if "warnings" not in validation_result:
-                validation_result["warnings"] = []
-
-            if "formatted" in validation_result:
-                conv_group = {
-                    "code": "CONVERSION",
-                    "message": "Conversion Warnings",
-                    "description": "Issues encountered during data conversion",
-                    "files": [
-                        {"file": filename, "message": warning}
-                        for warning in conversion_warnings
-                    ],
-                    "count": len(conversion_warnings),
-                }
-                validation_result["warnings"].append(conv_group)
-                if "summary" in validation_result:
-                    validation_result["summary"]["total_warnings"] += len(
-                        conversion_warnings
-                    )
-            else:
-                validation_result["warnings"].extend(conversion_warnings)
+        _add_conversion_warnings(validation_result, filename, conversion_warnings)
 
         recipe_offset_sync_summary: dict[str, list[str]] | None = None
         datalad_copy = None
@@ -626,6 +626,7 @@ def handle_api_survey_convert_validate(
             copied_output_paths = project_save.output_paths
             datalad_copy = project_save.datalad
             recipe_offset_sync_summary = project_save.recipe_offset_summary
+            _add_conversion_warnings(validation_result, filename, project_save.warnings)  # suspected copies
         else:
             copied_output_paths = []
 
@@ -1436,28 +1437,7 @@ def _run_survey_convert_validate_job(
                     f"Validation error: {str(validation_error)}"
                 )
 
-        if conversion_warnings:
-            if "warnings" not in validation_result:
-                validation_result["warnings"] = []
-
-            if "formatted" in validation_result:
-                conv_group = {
-                    "code": "CONVERSION",
-                    "message": "Conversion Warnings",
-                    "description": "Issues encountered during data conversion",
-                    "files": [
-                        {"file": filename, "message": warning}
-                        for warning in conversion_warnings
-                    ],
-                    "count": len(conversion_warnings),
-                }
-                validation_result["warnings"].append(conv_group)
-                if "summary" in validation_result:
-                    validation_result["summary"]["total_warnings"] += len(
-                        conversion_warnings
-                    )
-            else:
-                validation_result["warnings"].extend(conversion_warnings)
+        _add_conversion_warnings(validation_result, filename, conversion_warnings)
 
         recipe_offset_sync_summary: dict[str, list[str]] | None = None
         datalad_copy = None
@@ -1481,6 +1461,7 @@ def _run_survey_convert_validate_job(
             copied_output_paths = project_save.output_paths
             datalad_copy = project_save.datalad
             recipe_offset_sync_summary = project_save.recipe_offset_summary
+            _add_conversion_warnings(validation_result, filename, project_save.warnings)  # suspected copies
         else:
             copied_output_paths = []
 

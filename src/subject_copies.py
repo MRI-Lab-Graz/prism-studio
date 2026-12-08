@@ -48,10 +48,18 @@ def _subject_fields(root: Path) -> dict[str, dict[str, str]]:
     return fields
 
 
+def describe_copy(pair: dict) -> str:
+    """One line for a suspected copy, the same in the CLI and in Studio."""
+    return (
+        f"{pair['subject']} copies {pair['same_as']}: {pair['similarity']:.0%} of {pair['shared']} shared answers "
+        f"agree ({', '.join(pair['compared'])}). A copy, or a coincidence: please check the source data."
+    )
+
+
 def find_subject_copies(project_root: str | Path) -> dict:
     """Pairs of subjects that agree on NEAR_COPY_SIMILARITY of at least NEAR_COPY_MIN_ITEMS shared answers.
 
-    ``{"subjects": n, "pairs": [{"subject", "same_as", "similarity", "shared", "compared"}]}``, ``compared`` being
+    ``{"subjects": n, "pairs": [{"subject", "same_as", "similarity", "shared", "compared", "message"}]}``, ``compared`` being
     the sources (participants, session_task) in which the two agree. A person who appears in two sessions is one subject.
     ponytail: every pair is compared (numpy, fine for thousands of subjects).
     """
@@ -73,6 +81,7 @@ def find_subject_copies(project_root: str | Path) -> dict:
         for k in np.nonzero((shared >= NEAR_COPY_MIN_ITEMS) & (equal >= NEAR_COPY_SIMILARITY * shared))[0]:
             j = i + 1 + int(k)
             agree = sorted({keys[c].split("/")[0] for c in np.nonzero(same[k])[0]}, key=lambda s: (s != "participants", s))
-            pairs.append({"subject": subjects[j], "same_as": subjects[i], "similarity": round(float(equal[k] / shared[k]), 2),
-                          "shared": int(shared[k]), "compared": agree})
+            pair = {"subject": subjects[j], "same_as": subjects[i], "similarity": round(float(equal[k] / shared[k]), 2),
+                    "shared": int(shared[k]), "compared": agree}
+            pairs.append({**pair, "message": describe_copy(pair)})
     return {"subjects": len(subjects), "pairs": pairs}

@@ -820,12 +820,8 @@ def cmd_participants_copies(args) -> None:
         _emit_json(result)
         return
     for pair in result["pairs"]:
-        print(
-            f"{pair['subject']} = {pair['same_as']}: {pair['similarity']:.0%} of {pair['shared']} shared answers "
-            f"agree ({', '.join(pair['compared'])})"
-        )
-    print(f"{len(result['pairs'])} suspected copy(ies) among {result['subjects']} subject(s). "
-          "A copy, or a coincidence: please check the source data.")
+        print(pair["message"])
+    print(f"{len(result['pairs'])} suspected copy(ies) among {result['subjects']} subject(s).")
 
 
 def cmd_participants_save_mapping(args) -> None:

@@ -28,6 +28,7 @@ import {
     effectiveSelectedCase,
 } from './participants-replace-policy.js';
 import { createParticipantsMergeSummaryController } from './participants-merge-summary.js';
+import { initParticipantsCopiesCheck } from './participants-copies.js';
 import {
     appendScreeningOnlyIds,
     defaultScreeningTicks,
@@ -41,6 +42,7 @@ import {
 } from './participants-merge-decision-payload.js';
 
 export function initParticipants() {
+    initParticipantsCopiesCheck();
     const participantsPanel = document.getElementById('participants-panel');
     if (!participantsPanel) return;
     // null = no choice offered (the group column is left alone); else the ticked participant ids
