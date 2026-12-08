@@ -383,3 +383,18 @@ def test_saving_does_not_look_for_copies_outside_surveys(world):
 
     _twelve_item_world(world, ANSWERS, ANSWERS)
     assert _save(world, modality="biometrics").warnings == []
+
+
+def test_a_failing_copy_check_never_fails_a_saved_import(world, monkeypatch):
+    import src.subject_copies as subject_copies
+
+    def broken(_root):
+        raise OSError("unreadable")
+
+    monkeypatch.setattr(subject_copies, "find_subject_copies", broken)
+    logged = []
+
+    result = _save(world, log_fn=lambda message, level="info": logged.append((level, message)))
+
+    assert (world[0] / "task-pss_survey.json").exists()
+    assert result.warnings == [] and any(level == "warning" and "copied subjects" in m for level, m in logged)

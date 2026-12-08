@@ -165,8 +165,13 @@ def _warn_about_copies(project_root: Path, saved: ProjectSave, log) -> None:
     """Warn about arrived subjects whose participants row and survey answers copy another subject's."""
     from src.subject_copies import find_subject_copies
 
-    arrived = {part for path in saved.output_paths for part in path.relative_to(project_root).parts if part.startswith("sub-")}
-    for pair in find_subject_copies(project_root)["pairs"]:
+    try:  # a hint must never fail an import that was already saved
+        arrived = {part for path in saved.output_paths for part in path.relative_to(project_root).parts if part.startswith("sub-")}
+        pairs = find_subject_copies(project_root)["pairs"]
+    except Exception as error:  # noqa: BLE001
+        log(f"Could not check for copied subjects: {error}", "warning")
+        return
+    for pair in pairs:
         if arrived & {pair["subject"], pair["same_as"]}:
             saved.warnings.append(pair["message"])
             log(saved.warnings[-1], "warning")
