@@ -968,7 +968,8 @@ def _run_both_recipes(tmp_path, capsys, **options):
         cmd_recipes_surveys(SimpleNamespace(
             prism=str(cli_project), repo=str(tmp_path), recipes=str(recipes), survey=None, sessions=None,
             format="csv", lang="en", layout="long", anonymized=False, mask_questions=False,
-            id_length=8, random_ids=False, **{k: v for k, v in options.items() if k.startswith("missing")},
+            id_length=8, random_ids=False, where=options.get("where"),
+            **{k: v for k, v in options.items() if k.startswith("missing")},
         ))
         cli_error = None
     except SystemExit:
@@ -1013,3 +1014,43 @@ def test_a_bad_missing_value_policy_gets_the_same_message_in_the_cli_and_in_stud
     _, _, cli_error, studio_error = _run_both_recipes(tmp_path, capsys, **options)
 
     assert cli_error and cli_error == studio_error
+
+
+def test_where_selects_the_same_subjects_in_the_cli_and_in_studio(tmp_path, capsys):
+    """`--where cohort=2026` (CLI) and the Studio `where` list write the same files, and only for that cohort."""
+    import src.recipes_surveys  # noqa: F401  (the run is imported lazily)
+
+    cli_project, studio_project, recipes = _missing_policy_projects(tmp_path)
+    ids = [p.name for p in sorted(cli_project.glob("sub-*"))]
+    table = "participant_id\tcohort\n" + "".join(f"{i}\t{2026 if n == 0 else 2027}\n" for n, i in enumerate(ids))
+    for project in (cli_project, studio_project):
+        (project / "participants.tsv").write_text(table, encoding="utf-8")
+
+    from flask import Flask
+
+    from src.cli.commands.recipes import cmd_recipes_surveys
+    from src.web.blueprints.tools_recipes_surveys_handlers import handle_api_recipes_surveys
+
+    cmd_recipes_surveys(SimpleNamespace(
+        prism=str(cli_project), repo=str(tmp_path), recipes=str(recipes), survey=None, sessions=None,
+        format="csv", lang="en", layout="long", anonymized=False, mask_questions=False,
+        id_length=8, random_ids=False, where=["cohort=2026"],
+    ))
+    app = Flask(__name__, root_path=str(Path(__file__).resolve().parents[1] / "app"))
+    with app.app_context():
+        response = handle_api_recipes_surveys({
+            "dataset_path": str(studio_project), "recipe_dir": str(recipes), "modality": "survey",
+            "format": "csv", "where": ["cohort=2026"],
+        })
+    assert not (response.get_json() if hasattr(response, "get_json") else response[0].get_json()).get("error")
+
+    def _files(project):
+        return {
+            name: re.sub(r'"GeneratedOn": "[^"]*"', '"GeneratedOn": "-"', text)
+            for name, text in _tree(project / "derivatives").items()
+        }
+
+    cli_files = _files(cli_project)
+    assert cli_files == _files(studio_project)
+    data = "".join(text for name, text in cli_files.items() if name.endswith(".csv"))
+    assert ids[0] in data and ids[1] not in data
