@@ -651,6 +651,7 @@ def _record_imported_responses(
     existing_policy=None,
     all_responses=None,
     survey_id: str = "default",
+    content_columns=(),
 ) -> None:
     """Remember the file's responses in the project's ``code/survey_imports.json`` ledger.
 
@@ -659,14 +660,12 @@ def _record_imported_responses(
     (``all_responses``, finished or not) is also marked as seen, so the review table can show
     only new data next time.
     """
-    from src.survey_existing import FINGERPRINT_COLUMNS, record_imports, row_fingerprint, seen_entry
+    from src.survey_existing import answers_of, fingerprint_of, record_imports, seen_entry
 
-    columns = tuple(c for c in FINGERPRINT_COLUMNS if c in df.columns)
-    if not columns:
-        return
     seen = dict(seen_entry(row) for _, row in all_responses.iterrows()) if all_responses is not None else None
 
     entries = []
+    stored_answers = {}
     for _, row in df.iterrows():
         sub_id = normalize_sub_fn(row[res_id_col])
         ses_id = (
@@ -678,9 +677,14 @@ def _record_imported_responses(
             row, sub_id, ses_id
         ):
             continue
-        entries.append((sub_id, ses_id, row_fingerprint(row, columns)))
+        if fp := fingerprint_of(row, df.columns, content_columns):
+            entries.append((sub_id, ses_id, fp))
+            stored_answers[(sub_id, ses_id)] = list(answers_of(row, content_columns).values())
     if entries or seen:
-        record_imports(project_root, output_root, entries, seen=seen, survey_id=survey_id)
+        record_imports(
+            project_root, output_root, entries, seen=seen, survey_id=survey_id,
+            answers=(list(content_columns), stored_answers),
+        )
 
 
 def _generate_dry_run_preview(

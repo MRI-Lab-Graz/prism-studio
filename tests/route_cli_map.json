@@ -16,6 +16,7 @@
  "conversion.api_physio_convert": "cli: physio batch-convert",
  "conversion.api_physio_rename": "cli: file-management rename-physio",
  "conversion_participants.api_participants_convert_start": "cli: participants convert",
+ "conversion_participants.api_participants_copies": "cli: participants copies",
  "conversion_participants.api_participants_detect_id": "cli: participants detect-id",
  "conversion_participants.api_participants_merge": "cli: participants merge",
  "conversion_participants.api_participants_merge_conflicts": "cli: participants merge",

@@ -105,6 +105,17 @@ def _get_session_project_root() -> Path | None:
     return _resolve_project_root_path(current_project_path)
 
 
+@conversion_participants_bp.route("/api/participants-copies", methods=["POST"])
+def api_participants_copies():
+    """Subjects whose data copies another subject's (the CLI's `participants copies`)."""
+    from src.subject_copies import find_subject_copies
+
+    project_root = _get_session_project_root()
+    if not project_root:
+        return jsonify({"error": "No project selected"}), 400
+    return jsonify(find_subject_copies(project_root))
+
+
 @conversion_participants_bp.route("/api/save-participant-mapping", methods=["POST"])
 def save_participant_mapping():
     """Save additional-variables mapping JSON file to the project library directory."""

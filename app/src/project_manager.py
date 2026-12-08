@@ -2745,7 +2745,7 @@ class ProjectManager:
         def _should_exclude_export_entry(rel_parts: tuple[str, ...], *, is_dir: bool) -> bool:
             if not rel_parts:
                 return False
-            if rel_parts == IMPORT_LEDGER_PARTS:  # response dates and LimeSurvey tokens
+            if rel_parts == IMPORT_LEDGER_PARTS:  # response dates, LimeSurvey tokens and answers
                 return True
             if not is_dir and is_code_map(rel_parts):
                 return True

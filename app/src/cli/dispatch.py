@@ -202,6 +202,8 @@ def dispatch_prism_tools(
             handlers["participants_convert"](args)
         elif args.action == "merge":
             handlers["participants_merge"](args)
+        elif args.action == "copies":
+            handlers["participants_copies"](args)
         elif args.action == "save-mapping":
             handlers["participants_save_mapping"](args)
         elif args.action == "neurobagel-schema":

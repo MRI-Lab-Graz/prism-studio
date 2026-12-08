@@ -161,6 +161,17 @@ def _stage_bidsignore(project_root: Path, staged_root: Path) -> None:
     check_and_update_bidsignore(str(staged_root), [])
 
 
+def _warn_about_copies(project_root: Path, saved: ProjectSave, log) -> None:
+    """Warn about arrived subjects whose participants row and survey answers copy another subject's."""
+    from src.subject_copies import find_subject_copies
+
+    arrived = {part for path in saved.output_paths for part in path.relative_to(project_root).parts if part.startswith("sub-")}
+    for pair in find_subject_copies(project_root)["pairs"]:
+        if arrived & {pair["subject"], pair["same_as"]}:
+            saved.warnings.append(pair["message"])
+            log(saved.warnings[-1], "warning")
+
+
 def save_conversion_to_project(
     *,
     project_root,
@@ -202,6 +213,7 @@ def save_conversion_to_project(
 
     suffix = Path(source_name).suffix.lower()
     if modality == "survey":
+        _warn_about_copies(project_root, saved, log)
         saved.removed_stale = cleanup_stale_tool_limesurvey_sidecars(
             copied_output_paths=saved.output_paths,
             source_suffix=suffix,

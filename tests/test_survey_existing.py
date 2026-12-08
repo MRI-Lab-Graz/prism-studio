@@ -175,3 +175,72 @@ def test_forget_clears_a_subjects_slots_and_the_seen_responses(tmp_path):
     assert ledger["seen"] == {"9": {"1": ["", "5"]}}
     assert forget_imports(tmp_path, subject="sub-1")["slots"] == [("sub-1", "ses-1")]  # whole subject
     assert "sub-1" not in json.loads((tmp_path / LEDGER).read_text(encoding="utf-8"))["responses"]
+
+
+def test_content_fingerprint_ignores_ids_typing_and_column_order():
+    from src.survey_existing import content_fingerprint
+
+    a = {"id": "s1", "q1": "3", "q2": 4.0, "q3": None}
+    b = {"q3": "", "q2": "4", "q1": " 3 ", "id": "other"}
+    cols = ["q1", "q2", "q3"]
+    assert content_fingerprint(a, cols) == content_fingerprint(b, cols[::-1])
+    assert content_fingerprint(a, cols) != content_fingerprint({**a, "q1": "2"}, cols)
+
+
+def _answers(values):
+    return {f"q{i}": v for i, v in enumerate(values, 1)}
+
+
+def _store(root, sub, values, ses="ses-1"):
+    cols = [f"q{i}" for i in range(1, len(values) + 1)]
+    record_imports(root, root, [(sub, ses, ("x",))], answers=(cols, {(sub, ses): [str(v) for v in values]}))
+
+
+TWELVE = [1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3]
+
+
+def test_an_identical_response_of_another_subject_is_a_copy_with_similarity_one(tmp_path):
+    _store(tmp_path, "sub-1", TWELVE)
+    idx = ImportIndex(tmp_path)
+    assert idx.most_similar("sub-2", _answers(map(str, TWELVE))) == ("sub-1", "ses-1", 1.0)
+    assert idx.most_similar("sub-1", _answers(map(str, TWELVE))) is None  # same subject: a double import, not a copy
+
+
+def test_a_response_with_one_changed_answer_of_twelve_is_a_near_copy(tmp_path):
+    _store(tmp_path, "sub-1", [1] * 12)
+    idx = ImportIndex(tmp_path)
+    assert idx.most_similar("sub-2", _answers(["1"] * 11 + ["2"])) == ("sub-1", "ses-1", 0.92)
+    assert idx.most_similar("sub-2", _answers(["1"] * 9 + ["2"] * 3)) is None  # 75 %: below the threshold
+
+
+def test_a_short_questionnaire_is_never_flagged_even_when_identical(tmp_path):
+    _store(tmp_path, "sub-1", [1, 1, 1, 1, 1])
+    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(["1"] * 5)) is None
+
+
+def test_unanswered_items_do_not_count_as_agreement(tmp_path):
+    _store(tmp_path, "sub-1", ["n/a"] * 12)
+    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(["n/a"] * 12)) is None
+
+
+def test_forgetting_a_slot_forgets_its_answers(tmp_path):
+    from src.survey_existing import forget_imports
+
+    _store(tmp_path, "sub-1", TWELVE)
+    forget_imports(tmp_path, subject="sub-1", session="ses-1")
+    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(map(str, TWELVE))) is None
+
+
+def test_reimporting_with_other_item_columns_replaces_the_old_answers(tmp_path):
+    _store(tmp_path, "sub-1", [1] * 12)
+    record_imports(tmp_path, tmp_path, [("sub-1", "ses-1", ("x",))],
+                   answers=([f"z{i}" for i in range(12)], {("sub-1", "ses-1"): ["2"] * 12}))
+    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(["1"] * 12)) is None
+
+
+def test_the_same_answers_in_a_later_session_are_new_data_not_a_moved_response(tmp_path):
+    from src.survey_existing import content_fingerprint
+
+    fp = content_fingerprint({"q1": "3"}, ["q1"])
+    record_imports(tmp_path, tmp_path, [("sub-1", "ses-1", fp)])
+    assert ImportIndex(tmp_path).classify("sub-1", "ses-2", fp, target_exists=False) == "import"

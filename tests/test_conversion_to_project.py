@@ -348,3 +348,38 @@ def test_a_project_without_dataset_description_gets_the_staged_one(world):
     _save(world)
     assert (project / "dataset_description.json").read_text(encoding="utf-8") == PLACEHOLDER_DD
 
+
+
+def _twelve_item_world(world, existing_answers, new_answers):
+    from tests.test_subject_copies import ITEMS, _project
+
+    project, staged, _source = world
+    _project(project, {"sub-x": ({}, existing_answers, "1")}, demo_columns=())
+    folder = staged / "sub-001" / "ses-1" / "survey"
+    (folder / "sub-001_ses-1_task-pss_survey.tsv").write_text("\t".join(ITEMS) + "\n" + "\t".join(map(str, new_answers)) + "\n")
+
+
+def test_saving_warns_when_a_new_subject_copies_one_already_in_the_project(world):
+    from tests.test_subject_copies import ANSWERS
+
+    _twelve_item_world(world, ANSWERS, ANSWERS)
+    logged = []
+
+    result = _save(world, log_fn=lambda message, level="info": logged.append((level, message)))
+
+    [warning] = [m for level, m in logged if level == "warning" and "sub-001" in m]
+    assert "sub-x" in warning and "100%" in warning and result.warnings == [warning]
+
+
+def test_saving_says_nothing_about_copies_for_different_answers(world):
+    from tests.test_subject_copies import ANSWERS
+
+    _twelve_item_world(world, ANSWERS, [3, 1, 2] * 4)
+    assert _save(world).warnings == []
+
+
+def test_saving_does_not_look_for_copies_outside_surveys(world):
+    from tests.test_subject_copies import ANSWERS
+
+    _twelve_item_world(world, ANSWERS, ANSWERS)
+    assert _save(world, modality="biometrics").warnings == []

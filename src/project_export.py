@@ -665,7 +665,7 @@ def export_project(
                     continue
                 if is_code_map(Path(arc_prefix, *rel_parts, filename).parts):
                     continue
-                # The import ledger holds response start dates and LimeSurvey tokens.
+                # The import ledger holds response start dates, LimeSurvey tokens and answers.
                 if Path(arc_prefix, *rel_parts, filename).parts == IMPORT_LEDGER_PARTS:
                     continue
                 # Session logs record absolute paths and usernames.

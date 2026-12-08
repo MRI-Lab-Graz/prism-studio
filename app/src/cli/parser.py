@@ -434,6 +434,13 @@ def build_prism_tools_parsers(
         "--json", action="store_true", help="Emit machine-readable JSON"
     )
 
+    parser_participants_copies = participants_subparsers.add_parser(
+        "copies",
+        help="Find subjects whose participants row and survey answers copy another subject's (only the ID changed)",
+    )
+    parser_participants_copies.add_argument("--project", help="Project root (default: current directory)")
+    parser_participants_copies.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+
     parser_participants_save_mapping = participants_subparsers.add_parser(
         "save-mapping",
         help="Save participants_mapping.json into the project or a library directory",
@@ -1178,9 +1185,9 @@ def build_prism_tools_parsers(
         "--skip-existing",
         action="store_true",
         help=(
-            "Only import what is new: skip LimeSurvey responses already in the output "
-            "project (matched by their record in code/survey_imports.json) and never overwrite files "
-            "that belong to a different response"
+            "Only import what is new: skip responses already in the output "
+            "project (matched by their record in code/survey_imports.json: LimeSurvey token, or the answers), never overwrite files "
+            "that belong to a different response, and report responses that copy another subject's answers"
         ),
     )
     parser_survey_convert.add_argument(

@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Tables imported twice, and copied subjects, are recognised.** `survey convert --skip-existing` now also skips an
+  Excel/CSV table whose answers are already in the project (matched by their answers, not a LimeSurvey token). A
+  subject whose answers agree on 90% or more of at least 10 shared answers with another subject is reported as a
+  suspected copy (still imported). `participants copies --project` and the "Check for copied subjects" button on the
+  participants page compare whole subjects, participants.tsv columns and survey answers together (only the ID
+  changed); saving a survey import into a project warns about the same.
 - **Score only some subjects: `recipes surveys|biometrics --where column=value[,value]`.** Any participants.tsv column
   works (e.g. `cohort`, `site`); values of one column are alternatives, several `--where` terms must all match. A filter
   that matches nobody stops with an error. The Recipes page has the same choice ("Subjects": pick a column, then its
