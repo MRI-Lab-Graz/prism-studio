@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   works (e.g. `cohort`, `site`); values of one column are alternatives, several `--where` terms must all match. A filter
   that matches nobody stops with an error. The Recipes page has the same choice ("Subjects": pick a column, then its
   values; they become chips), and `recipes where-options --prism <project>` lists the columns and values it offers.
+- **Export only some subjects: `export project|folder|git-lfs|annex-availability --where column=value[,value]`.** Same
+  syntax as for recipes; every subject that is not selected is left out, next to any `--exclude-subject`. The export
+  page has the same picker under the subject list. A filter that selects nobody stops with a message.
 - **SPSS exports declare the numeric sentinel as missing and show whole numbers without decimals.** With
   `--missing-policy numeric-sentinel` the `.sav` marks the sentinel (e.g. -99) as a user-defined missing value, so SPSS
   leaves it out of statistics. Columns that hold only whole numbers get the display format `F8.0` (1, not 1.00); columns
@@ -23,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   silently against the latest schema.
 
 ### Fixed
+- **`recipes surveys --boilerplate` writes the methods text from the CLI too.** The flag was read but never passed on
+  (only Studio wrote `methods_boilerplate.md`), and a leftover call to a function that does not exist made every run
+  end with "Could not generate methods boilerplate". `recipes biometrics` now has the flag as well.
 - **The "NeuroBagel Harmonize To" list shows each diagnosis once.** Healthy Control, Patient and Schizophrenia were
   listed two or three times (one entry per spelling of the code); the other spellings are now aliases of one level.
 - **Anonymised `.xlsx` exports no longer fail on Windows.** Reading the workbook left it open until Python's garbage

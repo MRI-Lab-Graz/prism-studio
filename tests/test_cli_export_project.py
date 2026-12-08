@@ -30,7 +30,7 @@ def _args(project, **overrides):
         project=str(project), output_folder=None, no_anonymize=False, no_mask_questions=False, preset="standard",
         include_sourcedata=False, no_derivatives=False, no_code=False, include_analysis=False, exclude_subject=None,
         exclude_session=None, exclude_modality=None, exclude_acq=None, exclude_task=None, scrub_mri_json=False,
-        scrub_group=None, phenotype_bridge=False, repository_mode=None, validation_mode="ignore",
+        scrub_group=None, phenotype_bridge=False, repository_mode=None, validation_mode="ignore", where=None,
     )
     args.update(overrides)
     return SimpleNamespace(**args)
@@ -55,7 +55,7 @@ def test_the_options_the_flags_build_are_the_options_studios_page_sends(tmp_path
         "exclude_sessions": [], "exclude_modalities": [], "exclude_acq": {"anat": ["a", "b"]}, "exclude_tasks": {"func": ["rest"]},
         "scrub_mri_json": True, "scrub_mri_json_groups": ["A"], "export_phenotype_bridge": False,
         "repository_mode": "datalad_preserving", "validation_mode": "ignore",
-        "output_folder": None, "materialize_annex_content": False, "init_git_lfs_repo": True,
+        "output_folder": None, "materialize_annex_content": False, "init_git_lfs_repo": True, "where": [],
     }
 
 
@@ -88,3 +88,51 @@ def test_the_command_warns_about_scans_that_are_not_defaced_like_studios_export_
         cmd_export_project(_args(project, no_anonymize=True))
     out = capsys.readouterr().out
     assert "includes 2 anatomical scans that are not defaced" in out and "Exported to" in out  # a warning, not a block
+
+
+def _cohort_project(tmp_path: Path) -> Path:
+    project = _project(tmp_path)
+    (project / "sub-002").mkdir()
+    (project / "sub-002" / "sub-002_task-x_survey.tsv").write_text("v\n2\n", encoding="utf-8")
+    (project / "participants.tsv").write_text("participant_id\tcohort\nsub-001\t2026\nsub-002\t2027\n", encoding="utf-8")
+    return project
+
+
+def _subjects(zip_path: Path) -> set[str]:
+    return {name.split("/")[0] for name in zipfile.ZipFile(zip_path).namelist() if name.split("/")[0].startswith("sub-")}
+
+
+def test_where_exports_only_the_selected_subjects_in_the_cli_and_in_studio(tmp_path, capsys):
+    """THE RULE: `export project --where` and Studio's `where` option (one run_project_export) give the same zip."""
+    project = _cohort_project(tmp_path)
+    cmd_export_project(_args(project, no_anonymize=True, where=["cohort=2026"]))
+    cli_zip = tmp_path / eo.export_zip_name("study", False, "standard")
+    assert _subjects(cli_zip) == {"sub-001"}
+
+    studio_zip = tmp_path / "studio.zip"
+    eo.run_project_export(project, studio_zip, {"anonymize": False, "validation_mode": "ignore", "where": ["cohort=2026"]})
+    assert _subjects(studio_zip) == {"sub-001"}
+    assert sorted(zipfile.ZipFile(cli_zip).namelist()) == sorted(zipfile.ZipFile(studio_zip).namelist())
+
+
+def test_where_adds_to_exclude_subject(tmp_path):
+    project = _cohort_project(tmp_path)
+    out = tmp_path / "both.zip"
+    eo.run_project_export(project, out, {"anonymize": False, "validation_mode": "ignore",
+                                         "where": ["cohort=2026,2027"], "exclude_subjects": ["sub-002"]})
+    assert _subjects(out) == {"sub-001"}
+
+
+def test_where_that_matches_nobody_stops_the_export(tmp_path):
+    project = _cohort_project(tmp_path)
+    with pytest.raises(ValueError, match="matches no subject"):
+        eo.run_project_export(project, tmp_path / "none.zip", {"validation_mode": "ignore", "where": ["cohort=1999"]})
+
+
+def test_folder_export_where_that_matches_nobody_says_so_without_a_traceback(tmp_path, capsys):
+    from src.cli.commands.export import cmd_export_folder
+
+    project = _cohort_project(tmp_path)
+    with pytest.raises(SystemExit):
+        cmd_export_folder(_args(project, where=["cohort=1999"]))
+    assert "matches no subject" in capsys.readouterr().out

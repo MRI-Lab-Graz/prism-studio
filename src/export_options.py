@@ -88,6 +88,21 @@ def normalize_scope_grouped_labels(raw_values: object) -> Dict[str, Set[str]]:
     return {name: labels for name, labels in grouped.items() if labels}
 
 
+def apply_where(project_path, data: dict) -> dict:
+    """``data`` with its ``where`` terms (as ``recipes --where``) turned into ``exclude_subjects``: every subject that
+    is not selected is left out, next to the ones the user excluded by name. No ``where``: ``data`` itself."""
+    if not data.get("where"):
+        return data
+    from src.participant_filter import select_subjects
+
+    selected = select_subjects(project_path, [str(t) for t in data["where"]])
+    if not selected:
+        raise ValueError(f"--where matches no subject: {', '.join(map(str, data['where']))}")
+    everyone = {p.name for p in Path(project_path).glob("sub-*") if p.is_dir()}
+    rest = {k: v for k, v in data.items() if k != "where"}
+    return {**rest, "exclude_subjects": sorted(normalize_scope_labels(data.get("exclude_subjects")) | (everyone - selected))}
+
+
 def build_export_kwargs(data: dict) -> dict:
     """The arguments of ``project_export.export_project`` (without the paths) for an options dict."""
     preset = normalize_export_preset(data.get("export_preset", "standard"))
@@ -192,6 +207,7 @@ def run_project_export(
 
     Raises ExportBlocked (validation errors) or InterruptedError (cancelled)."""
     project_path = Path(project_path)
+    data = apply_where(project_path, data)
     say = progress_callback or (lambda percent, message: None)
 
     def cancelled() -> bool:
@@ -275,19 +291,25 @@ def run_folder_export(project_path, data: dict) -> dict:
     """Export the project to a plain folder (no Git/DataLad metadata); returns the manager's result dict."""
     from src.project_manager import ProjectManager
 
-    return ProjectManager().export_project_to_plain_folder(Path(project_path), **build_folder_export_kwargs(data))
+    return ProjectManager().export_project_to_plain_folder(
+        Path(project_path), **build_folder_export_kwargs(apply_where(project_path, data))
+    )
 
 
 def run_git_lfs_export(project_path, data: dict) -> dict:
     from src.project_manager import ProjectManager
 
-    return ProjectManager().export_project_to_git_lfs_folder(Path(project_path), **build_git_lfs_export_kwargs(data))
+    return ProjectManager().export_project_to_git_lfs_folder(
+        Path(project_path), **build_git_lfs_export_kwargs(apply_where(project_path, data))
+    )
 
 
 def run_annex_availability(project_path, data: dict) -> dict:
     from src.project_manager import ProjectManager
 
-    return ProjectManager().preview_plain_folder_export_availability(Path(project_path), **build_annex_availability_kwargs(data))
+    return ProjectManager().preview_plain_folder_export_availability(
+        Path(project_path), **build_annex_availability_kwargs(apply_where(project_path, data))
+    )
 
 
 def run_template_export(project_path, data: dict, output_zip=None) -> dict:

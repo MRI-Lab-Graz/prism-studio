@@ -435,66 +435,32 @@ document.addEventListener('DOMContentLoaded', function() {
       });
   }
 
-  // Subjects filter: two pull-downs (column, then its values) and green chips; the lists come from
-  // `recipes where-options` (the backend), the picks go to the run as `where`.
-  let whereOptions = {};
-  let whereArea = null;
+  // Subjects filter (shared with the export page): the lists come from `recipes where-options` (the backend),
+  // the picks go to the run as `where`.
   let whereFilter = null;
-  let whereRequestToken = 0;
   const whereReady = Promise.all([
     import(new URL('./modules/projects/chip-list.js', recipesScriptUrl).href),
-    import(new URL('./modules/recipe-run/where-filter.js', recipesScriptUrl).href),
+    import(new URL('./shared/where-filter.js', recipesScriptUrl).href),
   ]).then(([chips, filter]) => {
-    whereFilter = filter;
-    whereArea = chips.mountChipArea(derivWhereChips, {
-      chipText: filter.whereChipText,
-      onChange: fillWhereValues,
+    whereFilter = filter.mountWhereFilter({
+      columnSelect: derivWhereColumn,
+      valueSelect: derivWhereValue,
+      chipsEl: derivWhereChips,
+      mountChipArea: chips.mountChipArea,
+      loadOptions: () => {
+        const requestProjectPath = resolveProjectPath();
+        if (!requestProjectPath) return Promise.resolve({});
+        return fetchWithApiFallback(`/api/recipes-where-options?dataset_path=${encodeURIComponent(requestProjectPath)}`)
+          .then(r => r.json())
+          .then(data => (data && data.options) || {});
+      },
     });
   });
-
-  function fillWhereColumns() {
-    derivWhereColumn.innerHTML = '';
-    derivWhereColumn.appendChild(new Option('All subjects', ''));
-    Object.keys(whereOptions).forEach(column => derivWhereColumn.appendChild(new Option(column, column)));
-    derivWhereColumn.disabled = Object.keys(whereOptions).length === 0;
-    fillWhereValues();
-  }
-
-  // What is picked leaves the list (it is a chip now); clicking the chip puts it back.
-  function fillWhereValues() {
-    const column = derivWhereColumn.value;
-    const picked = whereArea ? whereArea.getValues() : [];
-    derivWhereValue.innerHTML = '';
-    derivWhereValue.appendChild(new Option('Pick a value', ''));
-    (whereOptions[column] || [])
-      .filter(value => !picked.includes(`${column}=${value}`))
-      .forEach(value => derivWhereValue.appendChild(new Option(value, value)));
-    derivWhereValue.disabled = !column;
-  }
-
   function refreshWhereOptions() {
-    const requestProjectPath = resolveProjectPath();
-    const token = ++whereRequestToken;
-    whereOptions = {};
-    if (whereArea) whereArea.setValues([]);
-    fillWhereColumns();
-    if (!requestProjectPath) return Promise.resolve();
-    return Promise.all([fetchWithApiFallback(`/api/recipes-where-options?dataset_path=${encodeURIComponent(requestProjectPath)}`).then(r => r.json()), whereReady])
-      .then(([data]) => {
-        if (token !== whereRequestToken) return;
-        whereOptions = (data && data.options) || {};
-        fillWhereColumns();
-      })
-      .catch(err => console.error('Failed to load subject filter options:', err));
+    return whereReady.then(() => whereFilter.refresh());
   }
-
-  derivWhereColumn.addEventListener('change', fillWhereValues);
-  derivWhereValue.addEventListener('change', function() {
-    const column = derivWhereColumn.value;
-    if (column && derivWhereValue.value) whereArea.addValue(`${column}=${derivWhereValue.value}`);
-  });
   function getWhereTerms() {
-    return whereArea && whereFilter ? whereFilter.whereTerms(whereArea.getValues()) : [];
+    return whereFilter ? whereFilter.terms() : [];
   }
 
   // Load sessions on page load

@@ -17,6 +17,7 @@ def add_export_filter_flags(parser) -> None:
     parser.add_argument("--no-code", action="store_true", help="Leave out code/")
     parser.add_argument("--include-analysis", action="store_true", help="Also export the analysis folder")
     parser.add_argument("--exclude-subject", action="append", metavar="SUB", help="Leave out a subject (repeatable)")
+    parser.add_argument("--where", action="append", metavar="COLUMN=VALUE[,VALUE]", help="Export only the subjects whose participants.tsv column has one of the values (repeatable; all terms must match)")
     parser.add_argument("--exclude-session", action="append", metavar="SES", help="Leave out a session (repeatable)")
     parser.add_argument("--exclude-modality", action="append", metavar="MODALITY", help="Leave out a modality (repeatable)")
     parser.add_argument("--exclude-acq", action="append", metavar="MODALITY=LABEL", help="Leave out an acq label of a modality (repeatable)")
@@ -1631,6 +1632,11 @@ def build_prism_tools_parsers(
         action="store_false",
         default=True,
         help="In combined exports, keep raw item variables bare where possible; score columns remain recipe-prefixed",
+    )
+    parser_deriv_biometrics.add_argument(
+        "--boilerplate",
+        action="store_true",
+        help="Generate a scientific methods boilerplate describing the scoring logic",
     )
     parser_deriv_biometrics.add_argument(
         "--missing-policy",

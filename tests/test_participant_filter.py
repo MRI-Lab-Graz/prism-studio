@@ -171,3 +171,20 @@ def test_cli_and_studio_offer_the_same_where_options(tmp_path: Path, capsys) -> 
         response, status = handlers.handle_api_recipes_where_options(str(root))
     assert status == 200
     assert cli == response.get_json() == {"options": {"cohort": ["2026", "2027"], "site": ["graz", "vienna"]}}
+
+
+def test_boilerplate_run_writes_the_text_without_a_warning(tmp_path: Path, capsys) -> None:
+    """`recipes surveys --boilerplate` once also called a function that does not exist and always warned."""
+    from types import SimpleNamespace
+
+    from src.cli.commands.recipes import cmd_recipes_surveys
+
+    root, recipe_dir = _project(tmp_path)
+    cmd_recipes_surveys(SimpleNamespace(
+        prism=str(root), repo=str(tmp_path), recipes=str(recipe_dir), survey=None, sessions=None,
+        format="csv", lang="en", layout="long", anonymized=False, mask_questions=False,
+        id_length=8, random_ids=False, boilerplate=True, where=["cohort=2026"],
+    ))
+    out = capsys.readouterr().out
+    assert "Could not generate methods boilerplate" not in out
+    assert list(root.rglob("methods_boilerplate.md"))

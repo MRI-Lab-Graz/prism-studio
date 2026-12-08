@@ -144,6 +144,7 @@ def cmd_recipes_surveys(args):
             lang=lang,
             layout=layout,
             include_raw=include_raw,
+            boilerplate=bool(getattr(args, "boilerplate", False)),
             merge_all=merge_all,
             include_recipe_prefix=include_recipe_prefix,
             anonymized=anonymized,
@@ -166,25 +167,6 @@ def cmd_recipes_surveys(args):
             for key, cols in result.nan_report.items():
                 joined = ", ".join(sorted(cols))
                 print(f"     - {key}: {joined}")
-
-        if getattr(args, "boilerplate", False):
-            try:
-                from src.readme_generator import generate_methods_for_dataset
-
-                text = generate_methods_for_dataset(
-                    prism_root=prism_root,
-                    repo_root=repo_root,
-                    surveys=survey_filter,
-                    sessions=sessions_filter,
-                    modality="survey",
-                    lang=lang,
-                )
-                out = result.out_root / "methods_survey.md"
-                out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_text(text, encoding="utf-8")
-                print(f"📝 Methods boilerplate written: {out}")
-            except Exception as e:
-                print(f"⚠️  Could not generate methods boilerplate: {e}")
     except Exception as e:
         print(f"❌ Error: {e}")
         sys.exit(1)
@@ -243,6 +225,7 @@ def cmd_recipes_biometrics(args):
             modality="biometrics",
             lang=lang,
             layout=layout,
+            boilerplate=bool(getattr(args, "boilerplate", False)),
             merge_all=merge_all,
             include_recipe_prefix=include_recipe_prefix,
             anonymized=anonymized,
