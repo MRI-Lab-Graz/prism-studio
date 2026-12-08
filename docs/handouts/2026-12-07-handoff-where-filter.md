@@ -36,16 +36,23 @@ pull-downs + chips, `modules/recipe-run/where-filter.js`; not `recipes/`, that f
 Parity: `test_where_selects_the_same_subjects_in_the_cli_and_in_studio`. Not seen in a browser. Known limit: a value
 containing `,` or `;` cannot be picked (the term syntax splits on them).
 
+## Done 2026-12-08 (commit 0b40d853): export and --boilerplate
+
+- `--boilerplate` needed no `--where`: the recipe methods text (`_generate_recipes_boilerplate`) has no subject
+  information. The real bug was that `cmd_recipes_surveys` never passed `boilerplate` to the job (only Studio wrote
+  `methods_boilerplate.md`) and called the non-existent `generate_methods_for_dataset`. Fixed, flag added to biometrics.
+- Export: `apply_where` (`src/export_options.py`) turns `where` into `exclude_subjects`; called by `run_project_export`,
+  `run_folder_export`, `run_git_lfs_export`, `run_annex_availability`, and by the CLI/Studio warning sites. `--where` on
+  the `export` filter flags. Picker is `app/static/js/shared/where-filter.js` (`mountWhereFilter`), used by the Recipes
+  page and the export page (`readContentScope` sends `where`). Tests: `tests/test_cli_export_project.py`.
+- Not done: defacing report/run (own payloads in export.js) ignore `where`; the export page does not save the picks in
+  its preferences; neither page seen in a browser.
+
 ## To do, in this order
 
-1. **`--boilerplate`** (methods text, `readme_generator.generate_methods_for_dataset`) still ignores `--where`;
-   pass it through so the text describes the filtered subjects.
-2. **Export**: same flag on `project_export.export_project`; resolve the set with `select_subjects` and pass the
-   complement as the existing `exclude_subjects`. CLI flag, Studio trigger, parity test as above.
-3. CHANGELOG (recipes part is in) entry and the docs page for recipes/export.
-4. Before merging: `ponytail:ponytail-audit` and `/code-review` once on the branch, re-run tests, then
+1. Before merging: `ponytail:ponytail-audit` and `/code-review` once on the branch, re-run tests, then
    `superpowers:finishing-a-development-branch`.
-5. Then the `cohort` term in prism-specification (separate repo and PR), then a Studio PR with the new tag.
+2. Then the `cohort` term in prism-specification (separate repo and PR), then a Studio PR with the new tag.
 
 ## Notes
 
