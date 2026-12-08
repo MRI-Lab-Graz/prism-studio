@@ -28,22 +28,24 @@ Decided with the user:
 - `tests/test_participant_filter.py`: 10 tests, red first. 233 tests green across that file, recipes, CLI and
   `test_cli_studio_parity.py`. The full suite was not run.
 
+## Done 2026-12-08 (commit 0f1705c3, branch rebased on main b98f4d48, not pushed)
+
+Studio trigger and parity test: `where_options()` (`src/participant_filter.py`), CLI `recipes where-options --prism`,
+route `/api/recipes-where-options`, `where` in the run route and the logged command, Recipes page "Subjects" (two
+pull-downs + chips, `modules/recipe-run/where-filter.js`; not `recipes/`, that folder name is gitignored).
+Parity: `test_where_selects_the_same_subjects_in_the_cli_and_in_studio`. Not seen in a browser. Known limit: a value
+containing `,` or `;` cannot be picked (the term syntax splits on them).
+
 ## To do, in this order
 
-1. **Studio trigger** (the CLI executes, Studio only triggers). Recipes page: a pull-down of participants.tsv columns,
-   then a pull-down of that column's values; a pick moves to a green chip (reuse `chip-list.js` and the project page
-   widget; do not write a second one). `app/src/web/backend_monitoring.py` (~line 599, next to `--sessions`) adds
-   `--where col=val` per term to the CLI command it builds. The column and value lists must come from a backend
-   function (a CLI command too), not from JS reading the file.
-2. **Parity test** in `tests/test_cli_studio_parity.py`: both paths on identical project copies, same files.
-3. **`--boilerplate`** (methods text, `readme_generator.generate_methods_for_dataset`) still ignores `--where`;
+1. **`--boilerplate`** (methods text, `readme_generator.generate_methods_for_dataset`) still ignores `--where`;
    pass it through so the text describes the filtered subjects.
-4. **Export**: same flag on `project_export.export_project`; resolve the set with `select_subjects` and pass the
+2. **Export**: same flag on `project_export.export_project`; resolve the set with `select_subjects` and pass the
    complement as the existing `exclude_subjects`. CLI flag, Studio trigger, parity test as above.
-5. CHANGELOG entry and the docs page for recipes/export.
-6. Before merging: `ponytail:ponytail-audit` and `/code-review` once on the branch, re-run tests, then
+3. CHANGELOG (recipes part is in) entry and the docs page for recipes/export.
+4. Before merging: `ponytail:ponytail-audit` and `/code-review` once on the branch, re-run tests, then
    `superpowers:finishing-a-development-branch`.
-7. Then the `cohort` term in prism-specification (separate repo and PR), then a Studio PR with the new tag.
+5. Then the `cohort` term in prism-specification (separate repo and PR), then a Studio PR with the new tag.
 
 ## Notes
 
