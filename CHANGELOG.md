@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A project without a SchemaVersion is pinned when it is opened.** Studio (and `modality-version ensure`) tells the user
   that SchemaVersion is required and pins the latest version, as an explicit number, for every modality in use that has
   no pin; templates are checked and stamped first, and a failing one blocks that modality and is named.
+  Every `prism_tools.py` command given `--project` does the same on first use, so a CLI-only run no longer works
+  silently against the latest schema.
 
 ### Fixed
 - **Anonymised `.xlsx` exports no longer fail on Windows.** Reading the workbook left it open until Python's garbage

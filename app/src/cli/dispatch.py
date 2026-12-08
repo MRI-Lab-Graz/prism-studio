@@ -94,6 +94,32 @@ def project_path_from_args(args: Namespace) -> str | None:
     return None
 
 
+def ensure_pins_for_command(args: Namespace) -> None:
+    """What Studio does when a project is opened: pin every modality in use that has no pin, so a CLI run never
+    works silently against the latest schema. Only the project the command works on (`--project`) is written;
+    `--dataset`, `--prism` and the like are read-only sources. The notice goes to stderr (stdout may be JSON).
+    Pinning is a side effect: a failure is a warning, never a reason to stop the command. The `modality-version`
+    commands manage pins themselves."""
+    value = getattr(args, "project", None)
+    if not value or args.command == "modality-version":
+        return
+    path = Path(str(value)).expanduser()
+    root = path.parent if path.name == "project.json" else path
+    if not (root / "project.json").is_file():
+        return
+    try:
+        require_rawdata_open(root)  # a closed project is not written to
+        from src.modality_versions import pin_unpinned_in_use
+
+        notice = pin_unpinned_in_use(root)["notice"]
+    except RawDataClosedError:
+        return
+    except Exception as exc:  # noqa: BLE001
+        notice = f"could not pin the schema versions of {root}: {exc}"
+    if notice:
+        print(notice, file=sys.stderr)
+
+
 def dispatch_prism_tools(
     args: Namespace,
     parsers: Mapping[str, ArgumentParser],
@@ -117,6 +143,7 @@ def dispatch_prism_tools(
                     "StudyDesign.Timepoints (single or multiple)."
                 )
                 sys.exit(2)
+            ensure_pins_for_command(args)
 
     _refuse_if_rawdata_closed(args)
 
