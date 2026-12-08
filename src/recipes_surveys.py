@@ -672,9 +672,12 @@ from src.recipes_export_helpers import (  # noqa: E402
     _apply_missing_export_policy,
     _build_sav_value_labels,
     _build_sav_variable_measure,
+    _build_sav_missing_ranges,
+    _build_sav_variable_format,
     _build_spss_rename_map,
     _coerce_value_labeled_columns_for_sav,
     _normalize_declared_data_type,
+    _parse_missing_numeric_value,
     numbers_as_numbers,
     _prepare_dataframe_for_sav,
     _sanitize_spss_variable_name,
@@ -1862,6 +1865,12 @@ def _export_recipe_aggregated(
                 else None,
                 variable_value_labels=sav_val_labels if sav_val_labels else None,
                 variable_measure=sav_variable_measure if sav_variable_measure else None,
+                variable_format=_build_sav_variable_format(df_for_sav) or None,
+                missing_ranges=_build_sav_missing_ranges(
+                    df_for_sav,
+                    missing_policy=missing_policy,
+                    missing_numeric_value=missing_numeric_value,
+                ) or None,
             )
             _write_codebook_json(
                 codebook_json_path,
@@ -2143,7 +2152,7 @@ def compute_survey_recipes(
     include_recipe_prefix: bool = True,
     anonymized: bool = False,
     missing_policy: str = "system-missing",
-    missing_numeric_value: float | None = None,
+    missing_numeric_value: float | str | None = None,
     mask_questions: bool = False,
     id_length: int = 8,
     random_ids: bool = False,
@@ -2208,6 +2217,7 @@ def compute_survey_recipes(
         raise ValueError(
             "missing_policy must be one of: system-missing, text-na, text-nan, numeric-sentinel"
         )
+    missing_numeric_value = _parse_missing_numeric_value(missing_numeric_value)
     if missing_policy == "numeric-sentinel" and missing_numeric_value is None:
         raise ValueError(
             "missing_numeric_value is required when missing_policy is numeric-sentinel"
@@ -2832,6 +2842,12 @@ def compute_survey_recipes(
                     else None,
                     variable_value_labels=sav_val_labels if sav_val_labels else None,
                     variable_measure=sav_variable_measure if sav_variable_measure else None,
+                    variable_format=_build_sav_variable_format(combined_for_sav) or None,
+                    missing_ranges=_build_sav_missing_ranges(
+                        combined_for_sav,
+                        missing_policy=missing_policy,
+                        missing_numeric_value=missing_numeric_value,
+                    ) or None,
                 )
             except Exception as e:
                 # Clean up potential 0-byte .sav file left by failed write

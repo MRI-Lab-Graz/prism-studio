@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **SPSS exports declare the numeric sentinel as missing and show whole numbers without decimals.** With
+  `--missing-policy numeric-sentinel` the `.sav` marks the sentinel (e.g. -99) as a user-defined missing value, so SPSS
+  leaves it out of statistics. Columns that hold only whole numbers get the display format `F8.0` (1, not 1.00); columns
+  with decimals keep SPSS's default.
 - **A project without a SchemaVersion is pinned when it is opened.** Studio (and `modality-version ensure`) tells the user
   that SchemaVersion is required and pins the latest version, as an explicit number, for every modality in use that has
   no pin; templates are checked and stamped first, and a failing one blocks that modality and is named.
@@ -15,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   silently against the latest schema.
 
 ### Fixed
+- **The missing-value policy is validated once, in the job.** Studio no longer has its own copy of the check, so a bad
+  `--missing-policy`, a missing sentinel number or a sentinel that is not a number gives the same message in the CLI and
+  in Studio (parity test added).
 - **A broken template no longer blocks a conversion that does not use it.** The survey converter's preview checked every
   template in `code/library/survey`, so an outdated template of another questionnaire stopped the conversion of a valid one.
   Only the templates the conversion uses are checked now.

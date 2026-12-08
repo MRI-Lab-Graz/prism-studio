@@ -5,6 +5,7 @@ what they write. A difference is a bug in one of the two paths, never a feature.
 """
 
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -941,3 +942,74 @@ def test_opening_a_project_pins_the_same_versions_as_modality_version_ensure(tmp
 
     assert reply["schema_notice"] == cli_out["notice"].replace(str(cli_project), str(studio_project))
     assert (studio_project / "project.json").read_bytes() == (cli_project / "project.json").read_bytes()
+
+
+def _missing_policy_projects(tmp_path):
+    from tests.test_recipes_anonymize_every_output import _setup_project
+
+    cli_project, recipes = _setup_project(tmp_path)
+    survey = cli_project / "sub-002" / "ses-1" / "survey" / "sub-002_ses-1_task-wb_survey.tsv"
+    survey.write_text("WB01\nn/a\n", encoding="utf-8")
+    studio_project = tmp_path / "studio" / cli_project.name
+    shutil.copytree(cli_project, studio_project)
+    return cli_project, studio_project, recipes
+
+
+def _run_both_recipes(tmp_path, capsys, **options):
+    """Run the CLI command and Studio's route on identical projects; return both outcomes."""
+    from flask import Flask
+
+    from src.cli.commands.recipes import cmd_recipes_surveys
+    from src.web.blueprints.tools_recipes_surveys_handlers import handle_api_recipes_surveys
+
+    cli_project, studio_project, recipes = _missing_policy_projects(tmp_path)
+    capsys.readouterr()
+    try:
+        cmd_recipes_surveys(SimpleNamespace(
+            prism=str(cli_project), repo=str(tmp_path), recipes=str(recipes), survey=None, sessions=None,
+            format="csv", lang="en", layout="long", anonymized=False, mask_questions=False,
+            id_length=8, random_ids=False, **{k: v for k, v in options.items() if k.startswith("missing")},
+        ))
+        cli_error = None
+    except SystemExit:
+        cli_error = capsys.readouterr().out.strip().removeprefix("❌ Error: ")
+    app = Flask(__name__, root_path=str(Path(__file__).resolve().parents[1] / "app"))
+    with app.app_context():
+        response = handle_api_recipes_surveys({
+            "dataset_path": str(studio_project), "recipe_dir": str(recipes), "modality": "survey",
+            "format": "csv", **options,
+        })
+        body = response.get_json() if hasattr(response, "get_json") else response[0].get_json()
+    studio_error = body.get("error")
+    return cli_project, studio_project, cli_error, studio_error
+
+
+@pytest.mark.parametrize("options", [
+    {},
+    {"missing_policy": "system-missing"},
+    {"missing_policy": "text-na"},
+    {"missing_policy": "text-nan"},
+    {"missing_policy": "numeric-sentinel", "missing_numeric_value": -99},
+])
+def test_the_missing_value_policy_writes_the_same_files_in_the_cli_and_in_studio(tmp_path, capsys, options):
+    cli_project, studio_project, cli_error, studio_error = _run_both_recipes(tmp_path, capsys, **options)
+
+    assert cli_error is None and studio_error is None
+    def _files(project):  # the only thing a run stamps is the second it ran in
+        return {
+            name: re.sub(r'"GeneratedOn": "[^"]*"', '"GeneratedOn": "-"', text)
+            for name, text in _tree(project / "derivatives").items()
+        }
+
+    assert _files(cli_project) and _files(cli_project) == _files(studio_project)
+
+
+@pytest.mark.parametrize("options", [
+    {"missing_policy": "numeric-sentinel"},
+    {"missing_policy": "bogus"},
+    {"missing_policy": "numeric-sentinel", "missing_numeric_value": "abc"},
+])
+def test_a_bad_missing_value_policy_gets_the_same_message_in_the_cli_and_in_studio(tmp_path, capsys, options):
+    _, _, cli_error, studio_error = _run_both_recipes(tmp_path, capsys, **options)
+
+    assert cli_error and cli_error == studio_error
