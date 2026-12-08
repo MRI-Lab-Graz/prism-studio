@@ -10,6 +10,7 @@ Session labels are compared as exact strings (never normalized).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,36 @@ def _clean(value) -> str:
 def row_fingerprint(row, columns=FINGERPRINT_COLUMNS) -> tuple[str, ...]:
     """Fingerprint of one response row, as the ledger stores it."""
     return tuple(_clean(row.get(c)) for c in columns)
+
+
+def _answer(value) -> str:
+    """One answer as typed in any source: 3, 3.0 and " 3 " agree, empty is n/a."""
+    value = _clean(value)
+    if isinstance(value, str):
+        value = value.strip()
+    try:
+        number = float(value)
+        return str(int(number)) if number.is_integer() else str(number)
+    except ValueError:
+        return value or "n/a"
+
+
+def content_fingerprint(row, columns) -> tuple[str, ...]:
+    """Fingerprint of a response by its answers (no ID, date or token): for tables without LimeSurvey columns.
+
+    ponytail: any change in the set of item columns gives a new fingerprint; near-copies are not found here.
+    """
+    payload = json.dumps([[c, _answer(row.get(c))] for c in sorted(columns)], ensure_ascii=False)
+    return ("sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest(),)
+
+
+def fingerprint_of(row, available_columns, content_columns=()) -> tuple[str, ...]:
+    """LimeSurvey fingerprint when the table has those columns, else the fingerprint of the answers."""
+    columns = tuple(c for c in FINGERPRINT_COLUMNS if c in set(available_columns))
+    if columns:
+        return row_fingerprint(row, columns)
+    content = tuple(c for c in content_columns if c in set(available_columns))
+    return content_fingerprint(row, content) if content else ()
 
 
 def _read_ledger(root: str | Path) -> dict:
@@ -129,6 +160,13 @@ class ImportIndex:
             None,
         )
 
+    def copy_of(self, sub: str, fingerprint) -> tuple[str, str] | None:
+        """(subject, session) of another subject holding a response with the same fingerprint."""
+        return next(
+            ((u, s) for (u, s), fp in self._by_slot.items() if u != sub and fp == fingerprint and fp),
+            None,
+        )
+
     def is_seen(self, survey_id: str, key: str, state) -> bool:
         """True when this response was reviewed before and has not changed since."""
         stored = (self._seen.get(survey_id) or {}).get(key)
@@ -155,29 +193,42 @@ class ImportIndex:
 class ExistingPolicy:
     """Per-conversion decisions: one ``decide`` call per (response row, target file)."""
 
-    def __init__(self, root: str | Path, available_columns, output_root: str | Path | None = None):
+    def __init__(
+        self, root: str | Path, available_columns, output_root: str | Path | None = None, content_columns=()
+    ):
         # Files are written under output_root (a scratch folder in the GUI) but
         # "already there" means: under root (the project).
         self._root = Path(root)
         self._output_root = Path(output_root) if output_root is not None else self._root
-        self.columns = tuple(c for c in FINGERPRINT_COLUMNS if c in set(available_columns))
+        self.available = tuple(available_columns)
+        self.content_columns = tuple(content_columns)
         self._index = ImportIndex(root)
         self._verdicts: dict[tuple, set[str]] = {}
+        self._copies: dict[tuple[str, str], tuple[str, str]] = {}
 
     def decide(self, row, sub: str, ses: str, target: str | Path) -> str:
-        fp = row_fingerprint(row, self.columns)
+        fp = self.fingerprint(row)
         existing = self._root / Path(target).relative_to(self._output_root)
         verdict = self._index.classify(sub, ses, fp, target_exists=existing.exists())
         self._verdicts.setdefault((sub, ses, fp), set()).add(verdict)
+        if verdict == "import" and (other := self._index.copy_of(sub, fp)):
+            self._copies[(sub, ses)] = other
         return verdict
+
+    def fingerprint(self, row) -> tuple[str, ...]:
+        return fingerprint_of(row, self.available, self.content_columns)
 
     def row_imported(self, row, sub: str, ses: str) -> bool:
         """True when at least one file of this response is being written."""
-        return "import" in self._verdicts.get((sub, ses, row_fingerprint(row, self.columns)), ())
+        return "import" in self._verdicts.get((sub, ses, self.fingerprint(row)), ())
 
     def summary(self) -> dict:
         """Responses by outcome: new, already_imported, conflict, moved (+ unverified)."""
         out: dict = dict.fromkeys(("new", "already_imported", "conflict", "moved", "unverified"), 0)
+        out["suspected_copies"] = [
+            {"subject": sub, "session": ses, "same_as": o_sub, "same_as_session": o_ses}
+            for (sub, ses), (o_sub, o_ses) in self._copies.items()
+        ]
         details: list[dict] = []
         for (sub, ses, fp), verdicts in self._verdicts.items():
             if "conflict" in verdicts:

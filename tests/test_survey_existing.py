@@ -175,3 +175,23 @@ def test_forget_clears_a_subjects_slots_and_the_seen_responses(tmp_path):
     assert ledger["seen"] == {"9": {"1": ["", "5"]}}
     assert forget_imports(tmp_path, subject="sub-1")["slots"] == [("sub-1", "ses-1")]  # whole subject
     assert "sub-1" not in json.loads((tmp_path / LEDGER).read_text(encoding="utf-8"))["responses"]
+
+
+def test_content_fingerprint_ignores_ids_typing_and_column_order():
+    from src.survey_existing import content_fingerprint
+
+    a = {"id": "s1", "q1": "3", "q2": 4.0, "q3": None}
+    b = {"q3": "", "q2": "4", "q1": " 3 ", "id": "other"}
+    cols = ["q1", "q2", "q3"]
+    assert content_fingerprint(a, cols) == content_fingerprint(b, cols[::-1])
+    assert content_fingerprint(a, cols) != content_fingerprint({**a, "q1": "2"}, cols)
+
+
+def test_copy_of_finds_the_same_answers_under_another_subject(tmp_path):
+    from src.survey_existing import content_fingerprint
+
+    fp = content_fingerprint({"q1": "3", "q2": "4"}, ["q1", "q2"])
+    record_imports(tmp_path, tmp_path, [("sub-1", "ses-1", fp)])
+    idx = ImportIndex(tmp_path)
+    assert idx.copy_of("sub-2", fp) == ("sub-1", "ses-1")
+    assert idx.copy_of("sub-1", fp) is None  # the same subject is a double import, not a copy

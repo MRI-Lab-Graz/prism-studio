@@ -1766,10 +1766,11 @@ def _convert_survey_dataframe_to_prism_dataset(
     # The GUI converts into a scratch folder and copies into the project afterwards.
     existing_root = _survey_core._resolve_existing_project_root(project_path) or output_root
     existing_policy = None
+    item_columns = sorted(c for c in col_to_task if c in df.columns)  # the answers: what a table without token is known by
     if skip_existing:
         from src.survey_existing import ExistingPolicy
 
-        existing_policy = ExistingPolicy(existing_root, df.columns, output_root)
+        existing_policy = ExistingPolicy(existing_root, df.columns, output_root, item_columns)
 
     def _existing_summary():
         if existing_policy is None:
@@ -1780,6 +1781,12 @@ def _convert_survey_dataframe_to_prism_dataset(
             f"{summary['new']} new, {summary['conflict']} conflict(s), "
             f"{summary['moved']} found under another session."
         )
+        if summary["suspected_copies"]:
+            conversion_warnings.append(
+                f"{len(summary['suspected_copies'])} response(s) have the same answers as a response of another "
+                "subject already in the project (a copy, or a coincidence): "
+                + ", ".join(f"{c['subject']} = {c['same_as']}" for c in summary["suspected_copies"][:10])
+            )
         if summary["unverified"]:
             conversion_warnings.append(
                 f"{summary['unverified']} skipped response(s) could only be matched by file name "
@@ -1931,21 +1938,21 @@ def _convert_survey_dataframe_to_prism_dataset(
         )
     )
 
-    # --- Remember imported LimeSurvey responses (for "skip surveys already in the project") ---
-    if ls_system_cols or is_limesurvey_response_table(df.columns):
-        _survey_io._record_imported_responses(
-            df=df,
-            res_id_col=res_id_col,
-            res_ses_col=res_ses_col,
-            session=session,
-            output_root=output_root,
-            project_root=existing_root,
-            normalize_sub_fn=_normalize_sub_id,
-            normalize_ses_fn=_normalize_ses_id,
-            existing_policy=existing_policy,
-            all_responses=all_responses,
-            survey_id=survey_id,
-        )
+    # --- Remember imported responses (for "skip surveys already in the project") ---
+    _survey_io._record_imported_responses(
+        df=df,
+        res_id_col=res_id_col,
+        res_ses_col=res_ses_col,
+        session=session,
+        output_root=output_root,
+        project_root=existing_root,
+        normalize_sub_fn=_normalize_sub_id,
+        normalize_ses_fn=_normalize_ses_id,
+        existing_policy=existing_policy,
+        all_responses=all_responses,
+        survey_id=survey_id,
+        content_columns=item_columns,
+    )
 
     # Automatically update .bidsignore to exclude PRISM-specific metadata/folders
     # that standard BIDS validators don't recognize.
