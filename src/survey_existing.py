@@ -30,6 +30,9 @@ def row_fingerprint(row, columns=FINGERPRINT_COLUMNS) -> tuple[str, ...]:
     return tuple(_clean(row.get(c)) for c in columns)
 
 
+CONTENT_PREFIX = "sha256:"
+
+
 def _answer(value) -> str:
     """One answer as typed in any source: 3, 3.0 and " 3 " agree, empty is n/a."""
     value = _clean(value)
@@ -48,11 +51,11 @@ def content_fingerprint(row, columns) -> tuple[str, ...]:
     ponytail: any change in the set of item columns gives a new fingerprint (near-copies: ``similarity``).
     """
     payload = json.dumps([[c, _answer(row.get(c))] for c in sorted(columns)], ensure_ascii=False)
-    return ("sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest(),)
+    return (CONTENT_PREFIX + hashlib.sha256(payload.encode("utf-8")).hexdigest(),)
 
 
 NEAR_COPY_SIMILARITY = 0.9  # share of equal answers from which two responses look copied
-NEAR_COPY_MIN_ITEMS = 10  # fewer shared answers: only an identical response is reported (chance is too likely)
+NEAR_COPY_MIN_ITEMS = 10  # fewer shared answers: chance alone makes matches too likely to call them copies
 
 
 def answers_of(row, columns) -> dict[str, str]:
@@ -67,10 +70,11 @@ def similarity(a: dict[str, str], b: dict[str, str]) -> tuple[int, float]:
 
 def fingerprint_of(row, available_columns, content_columns=()) -> tuple[str, ...]:
     """LimeSurvey fingerprint when the table has those columns, else the fingerprint of the answers."""
-    columns = tuple(c for c in FINGERPRINT_COLUMNS if c in set(available_columns))
+    available = set(available_columns)
+    columns = tuple(c for c in FINGERPRINT_COLUMNS if c in available)
     if columns:
         return row_fingerprint(row, columns)
-    content = tuple(c for c in content_columns if c in set(available_columns))
+    content = tuple(c for c in content_columns if c in available)
     return content_fingerprint(row, content) if content else ()
 
 
@@ -131,6 +135,8 @@ def record_imports(
         key = hashlib.sha256("\0".join(columns).encode("utf-8")).hexdigest()[:12]
         group = all_answers.setdefault(key, {"columns": list(columns), "rows": {}})
         for (sub, ses), values in rows.items():
+            for other in all_answers.values():  # one stored answer set per response, the newest
+                (other["rows"].get(sub) or {}).pop(ses, None)
             group["rows"].setdefault(sub, {})[ses] = list(values)
     path = Path(output_root) / LEDGER
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -201,16 +207,15 @@ class ImportIndex:
     def most_similar(self, sub: str, answers: dict[str, str]) -> tuple[str, str, float] | None:
         """(subject, session, similarity) of the stored response of another subject that ``answers`` copies best.
 
-        Identical answers always count; a near copy needs NEAR_COPY_MIN_ITEMS shared answers
-        and NEAR_COPY_SIMILARITY. ponytail: compares against every stored response, fine for thousands.
+        A copy needs NEAR_COPY_MIN_ITEMS shared answers and NEAR_COPY_SIMILARITY (1.0 is an identical response).
+        ponytail: compares against every stored response, fine for thousands.
         """
         best = None
         for other, ses, stored in self._answers:
             if other == sub:
                 continue
             shared, score = similarity(answers, stored)
-            copied = score == 1.0 or (shared >= NEAR_COPY_MIN_ITEMS and score >= NEAR_COPY_SIMILARITY)
-            if copied and (best is None or score > best[2]):
+            if shared >= NEAR_COPY_MIN_ITEMS and score >= NEAR_COPY_SIMILARITY and (best is None or score > best[2]):
                 best = (other, ses, round(score, 2))
         return best
 
@@ -237,6 +242,9 @@ class ImportIndex:
             return "skip_imported"
         if target_exists:
             return "skip_unverified" if stored is None else "conflict"
+        # A fingerprint of the answers alone does not say which session: the same answers later are new data.
+        if fingerprint[:1] and fingerprint[0].startswith(CONTENT_PREFIX):
+            return "import"
         return "moved" if self.where_imported(sub, fingerprint) else "import"
 
 

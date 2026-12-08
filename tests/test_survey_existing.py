@@ -196,11 +196,14 @@ def _store(root, sub, values, ses="ses-1"):
     record_imports(root, root, [(sub, ses, ("x",))], answers=(cols, {(sub, ses): [str(v) for v in values]}))
 
 
+TWELVE = [1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3]
+
+
 def test_an_identical_response_of_another_subject_is_a_copy_with_similarity_one(tmp_path):
-    _store(tmp_path, "sub-1", [3, 4])
+    _store(tmp_path, "sub-1", TWELVE)
     idx = ImportIndex(tmp_path)
-    assert idx.most_similar("sub-2", _answers(["3", "4"])) == ("sub-1", "ses-1", 1.0)
-    assert idx.most_similar("sub-1", _answers(["3", "4"])) is None  # same subject: a double import, not a copy
+    assert idx.most_similar("sub-2", _answers(map(str, TWELVE))) == ("sub-1", "ses-1", 1.0)
+    assert idx.most_similar("sub-1", _answers(map(str, TWELVE))) is None  # same subject: a double import, not a copy
 
 
 def test_a_response_with_one_changed_answer_of_twelve_is_a_near_copy(tmp_path):
@@ -210,9 +213,9 @@ def test_a_response_with_one_changed_answer_of_twelve_is_a_near_copy(tmp_path):
     assert idx.most_similar("sub-2", _answers(["1"] * 9 + ["2"] * 3)) is None  # 75 %: below the threshold
 
 
-def test_a_short_questionnaire_is_only_flagged_when_identical(tmp_path):
+def test_a_short_questionnaire_is_never_flagged_even_when_identical(tmp_path):
     _store(tmp_path, "sub-1", [1, 1, 1, 1, 1])
-    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(["1", "1", "1", "1", "2"])) is None
+    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(["1"] * 5)) is None
 
 
 def test_unanswered_items_do_not_count_as_agreement(tmp_path):
@@ -223,6 +226,21 @@ def test_unanswered_items_do_not_count_as_agreement(tmp_path):
 def test_forgetting_a_slot_forgets_its_answers(tmp_path):
     from src.survey_existing import forget_imports
 
-    _store(tmp_path, "sub-1", [3, 4])
+    _store(tmp_path, "sub-1", TWELVE)
     forget_imports(tmp_path, subject="sub-1", session="ses-1")
-    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(["3", "4"])) is None
+    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(map(str, TWELVE))) is None
+
+
+def test_reimporting_with_other_item_columns_replaces_the_old_answers(tmp_path):
+    _store(tmp_path, "sub-1", [1] * 12)
+    record_imports(tmp_path, tmp_path, [("sub-1", "ses-1", ("x",))],
+                   answers=([f"z{i}" for i in range(12)], {("sub-1", "ses-1"): ["2"] * 12}))
+    assert ImportIndex(tmp_path).most_similar("sub-2", _answers(["1"] * 12)) is None
+
+
+def test_the_same_answers_in_a_later_session_are_new_data_not_a_moved_response(tmp_path):
+    from src.survey_existing import content_fingerprint
+
+    fp = content_fingerprint({"q1": "3"}, ["q1"])
+    record_imports(tmp_path, tmp_path, [("sub-1", "ses-1", fp)])
+    assert ImportIndex(tmp_path).classify("sub-1", "ses-2", fp, target_exists=False) == "import"

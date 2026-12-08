@@ -36,13 +36,10 @@ def test_the_same_table_imported_twice_is_skipped_the_second_time(tmp_path):
     assert result.existing_summary["new"] == 0
 
 
-def test_the_same_answers_under_another_id_are_reported_as_a_suspected_copy(tmp_path):
+def test_identical_answers_of_a_short_questionnaire_are_not_called_a_copy(tmp_path):
     _convert(tmp_path, ROWS)
 
     result = _convert(tmp_path, ["c,1,2,3", "d,5,5,5"], skip_existing=True)
 
-    assert result.existing_summary["new"] == 2  # still imported: coincidence is possible
-    assert result.existing_summary["suspected_copies"] == [
-        {"subject": "sub-c", "session": "ses-1", "same_as": "sub-a", "same_as_session": "ses-1", "similarity": 1.0}
-    ]
-    assert any("same answers" in w for w in result.conversion_warnings)
+    assert result.existing_summary["new"] == 2
+    assert result.existing_summary["suspected_copies"] == []  # three answers: chance is too likely
