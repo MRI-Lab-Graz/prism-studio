@@ -12,12 +12,14 @@ from src.code_maps import ProjectCodeMaps, UnknownCodeError, without_project_cod
 def root(tmp_path):
     (tmp_path / "code").mkdir()
     (tmp_path / "project.json").write_text(json.dumps({"StudyDesign": {"Timepoints": "multiple"}}), encoding="utf-8")
-    (tmp_path / "code" / "session_map.json").write_text(json.dumps({"pre": "1"}), encoding="utf-8")
+    (tmp_path / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "code" / "mapping" / "sessions.json").write_text(json.dumps({"pre": "1"}), encoding="utf-8")
     return tmp_path
 
 
 def write_map(root, name, *rows):
-    (root / "code" / name).write_text(
+    (root / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (root / "code" / "mapping" / name).write_text(
         "code\tparticipant_id\n" + "".join(f"{c}\t{p}\n" for c, p in rows), encoding="utf-8"
     )
 

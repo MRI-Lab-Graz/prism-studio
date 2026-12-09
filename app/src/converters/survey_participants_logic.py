@@ -11,6 +11,7 @@ from ..participants_paths import participants_mapping_candidates
 from ..utils.io import read_json as _read_json, write_json as _write_json
 from .id_detection import detect_id_column, IdColumnNotDetectedError
 from src.code_maps import ProjectCodeMaps, find_code_map_files, project_code_maps_ignored
+from src.mapping_dir import MAPPING_DIR
 from src.git_exclude import SENSITIVE_PATHS, ensure_git_excluded
 
 # =============================================================================
@@ -215,7 +216,7 @@ def _apply_participant_ids(
     if project_root and id_map and not project_code_maps_ignored() and find_code_map_files(project_root):
         ensure_git_excluded(project_root, *SENSITIVE_PATHS)  # also when --id-map replaces the maps
         ignored = [Path(rel).name for rel in find_code_map_files(project_root)
-                   if Path(rel).parent.name == "code" and Path(rel).name.startswith("survey_")]
+                   if Path(rel).parent.as_posix() == MAPPING_DIR.as_posix() and Path(rel).name.startswith("survey_")]
     elif not id_map:
         maps = ProjectCodeMaps.open(project_root, "survey", known_tasks, known_sessions)
     warnings = [f"--id-map given: project code maps not used: {', '.join(ignored)}."] if ignored else []

@@ -661,9 +661,18 @@ def build_prism_tools_parsers(
     )
     parser_rawdata_methods.add_argument("--project", required=True, help="Project root or project.json path")
 
+    parser_mapping = subparsers.add_parser(
+        "mapping", help="Mapping files of a project (code/mapping/: sessions, runs, participant codes)"
+    )
+    mapping_subparsers = parser_mapping.add_subparsers(dest="action", help="Action")
+    parser_mapping_migrate = mapping_subparsers.add_parser(
+        "migrate", help="Move session_map.json and *_code_map files from code/ into code/mapping/"
+    )
+    parser_mapping_migrate.add_argument("--project", required=True, help="Project root or project.json path")
+
     parser_session_map = subparsers.add_parser(
         "session-map",
-        help="Session map for longitudinal projects (code/session_map.json)",
+        help="Session map for longitudinal projects (code/mapping/sessions.json)",
     )
     session_map_subparsers = parser_session_map.add_subparsers(
         dest="action", help="Action"
@@ -1154,7 +1163,7 @@ def build_prism_tools_parsers(
         help=(
             "Session label exactly as it appears in the data: with a session column, "
             "import only that session's rows; without one, label every row with it. "
-            "Longitudinal projects: the label must be in code/session_map.json"
+            "Longitudinal projects: the label must be in code/mapping/sessions.json"
         ),
     )
     parser_survey_convert.add_argument(
@@ -1235,7 +1244,7 @@ def build_prism_tools_parsers(
         "--id-map",
         dest="id_map",
         default=None,
-        help="File mapping the IDs in the survey to participant IDs; replaces the project's code/survey_*code_map.tsv files",
+        help="File mapping the IDs in the survey to participant IDs; replaces the project's code/mapping/survey_*code_map.tsv files",
     )
     parser_survey_convert.add_argument(
         "--name", help="Dataset name written to dataset_description.json (if created)"

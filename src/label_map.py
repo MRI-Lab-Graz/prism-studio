@@ -30,7 +30,9 @@ class LabelMap:
         error: type[ValueError],
         normalize: Callable[[object], str],
         not_mapped: Callable[[list[str]], Exception],
+        guard: Callable[[str | Path], str | None] = lambda _project: None,
     ) -> None:
+        self.guard = guard  # a message that stops every read (files are in the wrong place), or None
         self.file, self.noun, self.name = file, noun, name
         self.error, self.normalize, self.not_mapped = error, normalize, not_mapped
 
@@ -53,6 +55,8 @@ class LabelMap:
         return clean
 
     def load(self, project_path: str | Path) -> dict[str, str]:
+        if stop := self.guard(project_path):
+            raise self.error(stop)
         path = self.path(project_path)
         if not path.is_file():
             return {}

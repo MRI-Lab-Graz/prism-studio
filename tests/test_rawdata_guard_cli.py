@@ -146,7 +146,8 @@ NOT_WRITERS = {
     # whole commands
     "settings": "app settings",
     "rawdata": "closes and reopens rawdata itself",
-    "session-map": "code/session_map.json, import configuration",
+    "session-map": "code/mapping/sessions.json, import configuration",
+    "mapping": "moves mapping files inside code/, import configuration",
     "session-order": "code/session_order.tsv, import configuration",
     "preregistration": "a draft document",
     "methods": "report output",

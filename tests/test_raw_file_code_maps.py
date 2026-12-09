@@ -21,14 +21,16 @@ def world(tmp_path):
     (project / "project.json").write_text(
         json.dumps({"Basics": {"Name": "N", "Authors": ["A"], "Keywords": ["k"]},
                     "StudyDesign": {"Timepoints": "multiple"}}), encoding="utf-8")
-    (project / "code" / "session_map.json").write_text(json.dumps({"1": "1", "2": "2"}), encoding="utf-8")
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / "sessions.json").write_text(json.dumps({"1": "1", "2": "2"}), encoding="utf-8")
     source = tmp_path / "src"
     source.mkdir()
     return project, source, tmp_path / "staged"
 
 
 def write_map(project, name, *rows):
-    (project / "code" / name).write_text(
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / name).write_text(
         "code\tparticipant_id\n" + "".join(f"{c}\t{p}\n" for c, p in rows), encoding="utf-8")
 
 

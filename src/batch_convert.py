@@ -1236,7 +1236,7 @@ def map_file_names(
             if foreign:
                 raise CodeMapError(
                     f"The project has code maps but none for {modality} files: {', '.join(foreign)}. Add "
-                    f"code/{modality}_code_map.tsv or leave these files out. Nothing was written."
+                    f"code/mapping/{modality}_code_map.tsv or leave these files out. Nothing was written."
                 )
             resolved += [(i, modality, p, ses, p["sub"]) for i, p, ses in entries]
             continue

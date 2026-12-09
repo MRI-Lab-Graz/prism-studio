@@ -291,7 +291,8 @@ def test_migrated_template_imports_into_a_project(tmp_path):
         json.dumps({"Name": "t", "BIDSVersion": "1.10.1", "DatasetType": "raw"}), encoding="utf-8")
     (root / "participants.tsv").write_text("participant_id\nsub-s001\nsub-s002\n", encoding="utf-8")
     smap = {f"T{i}": str(i) for i in range(7)} | {"T4.1": "41", "T4.2": "42"}
-    (root / "code" / "session_map.json").write_text(json.dumps(smap), encoding="utf-8")
+    (root / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (root / "code" / "mapping" / "sessions.json").write_text(json.dumps(smap), encoding="utf-8")
 
     res = import_biosample(out, root)
     assert res.errors == []

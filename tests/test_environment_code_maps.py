@@ -17,9 +17,11 @@ def _run(tmp_path, monkeypatch, rows, maps, **kw):
     project = tmp_path / "p"
     (project / "code").mkdir(parents=True)
     (project / "project.json").write_text(PROJECT)
-    (project / "code" / "session_map.json").write_text(json.dumps({"pre": "1", "post": "2"}))
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / "sessions.json").write_text(json.dumps({"pre": "1", "post": "2"}))
     for name, entries in maps.items():
-        (project / "code" / name).write_text("code\tparticipant_id\n" + "".join(f"{c}\t{p}\n" for c, p in entries))
+        (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+        (project / "code" / "mapping" / name).write_text("code\tparticipant_id\n" + "".join(f"{c}\t{p}\n" for c, p in entries))
     src = tmp_path / "env.csv"
     src.write_text("pid,ses,ts,lat,lon\n" + "".join(f"{pid},{ses},2025-03-04 1{n}:00,47.1,15.4\n" for n, (pid, ses) in enumerate(rows)))
     logs: list[str] = []

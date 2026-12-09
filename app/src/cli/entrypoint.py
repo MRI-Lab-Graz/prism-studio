@@ -125,6 +125,7 @@ from src.cli.commands.export import (
     cmd_export_structure,
 )
 from src.cli.commands.settings import cmd_settings_set, cmd_settings_show
+from src.cli.commands.mapping import cmd_mapping_migrate
 from src.cli.commands.session_map import (
     cmd_session_map_set,
     cmd_session_map_show,
@@ -334,6 +335,7 @@ def main() -> None:
             "export_openminds_tasks": cmd_export_openminds_tasks,
             "settings_show": cmd_settings_show,
             "settings_set": cmd_settings_set,
+            "mapping_migrate": cmd_mapping_migrate,
             "session_map_show": cmd_session_map_show,
             "session_map_set": cmd_session_map_set,
             "session_map_suggest": cmd_session_map_suggest,

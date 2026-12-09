@@ -42,7 +42,8 @@ def _project(tmp_path, timepoints="multiple", participants=("sub-01", "sub-02"))
     (root / "participants.tsv").write_text("participant_id\n" + "\n".join(participants) + "\n", encoding="utf-8")
     if timepoints == "multiple":
         (root / "code").mkdir()
-        (root / "code" / "session_map.json").write_text(json.dumps({"T1": "1", "T2": "2"}), encoding="utf-8")
+        (root / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+        (root / "code" / "mapping" / "sessions.json").write_text(json.dumps({"T1": "1", "T2": "2"}), encoding="utf-8")
     return root
 
 

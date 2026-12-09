@@ -3,7 +3,7 @@
 Spec: docs/superpowers/specs/2026-09-30-session-map-design.md (removed after v1.24.0; in git history)
 
 In a project that declares several timepoints, every session label being
-imported must have an explicit entry in ``code/session_map.json``. Nothing is
+imported must have an explicit entry in ``code/mapping/sessions.json``. Nothing is
 guessed: labels compare by exact string (see ``session_label``), a blank label
 is never defaulted, and PRISM never suggests a target.
 
@@ -21,6 +21,7 @@ from pathlib import Path
 from src.label_map import TARGET as _TARGET  # noqa: F401  (session_order imports it from here)
 from src.label_map import LabelMap
 from src.label_map import project_root as _root
+from src.mapping_dir import MAPPING_DIR, SESSION_MAP_NAME, legacy_message
 
 
 def _import_session_label():
@@ -34,7 +35,7 @@ def _import_session_label():
 
 session_label = _import_session_label()
 
-MAP_FILE = Path("code") / "session_map.json"
+MAP_FILE = MAPPING_DIR / SESSION_MAP_NAME
 TIMEPOINT_VALUES = ("single", "multiple")
 SESSION_LABEL_VALUES = ("time", "content")
 
@@ -64,7 +65,7 @@ class SessionsNotMappedError(SessionMapError):
         )
 
 
-_map = LabelMap(MAP_FILE, "session name", "session map", SessionMapError, session_label, SessionsNotMappedError)
+_map = LabelMap(MAP_FILE, "session name", "session map", SessionMapError, session_label, SessionsNotMappedError, legacy_message)
 map_path = _map.path
 load_session_map = _map.load
 save_session_map = _map.save

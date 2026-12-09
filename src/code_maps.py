@@ -1,4 +1,4 @@
-"""Project code maps: ``code/<modality>[_task-X][_ses-Y]_code_map.tsv``.
+"""Project code maps: ``code/mapping/<modality>[_task-X][_ses-Y]_code_map.tsv``.
 
 A map links the codes people typed to participant numbers, so it re-identifies them:
 every export asks ``is_code_map`` and git is told to ignore the files (``src.git_exclude``).
@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from src.git_exclude import SENSITIVE_PATHS, ensure_git_excluded, tracked_sensitive_files
+from src.mapping_dir import MAPPING_DIR, legacy_message
 from src.session_map import SessionMapError, project_timepoints, session_map_for_conversion
 
 _IGNORED: ContextVar[bool] = ContextVar("ignore_project_code_maps", default=False)
@@ -82,7 +83,9 @@ def _read_entries(path: Path) -> dict[str, str]:
 
 def load_code_maps(project_root: str | Path, modality: str) -> list[CodeMap]:
     """The maps of one modality in ``<project>/code``; a file that looks like one but is not stops."""
-    folder = Path(project_root) / "code"
+    if stop := legacy_message(project_root):
+        raise CodeMapError(stop)
+    folder = Path(project_root) / MAPPING_DIR
     maps = []
     for path in sorted(folder.iterdir()) if folder.is_dir() else []:
         lower = path.name.lower()
@@ -93,7 +96,7 @@ def load_code_maps(project_root: str | Path, modality: str) -> list[CodeMap]:
             expected = f"{modality}_code_map.tsv"
             if lower not in (expected, f"{modality}_code_map.csv", f"{modality}_code_map.xlsx"):
                 expected = f"{modality}[_task-<label>][_ses-<label>]_code_map.tsv"
-            raise CodeMapError(f"code/{path.name} is not a code map name; expected {expected}.")
+            raise CodeMapError(f"{MAPPING_DIR.as_posix()}/{path.name} is not a code map name; expected {expected}.")
         maps.append(CodeMap(path.name, parsed[1], parsed[2], _read_entries(path)))
     return maps
 
@@ -226,7 +229,7 @@ class ProjectCodeMaps:
 
 def project_map_participants(project_root: str | Path) -> set[str] | None:
     """Every participant any map of the project names (casefolded); None when no maps apply."""
-    folder = Path(project_root) / "code"
+    folder = Path(project_root) / MAPPING_DIR
     if project_code_maps_ignored() or not folder.is_dir():
         return None
     modalities = {

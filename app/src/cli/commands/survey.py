@@ -852,7 +852,7 @@ def cmd_survey_import_limesurvey_batch(args):
     if gated:
         print(
             "Error: this project's session names follow its timepoint rule (one timepoint: "
-            "ses-1; several: code/session_map.json). The legacy --session-map (t1:ses-1) would "
+            "ses-1; several: code/mapping/sessions.json). The legacy --session-map (t1:ses-1) would "
             "bypass it. Use `prism_tools.py survey convert` (one file per run; "
             "--session or a session column) instead."
         )
