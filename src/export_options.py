@@ -96,7 +96,7 @@ def apply_where(project_path, data: dict) -> dict:
     from src.participant_filter import select_subjects
 
     everyone = {p.name for p in Path(project_path).glob("sub-*") if p.is_dir()}
-    selected = (select_subjects(project_path, [str(t) for t in data["where"]]) or set()) & everyone
+    selected = select_subjects(project_path, [str(t) for t in data["where"]]) & everyone
     if not selected:  # none selected, or only rows of participants.tsv that have no folder
         raise ValueError(f"--where matches no subject: {', '.join(map(str, data['where']))}")
     rest = {k: v for k, v in data.items() if k != "where"}
@@ -287,28 +287,33 @@ def build_annex_availability_kwargs(data: dict) -> dict:
     return _folder_scope(data)
 
 
+def _scoped(project_path, data: dict, build, run) -> dict:
+    """Apply --where, then run; a bad --where is the user's input: a failed result, not an exception."""
+    try:
+        kwargs = build(apply_where(project_path, data))
+    except ValueError as exc:
+        return {"success": False, "error": str(exc)}
+    return run(Path(project_path), **kwargs)
+
+
 def run_folder_export(project_path, data: dict) -> dict:
     """Export the project to a plain folder (no Git/DataLad metadata); returns the manager's result dict."""
     from src.project_manager import ProjectManager
 
-    return ProjectManager().export_project_to_plain_folder(
-        Path(project_path), **build_folder_export_kwargs(apply_where(project_path, data))
-    )
+    return _scoped(project_path, data, build_folder_export_kwargs, ProjectManager().export_project_to_plain_folder)
 
 
 def run_git_lfs_export(project_path, data: dict) -> dict:
     from src.project_manager import ProjectManager
 
-    return ProjectManager().export_project_to_git_lfs_folder(
-        Path(project_path), **build_git_lfs_export_kwargs(apply_where(project_path, data))
-    )
+    return _scoped(project_path, data, build_git_lfs_export_kwargs, ProjectManager().export_project_to_git_lfs_folder)
 
 
 def run_annex_availability(project_path, data: dict) -> dict:
     from src.project_manager import ProjectManager
 
-    return ProjectManager().preview_plain_folder_export_availability(
-        Path(project_path), **build_annex_availability_kwargs(apply_where(project_path, data))
+    return _scoped(
+        project_path, data, build_annex_availability_kwargs, ProjectManager().preview_plain_folder_export_availability
     )
 
 
