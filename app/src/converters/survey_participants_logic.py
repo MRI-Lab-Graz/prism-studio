@@ -205,6 +205,7 @@ def _apply_participant_ids(
     project_root,
     file_tasks_fn,
     row_session_fn,
+    row_run_fn,
     known_tasks: set[str],
     known_sessions: set[str] | None,
     id_column_chosen: bool,
@@ -232,7 +233,7 @@ def _apply_participant_ids(
     tasks = file_tasks_fn()
     df, res_id_col, mapped_warnings = _apply_subject_id_mapping(
         df=df, res_id_col=res_id_col, id_map={code: code for code in maps.codes}, id_map_file=None,
-        resolve=lambda index, code: maps.resolve(code, tasks, row_session_fn(index)),
+        resolve=lambda index, code: maps.resolve(code, tasks, row_session_fn(index), row_run_fn(index)),
         keep_id_column=id_column_chosen, **mapping_kwargs
     )
     notes = maps.notes()

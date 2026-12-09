@@ -31,6 +31,7 @@ except ImportError:
 
 from ..cross_platform import describe_case_insensitive_id_collisions
 from src.dataset_description import write_dataset_description
+from src.run_map import ImportRuns
 from src.limesurvey_codes import original_answer_code
 from src.survey_export_settings import strip_export_settings
 from src.text_sanitizer import html_to_text
@@ -1561,6 +1562,20 @@ def _convert_survey_dataframe_to_prism_dataset(
             return _normalize_ses_id(value)
         return _normalize_ses_id(session) if session and session != "all" else None
 
+    runs = ImportRuns(_survey_core._resolve_existing_project_root(project_path))
+
+    def _row_run(index):
+        """The written run of a row with a run column (code maps may depend on it)."""
+        if not (res_run_col and res_run_col in df.columns):
+            return None
+        return runs.resolve(df.at[index, res_run_col], (_row_session(index) or "").removeprefix("ses-") or None)
+
+    def _written_run(raw, ses_id):
+        """``run-<written>`` for a source run (a run cell, or the number of a {item}_run-N column)."""
+        # ponytail: a suffix column's label is read as a number ("02" == "2"); an exact "02" needs a run column
+        target = runs.resolve(raw, ses_id.removeprefix("ses-"))
+        return f"run-{target}" if target else None
+
     def _file_tasks():
         # every questionnaire in the file, also those left out with --survey
         mapped = _survey_column_mapping._map_survey_columns(
@@ -1580,6 +1595,7 @@ def _convert_survey_dataframe_to_prism_dataset(
         project_root=_survey_core._resolve_existing_project_root(project_path),
         file_tasks_fn=_file_tasks,
         row_session_fn=_row_session,
+        row_run_fn=_row_run,
         known_tasks=set(item_to_task.values()),
         known_sessions={"1"} if timepoints == "single" else (
             {str(v).removeprefix("ses-") for v in session_map.values()} if session_map else None
@@ -1745,6 +1761,21 @@ def _convert_survey_dataframe_to_prism_dataset(
                 else:
                     task_runs[task] = max_detected_run if max_detected_run > 1 else None
 
+    # Every run label is resolved (an unmapped or doubled one stops) before anything is written or previewed.
+    for _, row in df.iterrows():
+        ses_id = (
+            _normalize_ses_id(session)
+            if session and session != "all"
+            else (_normalize_ses_id(row[res_ses_col]) if res_ses_col else "ses-1")
+        )
+        if res_run_col and res_run_col in df.columns and _normalize_run_id(row[res_run_col]) is not None:
+            _written_run(row[res_run_col], ses_id)
+            continue
+        for task, run in task_run_columns:
+            if (selected_tasks is None or task in selected_tasks) and run is not None and task_runs.get(task) is not None:
+                _written_run(run, ses_id)
+    runs.check()
+
     task_context_templates, task_context_acq_map = _build_task_context_maps(
         tasks_with_data=tasks_with_data,
         df=df,
@@ -1825,6 +1856,7 @@ def _convert_survey_dataframe_to_prism_dataset(
             task_context_acq_map=task_context_acq_map,
             task_value_offsets=normalized_task_value_offsets,
             existing_policy=existing_policy,
+            written_run_fn=_written_run,
         )
         existing_summary = _existing_summary()
         if participant_registry_warning:
@@ -1921,6 +1953,7 @@ def _convert_survey_dataframe_to_prism_dataset(
         build_bids_survey_filename_fn=_build_bids_survey_filename,
         task_value_offsets=normalized_task_value_offsets,
         existing_policy=existing_policy,
+        written_run_fn=_written_run,
     )
     existing_summary = _existing_summary()
 
@@ -2696,6 +2729,7 @@ def _generate_dry_run_preview(
     task_acq_map: dict[str, str | None] | None = None,
     task_value_offsets: dict[str, float] | None = None,
     existing_policy=None,
+    written_run_fn=None,
 ) -> dict:
     """Generate a detailed preview of what will be created during conversion."""
     return _survey_io._generate_dry_run_preview(
@@ -2725,6 +2759,7 @@ def _generate_dry_run_preview(
         task_acq_map=task_acq_map,
         task_value_offsets=task_value_offsets,
         existing_policy=existing_policy,
+        written_run_fn=written_run_fn,
     )
 
 

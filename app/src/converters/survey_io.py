@@ -105,6 +105,7 @@ def _process_and_write_responses(
     build_bids_survey_filename_fn,
     task_value_offsets: dict[str, float] | None = None,
     existing_policy=None,
+    written_run_fn=None,
 ) -> tuple[dict[str, int], dict[str, set[str]], dict[str, int]]:
     """Process all response rows and write survey TSV files."""
     missing_cells_by_subject: dict[str, int] = {}
@@ -162,11 +163,14 @@ def _process_and_write_responses(
                 session=ses_id,
                 run=effective_run,
             )
+            file_run = effective_run
+            if written_run_fn is not None:  # the run map turns the source label into the written run
+                file_run = written_run_fn(row[res_run_col] if row_run is not None else effective_run, ses_id)
             filename = build_bids_survey_filename_fn(
                 sub_id,
                 ses_id,
                 task,
-                effective_run,
+                file_run,
                 "tsv",
                 acq_value,
             )
@@ -719,6 +723,7 @@ def _generate_dry_run_preview(
     task_acq_map: dict[str, str | None] | None = None,
     task_value_offsets: dict[str, float] | None = None,
     existing_policy=None,
+    written_run_fn=None,
 ) -> dict:
     """Generate a detailed preview of what will be created during conversion."""
 
@@ -820,6 +825,8 @@ def _generate_dry_run_preview(
             parts = [sub_id, ses_id, f"task-{task}"]
             if acq:
                 parts.append(f"acq-{acq}")
+            if written_run_fn is not None:
+                effective_run = written_run_fn(row[res_run_col] if run_id is not None else effective_run, ses_id)
             normalized_run = _normalize_run_entity(effective_run)
             if normalized_run is not None:
                 parts.append(normalized_run)
