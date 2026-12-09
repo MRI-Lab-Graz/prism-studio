@@ -122,3 +122,29 @@ Lovibond).
 2. Send the DASS confirmation question (point 4).
 3. Decide the frozen-ID question and whether PHQ-9 and GAD-7 are worth verifying at the questionnaire PDFs and the
    original papers (the rights-holder page does not settle redistribution).
+
+## Addendum (2026-11-14, evening): a second source class, the Open Test Archive
+
+The Open Test Archive (ZPID, https://www.testarchiv.eu) publishes psychological tests with a Creative Commons licence
+per test. Its terms (https://www.testarchiv.eu/de/nutzungsbedingungen, text supplied by the user) say: "Sie wurden uns
+durch die Rechteinhaber/-innen zur weiteren Nachnutzung zur Verfügung gestellt", "Das Urheberrecht liegt weiterhin bei
+den Autoren/-innen" and "Alle Testinstrumente stehen unter einer Creative-Commons-Lizenz"; the licence of each test is
+in the "Copyright" box of its page.
+
+**Decision (the user, accepting the reasoning):** a test from the Open Test Archive may ship when
+1. its own licence box names CC BY, CC BY-SA or CC0 (read per test, never assumed), and
+2. the evidence in the template quotes the test's copyright and licence statement and the archive's statement that the
+   rights holders provided it for reuse, with the DOI and the retrieval date.
+
+NC and ND licences are held until the user decides on them. The wording is taken unchanged from the licensed form; the
+template carries the licence of the source (ShareAlike where CC BY-SA); the language is named in `Study.LicenseLanguages`.
+The archive's "feedback form" request is recorded as a notice in `LicenseTerms` (it is a term between the archive and
+its users, not part of the CC licence, and PRISM adds no condition). Quality criteria (reliability, validity) hold for
+the published version only: they are recorded per language and mode.
+
+How the first test was handled: SBI-d (German Savoring Beliefs Inventory, an adaptation of Bryant 2003), CC BY-SA 4.0,
+DOI 10.23668/psycharchives.22766. The scale direction printed on the form (1 = stimme gar nicht zu) differs from the
+archive page text ((1) stimme voll und ganz zu): recorded, unresolved until the procedure documentation is read.
+
+Bulk access is not decided here: automated fetching of the archive's pages is not done; the plan is a request to ZPID for
+an official export.
