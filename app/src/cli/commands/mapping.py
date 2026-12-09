@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import sys
 
-from src.mapping_dir import MappingMigrationError, migrate
+from src.mapping_dir import MappingMigrationError, legacy_files, migrate
 
 
 def cmd_mapping_migrate(args) -> None:
+    if getattr(args, "dry_run", False):
+        print("\n".join(legacy_files(args.project)) or "Nothing to move.")
+        return
     try:
         lines = migrate(args.project)
     except MappingMigrationError as exc:

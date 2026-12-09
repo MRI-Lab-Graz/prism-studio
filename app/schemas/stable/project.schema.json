@@ -62,7 +62,7 @@
         "Timepoints": {
           "type": "string",
           "enum": ["single", "multiple"],
-          "description": "Whether the study has one timepoint (cross-sectional) or several (longitudinal). Several: every session label of an import must be mapped in code/session_map.json"
+          "description": "Whether the study has one timepoint (cross-sectional) or several (longitudinal). Several: every session label of an import must be mapped in code/mapping/sessions.json"
         },
         "SessionLabels": {
           "type": "string",

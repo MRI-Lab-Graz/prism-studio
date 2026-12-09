@@ -669,6 +669,7 @@ def build_prism_tools_parsers(
         "migrate", help="Move session_map.json and *_code_map files from code/ into code/mapping/"
     )
     parser_mapping_migrate.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_mapping_migrate.add_argument("--dry-run", action="store_true", help="Only list the files that would move")
 
     parser_run_map = subparsers.add_parser(
         "run-map", help="Run map: source run labels -> written run names (code/mapping/runs.json)"
