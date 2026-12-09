@@ -1277,6 +1277,10 @@ def _stored_item_map(project_path, tasks, item_to_task) -> dict[str, str]:
 
 def _rename_item_columns(df, alias_map: dict[str, str]):
     """Rename the columns by the item map in one step, so a swap or a shift keeps every column."""
+    for column in list(df.columns):  # PA_01_run-02 follows PA_01; the suffix stays as written
+        base, run = _parse_run_from_column(str(column))
+        if run is not None and base in alias_map and column not in alias_map:
+            alias_map = {**alias_map, column: alias_map[base] + str(column)[len(base) :]}
     df = df.rename(columns=alias_map)
     clash = sorted({str(c) for c in df.columns[df.columns.duplicated()] if c in alias_map.values()})
     if clash:
