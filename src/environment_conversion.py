@@ -35,6 +35,7 @@ from src.bids_integration import check_and_update_bidsignore
 from src.cleaning_notes import cleaning_note
 from src.code_maps import CodeMapError, ProjectCodeMaps
 from src.term_registry import find_term, load_registry
+from src.run_map import ImportRuns
 from src.session_map import resolve_import_session
 from src.converters.file_reader import (
     expected_delimiter_for_suffix,
@@ -772,6 +773,7 @@ def perform_environment_conversion(
     participant_override: str | None,
     session_col: str | None,
     session_override: str | None,
+    run: str | None = None,
     location_col: str | None,
     lat_col: str | None,
     lon_col: str | None,
@@ -859,6 +861,17 @@ def perform_environment_conversion(
             return label, _bids_label(label or "1", "ses") or "ses-1"
         return label, _bids_label(session_override, "ses") if session_override else "ses-1"
 
+    # The run is one source label for the whole import; the run map turns it into the written run per session.
+    runs = ImportRuns(project_root_path)
+
+    def run_for(session_id: str) -> str | None:
+        return runs.resolve(run, session_id.removeprefix("ses-"))
+
+    if run not in (None, ""):  # an unmapped or doubled run stops before any request or file
+        for _, row in df.iterrows():
+            run_for(row_session(row)[1])
+        runs.check()
+
     # Participant IDs from the project's code maps: before the pilot pick, any output or any request.
     maps = ProjectCodeMaps.open(project_root_path, "environment", known_tasks=set())
     if maps and participant_col and participant_col in df.columns:
@@ -868,7 +881,7 @@ def perform_environment_conversion(
             empty = ", ".join(str(i + 1) for i in df.index[~given][:20])
             raise CodeMapError(f"Row(s) {empty}: empty participant cell; with code maps every row needs a listed code.")
         df.loc[given, participant_col] = maps.resolve_all(
-            [(cell, (), row_session(row)[1]) for cell, (_, row) in zip(cells[given], df[given].iterrows())]
+            [(cell, (), row_session(row)[1], run_for(row_session(row)[1])) for cell, (_, row) in zip(cells[given], df[given].iterrows())]
         )
         for note in maps.notes():
             log_callback(note, "warning" if note in maps.warnings else "info")
@@ -1129,6 +1142,7 @@ def perform_environment_conversion(
         project_root_path=project_root_path,
         write_environment_tsv=lambda rows, path: _write_environment_tsv(rows, path, OUTPUT_COLUMNS + window_columns),
         write_environment_sidecar=lambda path: _write_environment_sidecar(path, windows),
+        run_for_session=run_for,
         environment_conversion_cancelled_error_cls=EnvironmentConversionCancelledError,
         check_and_update_bidsignore=check_and_update_bidsignore,
         log_callback=log_callback,

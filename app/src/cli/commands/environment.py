@@ -87,6 +87,7 @@ def _resolve_environment_convert_payload(args) -> tuple[dict[str, object], int]:
             session_col=str(getattr(args, "session_col", "") or "").strip() or None,
             session_override=str(getattr(args, "session_override", "") or "").strip()
             or None,
+            run=str(getattr(args, "run", "") or "").strip() or None,
             location_col=str(getattr(args, "location_col", "") or "").strip() or None,
             lat_col=str(getattr(args, "lat_col", "") or "").strip() or None,
             lon_col=str(getattr(args, "lon_col", "") or "").strip() or None,

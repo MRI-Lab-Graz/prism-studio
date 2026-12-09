@@ -15,7 +15,7 @@ def _run(tmp_path, monkeypatch, rows, maps, **kw):
     monkeypatch.setattr(env, "_fetch_environment_day", lambda *a, **k: (requests.append(a), ({"weather": {}, "air": {}, "pollen": {}}, []))[1])
     monkeypatch.setattr(env, "_geocode_location", lambda *a, **k: None)
     project = tmp_path / "p"
-    (project / "code").mkdir(parents=True)
+    (project / "code").mkdir(parents=True, exist_ok=True)
     (project / "project.json").write_text(PROJECT)
     (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
     (project / "code" / "mapping" / "sessions.json").write_text(json.dumps({"pre": "1", "post": "2"}))

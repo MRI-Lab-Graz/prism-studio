@@ -1079,6 +1079,10 @@ def build_prism_tools_parsers(
         "--session-override", help="Manual session fallback"
     )
     parser_environment_convert.add_argument(
+        "--run",
+        help="Run label of this import as it is in the data (must be in code/mapping/runs.json; see `run-map`)",
+    )
+    parser_environment_convert.add_argument(
         "--location-col", help="Location label column name"
     )
     parser_environment_convert.add_argument("--lat-col", help="Latitude column name")
