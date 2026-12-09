@@ -94,7 +94,7 @@ def test_one_code_twice(tmp_path):
 @pytest.mark.parametrize("name", [
     "survey_taks-ads_code_map.tsv",
     "survey_ses-3_task-ads_code_map.tsv",
-    "survey_run-1_code_map.tsv",
+    "survey_run-1_ses-3_code_map.tsv",
     "survey_code_map - Kopie.tsv",
 ])
 def test_names_that_do_not_parse_stop(tmp_path, name):

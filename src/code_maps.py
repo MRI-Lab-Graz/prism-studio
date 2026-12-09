@@ -1,4 +1,4 @@
-"""Project code maps: ``code/mapping/<modality>[_task-X][_ses-Y]_code_map.tsv``.
+"""Project code maps: ``code/mapping/<modality>[_task-X][_ses-Y][_run-Z]_code_map.tsv``.
 
 A map links the codes people typed to participant numbers, so it re-identifies them:
 every export asks ``is_code_map`` and git is told to ignore the files (``src.git_exclude``).
@@ -54,6 +54,7 @@ class CodeMap:
     name: str  # file name
     task: str | None
     session: str | None  # without "ses-"
+    run: str | None  # without "run-"
     entries: dict[str, str]  # code.strip().casefold() -> "sub-<label>"
 
 
@@ -91,24 +92,32 @@ def load_code_maps(project_root: str | Path, modality: str) -> list[CodeMap]:
         lower = path.name.lower()
         if not (path.is_file() and lower.startswith(f"{modality}_") and "code_map" in lower):
             continue
-        parsed = re.fullmatch(rf"{modality}(?:_task-([A-Za-z0-9]+))?(?:_ses-([A-Za-z0-9]+))?_code_map\.tsv", path.name)
+        parsed = re.fullmatch(rf"{modality}(?:_task-([A-Za-z0-9]+))?(?:_ses-([A-Za-z0-9]+))?(?:_run-([A-Za-z0-9]+))?_code_map\.tsv", path.name)
         if not parsed:
             expected = f"{modality}_code_map.tsv"
             if lower not in (expected, f"{modality}_code_map.csv", f"{modality}_code_map.xlsx"):
-                expected = f"{modality}[_task-<label>][_ses-<label>]_code_map.tsv"
+                expected = f"{modality}[_task-<label>][_ses-<label>][_run-<label>]_code_map.tsv"
             raise CodeMapError(f"{MAPPING_DIR.as_posix()}/{path.name} is not a code map name; expected {expected}.")
-        maps.append(CodeMap(path.name, parsed[1], parsed[2], _read_entries(path)))
+        maps.append(CodeMap(path.name, parsed[1], parsed[2], parsed[3], _read_entries(path)))
     return maps
 
 
-def _lookup(maps: list[CodeMap], code: str, task: str | None, session: str | None) -> tuple[str, list[str]] | None:
+def _scopes(m: CodeMap) -> int:
+    return (m.task is not None) + (m.session is not None) + (m.run is not None)
+
+
+def _lookup(
+    maps: list[CodeMap], code: str, task: str | None, session: str | None, run: str | None = None
+) -> tuple[str, list[str]] | None:
     """The participant for one task: the narrowest files that list the code decide."""
     key = code.strip().casefold()
-    hits = [m for m in maps if m.task in (None, task) and m.session in (None, session) and key in m.entries]
+    hits = [
+        m for m in maps if m.task in (None, task) and m.session in (None, session) and m.run in (None, run) and key in m.entries
+    ]
     if not hits:
         return None
-    narrowest = max((m.task is not None) + (m.session is not None) for m in hits)
-    hits = [m for m in hits if (m.task is not None) + (m.session is not None) == narrowest]
+    narrowest = max(_scopes(m) for m in hits)
+    hits = [m for m in hits if _scopes(m) == narrowest]
     if len({m.entries[key] for m in hits}) > 1:
         raise CodeMapError(
             f"Code '{code.strip()}' has different participants in equally specific maps: "
@@ -117,7 +126,9 @@ def _lookup(maps: list[CodeMap], code: str, task: str | None, session: str | Non
     return hits[0].entries[key], [m.name for m in hits]
 
 
-def resolve_row(maps: list[CodeMap], code: str, tasks: Iterable[str], session: str | None) -> tuple[str, tuple[str, ...]] | None:
+def resolve_row(
+    maps: list[CodeMap], code: str, tasks: Iterable[str], session: str | None, run: str | None = None
+) -> tuple[str, tuple[str, ...]] | None:
     """``(participant_id, files used)`` for one response row; None when a task has no entry for the code.
 
     All tasks of a row belong to one person: maps that say otherwise stop the import."""
@@ -132,7 +143,21 @@ def resolve_row(maps: list[CodeMap], code: str, tasks: Iterable[str], session: s
                 "Give --session or a session column (sessions numbered from response dates cannot be used)."
             )
 
-    found = {task: _lookup(maps, code, task, session) for task in tasks}
+    run = str(run).strip().removeprefix("run-") or None if run is not None else None
+    if run is None:
+        key = code.strip().casefold()
+        needing = [
+            m.name
+            for m in maps
+            if m.run and m.session in (None, session) and (m.task is None or m.task in tasks) and key in m.entries
+        ]
+        if needing:
+            raise CodeMapError(
+                f"Code '{code.strip()}' is listed in {', '.join(needing)}, but this row has no run. "
+                "Give --run or a run column."
+            )
+
+    found = {task: _lookup(maps, code, task, session, run) for task in tasks}
     if any(hit is None for hit in found.values()):
         return None
     if len({participant for participant, _ in found.values()}) > 1:
@@ -197,8 +222,8 @@ class ProjectCodeMaps:
         """Every code any map lists (to choose a column and to suggest matches)."""
         return list({code: None for code_map in self.maps for code in code_map.entries})
 
-    def resolve(self, code, tasks: Iterable[str] = (), session=None) -> str | None:
-        hit = resolve_row(self.maps, str(code), tasks, session)
+    def resolve(self, code, tasks: Iterable[str] = (), session=None, run=None) -> str | None:
+        hit = resolve_row(self.maps, str(code), tasks, session, run)
         if hit is None:
             return None
         for name in hit[1]:
@@ -206,14 +231,14 @@ class ProjectCodeMaps:
         return hit[0]
 
     def resolve_all(self, rows, keep_targets: bool = False) -> list[str]:
-        """Participants for ``(code, tasks, session)`` rows; every unlisted value is reported at once.
+        """Participants for ``(code, tasks, session[, run])`` rows; every unlisted value is reported at once.
 
         ``keep_targets``: a value that already is a participant of a map ("004" or "sub-004") stays."""
         targets = {p.casefold(): p for m in self.maps for p in m.entries.values()} if keep_targets else {}
         resolved, missing = [], []
-        for code, tasks, session in rows:
+        for code, tasks, session, *run in rows:
             value = str(code).strip()
-            hit = self.resolve(value, tasks, session) or targets.get("sub-" + value.casefold().removeprefix("sub-"))
+            hit = self.resolve(value, tasks, session, *run) or targets.get("sub-" + value.casefold().removeprefix("sub-"))
             if hit is None:
                 missing.append(value)
             resolved.append(hit)
