@@ -30,6 +30,7 @@ export function initEnvironment(elements) {
         envParticipantOverride,
         envSessionCol,
         envSessionOverride,
+        envRun,
         envLocationCol,
         envLatCol,
         envLonCol,
@@ -1092,6 +1093,7 @@ export function initEnvironment(elements) {
         fd.append('participant_override', participantOverride);
         fd.append('session_col', sessionCol);
         fd.append('session_override', sessionOverride);
+        fd.append('run', envRun ? envRun.value.trim() : '');
         fd.append('location_col', envLocationCol ? (envLocationCol.value || '') : '');
         fd.append('lat_col', latCol);
         fd.append('lon_col', lonCol);

@@ -36,6 +36,7 @@ import * as core from './core.js';
 import * as exportModule from './export.js';
 import { initDataladSetupCheck } from './datalad_setup_check.js';
 import { initSessionMapCard } from './session-map-card.js';
+import { initRunMapCard } from './run-map-card.js';
 import { initRawdataCard } from './rawdata-card.js';
 import {
     clearGlobalLibrary,
@@ -97,6 +98,7 @@ export function initializeProjectsPage() {
     initProjectValidation();
     initDataladSetupCheck();
     initSessionMapCard({ fetchWithApiFallback });
+    initRunMapCard({ fetchWithApiFallback });
     initRawdataCard({ fetchWithApiFallback });
 }
 

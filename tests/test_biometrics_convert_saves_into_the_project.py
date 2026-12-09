@@ -86,3 +86,35 @@ def test_a_dry_run_converts_but_writes_nothing_into_the_project(world, capsys):
     cmd_biometrics_convert(_cli_args(project, table, dry_run=True))
     assert not list(project.glob("sub-*/**/*.tsv"))
     assert "dry" in capsys.readouterr().out.lower()
+
+
+def test_a_run_column_writes_the_same_mapped_files_from_the_command_and_from_studio(world, tmp_path):
+    from src.run_map import set_run_entries
+
+    project, _ = world
+    table = tmp_path / "runs.csv"
+    table.write_text("participant_id,run,resting_hr\n1,vorher,60\n1,nachher,62\n", encoding="utf-8")
+    set_run_entries(project, {"vorher": "pre", "nachher": "post"})
+    twin = tmp_path / "twin"
+    shutil.copytree(project, twin)
+
+    cmd_biometrics_convert(_cli_args(project, table, run_column="run"))
+
+    handlers = importlib.import_module("src.web.blueprints.conversion_biometrics_handlers")
+    app = Flask(__name__, root_path=str(ROOT / "app"))
+    app.secret_key = os.urandom(32)
+    app.add_url_rule("/api/biometrics-convert", view_func=handlers.api_biometrics_convert, methods=["POST"])
+    with app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["current_project_path"] = str(twin)
+        response = client.post(
+            "/api/biometrics-convert",
+            data={"data": (io.BytesIO(table.read_bytes()), "runs.csv"), "session": "1", "validate": "false",
+                  "save_to_project": "true", "run_column": "run"},
+            content_type="multipart/form-data",
+        )
+
+    assert response.status_code == 200, response.get_data(as_text=True)[:300]
+    names = sorted(p.name for p in project.glob("sub-001/ses-1/biometrics/*.tsv"))
+    assert names == [f"sub-001_ses-1_task-fitness_run-{r}_biometrics.tsv" for r in ("post", "pre")]
+    assert _files(project) == _files(twin)

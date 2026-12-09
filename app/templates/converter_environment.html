@@ -99,6 +99,9 @@
                                     <input type="text" class="form-control" id="envSessionOverride"
                                            placeholder="or fixed: 01, baseline" style="max-width: 42%;">
                                 </div>
+                                <label for="envRun" class="form-label fw-bold mt-2">Run <span class="badge bg-secondary ms-1">OPTIONAL</span></label>
+                                <input type="text" class="form-control" id="envRun" placeholder="run label as in your data, e.g. vorher">
+                                <small class="form-text text-muted mt-1">Must be listed in the project's run mapping (Projects page); it becomes <code>run-&lt;name&gt;</code> in the file name. Leave empty for no run.</small>
                                 <small class="form-text text-muted mt-2" id="envSessionHint">Required: select session column or enter one fixed session ID. A session column reads each row's own session and processes all of them in one run; a fixed session ID applies to every row in this run — repeat the import once per session if your file covers more than one.</small>
                             </div>
                         </div>

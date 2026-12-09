@@ -87,3 +87,28 @@ def test_detached_job_passes_windows_to_the_cli(tmp_path):
                                               environment_detached_jobs={})
     command = popen.call_args.args[0]
     assert command[command.index("--window") + 1] == "temp_c:P3D:max"
+
+
+def test_route_passes_the_run_to_the_same_function_as_the_cli(client):
+    seen = {}
+
+    def fake(**kw):
+        seen["run"] = kw.get("run")
+        return {"row_count": 1}
+
+    def start(run):
+        return client.post(
+            "/api/environment-convert-start",
+            data={
+                "file": (io.BytesIO(CSV), "environment.csv"),
+                "separator": "comma", "timestamp_col": "timestamp", "participant_col": "participant_id",
+                "session_col": "session", "lat": "47.0667", "lon": "15.45", "run": run,
+            },
+            content_type="multipart/form-data",
+        )
+
+    with patch.object(env.threading, "Thread", _Inline), patch.object(env, "_perform_environment_conversion", fake):
+        assert start("vorher").status_code == 200
+        assert seen["run"] == "vorher"
+        assert start("").status_code == 200
+        assert seen["run"] is None  # empty means no run, as without --run

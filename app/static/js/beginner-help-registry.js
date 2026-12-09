@@ -39,6 +39,7 @@
         organizeFiles: 'Your originals stay untouched because PRISM copies them. Filenames should already follow the sub-XX_... pattern. If they don\'t, use the Renamer first.',
         wideLongFile: 'Wide = one row per participant, time points in separate columns (score_t1, score_t2). Long = one row per participant per time point. Mixed models in R/Python usually want long.',
         envDataFile: 'PRISM looks up weather, air quality, etc. for the time and place of each row. The file needs at least a participant column and a date/time column.',
+        envRun: 'The run label exactly as it is in your data. It must be in the run mapping on the Projects page, which says what it becomes (run-<name>).',
         envSessionOverride: 'Must match the session label used in your other data exactly: "pre" is not "Pre", and "1" is not "01".',
         envLocationQuery: 'Usually your lab or testing site, i.e. where participants were actually measured.',
         envLat: 'Tip: use the location search above instead of typing coordinates by hand.',
