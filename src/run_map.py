@@ -18,6 +18,7 @@ from src.mapping_dir import MAPPING_DIR, legacy_message
 from src.participants_sessions import (
     session_label as run_label,  # a cell -> its exact string ('' when missing)
 )
+from src.session_map import project_timepoints
 
 RUNS_FILE = MAPPING_DIR / "runs.json"
 ALL = "*"
@@ -134,3 +135,24 @@ def check_run_collisions(project_path, labels: Iterable[object], written_session
                 f"Run labels {seen[target]!r} and {key!r} both become run-{target}"
                 f"{'' if written_session is None else f' in session {written_session}'}. Fix {RUNS_FILE.as_posix()}."
             )
+
+
+class ImportRuns:
+    """One import's run labels: ``resolve`` per row, ``check`` once at the end.
+
+    A folder without project.json has no run map: the label is kept as written (like a session label)."""
+
+    def __init__(self, project_path: str | Path | None) -> None:
+        self.project = project_path if project_path and project_timepoints(project_path) is not None else None
+        self._seen: dict[str | None, set[str]] = {}
+
+    def resolve(self, label: object, written_session: str | None) -> str | None:
+        key = run_label(label)
+        if self.project is None:
+            return key or None
+        self._seen.setdefault(written_session, set()).add(key)
+        return run_target(self.project, key, written_session)
+
+    def check(self) -> None:
+        for session, labels in self._seen.items():
+            check_run_collisions(self.project, sorted(labels), session)

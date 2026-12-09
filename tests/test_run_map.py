@@ -99,3 +99,30 @@ def test_old_location_is_not_read(tmp_path):
     (tmp_path / "code" / "session_map.json").write_text("{}", encoding="utf-8")
     with pytest.raises(RunMapError, match="mapping migrate"):
         load_run_map(tmp_path)
+
+
+def _project(root):
+    (root / "project.json").write_text("{}", encoding="utf-8")
+    return root
+
+
+def test_import_runs_maps_in_a_project_and_records_labels(tmp_path):
+    from src.run_map import ImportRuns
+
+    set_run_entries(_project(tmp_path), {"vorher": "pre", "messung1": "pre"})
+    runs = ImportRuns(tmp_path)
+    assert runs.resolve("vorher", "1") == "pre"
+    assert runs.resolve("", "1") is None
+    with pytest.raises(RunsNotMappedError):
+        runs.resolve("zwischen", "1")
+    runs.resolve("messung1", "1")
+    with pytest.raises(RunMapError, match="both become run-pre"):
+        runs.check()
+
+
+def test_import_runs_keeps_the_label_outside_a_project(tmp_path):
+    from src.run_map import ImportRuns
+
+    runs = ImportRuns(tmp_path)  # no project.json: there is no map to consult
+    assert (runs.resolve("vorher", "1"), runs.resolve(2.0, None), runs.resolve(None, None)) == ("vorher", "2", None)
+    runs.check()
