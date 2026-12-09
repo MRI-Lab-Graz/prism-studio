@@ -20,6 +20,7 @@ CommandHandler = Callable[[Namespace], None]
 GATE_EXEMPT_COMMANDS = {
     "settings",  # app settings, not a project
     "session-map",
+    "run-map",
     "mapping",  # moves the files an import needs; must work before the project is complete
     "session-order",
     "environment",
@@ -230,6 +231,11 @@ def dispatch_prism_tools(
             handlers[f"rawdata_{args.action}"](args)
         else:
             parsers["rawdata"].print_help()
+    elif args.command == "run-map":
+        if args.action in ("show", "set", "unset"):
+            handlers[f"run_map_{args.action}"](args)
+        else:
+            parsers["run-map"].print_help()
     elif args.command == "mapping":
         if args.action == "migrate":
             handlers["mapping_migrate"](args)

@@ -670,6 +670,28 @@ def build_prism_tools_parsers(
     )
     parser_mapping_migrate.add_argument("--project", required=True, help="Project root or project.json path")
 
+    parser_run_map = subparsers.add_parser(
+        "run-map", help="Run map: source run labels -> written run names (code/mapping/runs.json)"
+    )
+    run_map_subparsers = parser_run_map.add_subparsers(dest="action", help="Action")
+    for _name, _help in (
+        ("show", "Show the run map"),
+        ("set", "Map one source run label to a run name"),
+        ("unset", "Remove one source run label (exact match)"),
+    ):
+        _p = run_map_subparsers.add_parser(_name, help=_help)
+        _p.add_argument("--project", required=True, help="Project root or project.json path")
+        if _name == "show":
+            _p.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+            continue
+        _p.add_argument("--label", required=True, help="Source label exactly as it appears in the data")
+        if _name == "set":
+            _p.add_argument("--target", required=True, help="Run name to write (letters and digits)")
+        _p.add_argument(
+            "--session",
+            help="Only for this written session (e.g. 3 for ses-3); without it the entry applies to every session",
+        )
+
     parser_session_map = subparsers.add_parser(
         "session-map",
         help="Session map for longitudinal projects (code/mapping/sessions.json)",
