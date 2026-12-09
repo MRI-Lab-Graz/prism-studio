@@ -30,11 +30,14 @@ from typing import Any, Callable, cast
 
 import numpy as np
 
+from src.run_map import ImportRuns, RunMapError
 from src.code_maps import CodeMapError, ProjectCodeMaps, UnknownCodeError, project_map_participants
 from src.physio_renamer import PHYSIO_TASK_DESTINATIONS
 from src.session_map import SessionMapError, resolve_import_session
 
 # Pattern for BIDS-like filenames: sub-XXX[_ses-YYY][_task-ZZZ][_extra].<ext>
+_RUN_IN_NAME = re.compile(r"_run-([A-Za-z0-9]+)(?=_|\.)", re.IGNORECASE)
+
 BIDS_FILENAME_PATTERN = re.compile(
     r"^(?P<sub>sub-[a-zA-Z0-9]+)"
     r"(?:_(?P<ses>ses-[a-zA-Z0-9]+))?"
@@ -1211,6 +1214,8 @@ def map_file_names(
     participants_of_maps = project_map_participants(project_root)
     maps_by_modality: dict[str, ProjectCodeMaps | None] = {}
     rows: dict[str, list[tuple[int, dict, str | None]]] = {}
+    runs = ImportRuns(project_root if session_rule else None)  # a renamed file already carries its written run
+    run_in_name: dict[int, tuple[str, str | None]] = {}  # index -> (label in the name, written run)
     for index, (name, modality) in enumerate(files):
         parsed = parse_bids_filename(name)
         if not parsed:
@@ -1223,7 +1228,17 @@ def map_file_names(
                 session = resolve_import_session(project_root, session)[0] or session
             except SessionMapError:
                 pass
-        rows.setdefault(modality, []).append((index, parsed, session.removeprefix("ses-") or None))
+        written_session = session.removeprefix("ses-") or None
+        if found := _RUN_IN_NAME.search(name):
+            try:
+                run_in_name[index] = (found[1], runs.resolve(found[1], written_session) if session_rule else found[1])
+            except RunMapError as exc:  # reported like a code map problem: the callers know that one
+                raise CodeMapError(f"{name}: {exc}") from exc
+        rows.setdefault(modality, []).append((index, parsed, written_session))
+    try:
+        runs.check()
+    except RunMapError as exc:
+        raise CodeMapError(str(exc)) from exc
 
     unknown: list[str] = []
     resolved: list[tuple[int, str, dict, str | None, str]] = []
@@ -1247,7 +1262,10 @@ def map_file_names(
                     raise CodeMapError(f"Code map {code_map.name}: the task is written task-{task}; rename the file.")
         try:
             participants = maps.resolve_all(
-                [(p["sub"][4:], [p["task"][5:]] if p["task"] else [], ses) for _, p, ses in entries],
+                [
+                    (p["sub"][4:], [p["task"][5:]] if p["task"] else [], ses, run_in_name.get(i, (None, None))[1])
+                    for i, p, ses in entries
+                ],
                 keep_targets=True,
             )
         except UnknownCodeError as exc:
@@ -1258,9 +1276,12 @@ def map_file_names(
         raise UnknownCodeError(unknown)
 
     names: dict[int, str] = {}
+    for index, (label, written) in run_in_name.items():  # the written run replaces the source label in the name
+        if written != label:
+            names[index] = _RUN_IN_NAME.sub(f"_run-{written}", files[index][0], count=1)
     codes_by_output: dict[tuple, str] = {}
     for index, modality, parsed, session, participant in resolved:
-        names[index] = participant + files[index][0][len(parsed["sub"]):]
+        names[index] = participant + names.get(index, files[index][0])[len(parsed["sub"]):]
         code = parsed["sub"].lower()
         # Not the rest of the name: converters add suffixes themselves, so different names can meet in one file
         key = (modality, participant, session, (parsed["task"] or "").lower())
