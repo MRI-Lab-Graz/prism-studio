@@ -15,11 +15,12 @@ project rule, see ``session_target``). For several timepoints PRISM only
 from __future__ import annotations
 
 import json
-import os
-import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
+from src.label_map import TARGET as _TARGET  # noqa: F401  (session_order imports it from here)
+from src.label_map import LabelMap
+from src.label_map import project_root as _root
 
 
 def _import_session_label():
@@ -36,7 +37,6 @@ session_label = _import_session_label()
 MAP_FILE = Path("code") / "session_map.json"
 TIMEPOINT_VALUES = ("single", "multiple")
 SESSION_LABEL_VALUES = ("time", "content")
-_TARGET = re.compile(r"[A-Za-z0-9]+")
 
 
 class SessionMapError(ValueError):
@@ -64,13 +64,14 @@ class SessionsNotMappedError(SessionMapError):
         )
 
 
-def _root(project_path: str | Path) -> Path:
-    path = Path(project_path).expanduser()
-    return path.parent if path.is_file() else path
-
-
-def map_path(project_path: str | Path) -> Path:
-    return _root(project_path) / MAP_FILE
+_map = LabelMap(MAP_FILE, "session name", "session map", SessionMapError, session_label, SessionsNotMappedError)
+map_path = _map.path
+load_session_map = _map.load
+save_session_map = _map.save
+set_session_entries = _map.set
+remove_session_entries = _map.remove
+unmapped_labels = _map.unmapped
+apply_session_map = _map.apply
 
 
 def _study_design(project_path: str | Path) -> dict | None:
@@ -113,82 +114,6 @@ def project_session_labels(project_path: str | Path) -> str:
     return value
 
 
-def _clean(mapping: object, where: str) -> dict[str, str]:
-    if not isinstance(mapping, dict):
-        raise SessionMapError(
-            f"{where} must be a JSON object of source label to session name"
-        )
-    clean: dict[str, str] = {}
-    for source, target in mapping.items():
-        label = str(source).strip()
-        if not label:
-            raise SessionMapError(f"{where} has an entry with an empty source label")
-        if not isinstance(target, str) or not _TARGET.fullmatch(target.strip()):
-            raise SessionMapError(
-                f"{where}: session name for {label!r} must be letters and digits "
-                f"only, got {target!r}"
-            )
-        clean[label] = target.strip()
-    return clean
-
-
-def load_session_map(project_path: str | Path) -> dict[str, str]:
-    path = map_path(project_path)
-    if not path.is_file():
-        return {}
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise SessionMapError(f"{path} could not be read: {exc}") from exc
-    return _clean(raw, str(path))
-
-
-def save_session_map(project_path: str | Path, mapping: Mapping[str, str]) -> None:
-    path = map_path(project_path)
-    clean = _clean(dict(mapping), str(path))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(
-        json.dumps(clean, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    os.replace(tmp, path)
-
-
-def set_session_entries(
-    project_path: str | Path, entries: Mapping[str, str]
-) -> dict[str, str]:
-    merged = load_session_map(project_path)
-    merged.update(_clean(dict(entries), "entries"))
-    save_session_map(project_path, merged)
-    return merged
-
-
-def remove_session_entries(
-    project_path: str | Path, labels: Iterable[str]
-) -> dict[str, str]:
-    """Drop entries by exact source label; an unknown label changes nothing and raises."""
-    current = load_session_map(project_path)
-    wanted = [str(label).strip() for label in labels]
-    unknown = [label for label in wanted if label not in current]
-    if unknown:
-        shown = ", ".join(repr(label) for label in unknown)
-        raise SessionMapError(f"Not in the session map (labels match exactly): {shown}")
-    remaining = {k: v for k, v in current.items() if k not in wanted}
-    save_session_map(project_path, remaining)
-    return remaining
-
-
-def unmapped_labels(labels: Iterable[object], mapping: Mapping[str, str]) -> list[str]:
-    """Labels without an entry, deduplicated, in order of first appearance.
-    A blank label is reported as '' (it is never defaulted)."""
-    missing: list[str] = []
-    for raw in labels:
-        label = session_label(raw)
-        if label not in mapping and label not in missing:
-            missing.append(label)
-    return missing
-
-
 def suggest_session_map(labels: Iterable[object], mapping: Mapping[str, str]) -> dict[str, str]:
     """Editable defaults for unmapped labels: 1, 2, 3 ... in order of first appearance.
     Only a proposal: nothing is written until the user confirms."""
@@ -203,13 +128,6 @@ def suggest_session_map(labels: Iterable[object], mapping: Mapping[str, str]) ->
         out[label] = str(n)
         used.add(str(n))
     return out
-
-
-def apply_session_map(label: object, mapping: Mapping[str, str]) -> str:
-    key = session_label(label)
-    if key in mapping:
-        return mapping[key]
-    raise SessionsNotMappedError([key])
 
 
 SINGLE_SESSION = "1"
