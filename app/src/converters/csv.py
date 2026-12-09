@@ -11,6 +11,7 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from src.constants import DEFAULT_BIDS_VERSION
+from src.run_map import ImportRuns
 from src.utils.io import project_name_keywords
 
 try:
@@ -230,6 +231,19 @@ def process_dataframe(
 
     # Iterate over each defined survey schema
     GLOBAL_METADATA_COLS = ["startlanguage"]
+    runs = ImportRuns(output_root)
+
+    def _row_session(row):  # session from the row (if present) or the caller, else ses-1
+        base_ses = session_override or "ses-1"
+        if "session" in df.columns:
+            ses_val = str(row["session"])
+            base_ses = f"ses-{ses_val}" if not ses_val.startswith("ses-") else ses_val
+        return base_ses
+
+    # Every run label is resolved (and an unmapped or doubled one stops) before anything is written.
+    for _, row in df.iterrows():
+        runs.resolve(row["run"] if "run" in df.columns else run_override, _row_session(row).removeprefix("ses-"))
+    runs.check()
 
     for task_name, schema in schemas.items():
         print(f"Processing survey: {task_name}...")
@@ -297,26 +311,18 @@ def process_dataframe(
             if not sub_id.startswith("sub-"):
                 sub_id = f"sub-{sub_id}"
 
-            # Default session/run from row (if present) or fallback
-            base_ses = session_override or "ses-1"
-            if "session" in df.columns:
-                ses_val = str(row["session"])
-                base_ses = (
-                    f"ses-{ses_val}" if not ses_val.startswith("ses-") else ses_val
-                )
-
-            base_run = run_override or "run-1"
-            if "run" in df.columns:
-                run_val = str(row["run"])
-                base_run = (
-                    f"run-{run_val}" if not run_val.startswith("run-") else run_val
-                )
+            base_ses = _row_session(row)
+            # The source run label (column or caller); the run map turns it into the written run.
+            source_run = row["run"] if "run" in df.columns else run_override
 
             # Partition variables by session
             buckets = {}
             for var in found_vars:
                 ses = var_session_hint.get(var, session_hint.get(var, base_ses))
-                run = run_hint.get(var, base_run)
+                if var in run_hint:  # a template-declared run is already a written label
+                    run = run_hint[var].removeprefix("run-") or None
+                else:
+                    run = runs.resolve(source_run, ses.removeprefix("ses-"))
                 buckets.setdefault((ses, run), []).append(var)
 
             for (ses_id, run_id), vars_in_bucket in buckets.items():
@@ -360,10 +366,7 @@ def process_dataframe(
 
                 df_task = pd.DataFrame([clean_data])
 
-                run_suffix = ""
-                if run_id and run_id != "run-1":
-                    part = run_id.split("-", 1)[1] if "-" in run_id else run_id
-                    run_suffix = f"_run-{part}"
+                run_suffix = f"_run-{run_id}" if run_id else ""
                 tsv_name = f"{sub_id}_{ses_id}_survey-{task_name}{run_suffix}.tsv"
                 tsv_path = os.path.join(out_dir, tsv_name)
 

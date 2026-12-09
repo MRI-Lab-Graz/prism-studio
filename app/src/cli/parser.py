@@ -1376,6 +1376,11 @@ def build_prism_tools_parsers(
         "--session-column", dest="session_column", help="Column name for session"
     )
     parser_biometrics_convert.add_argument(
+        "--run-column",
+        dest="run_column",
+        help="Column name for the run (labels must be in code/mapping/runs.json; see `run-map`)",
+    )
+    parser_biometrics_convert.add_argument(
         "--session", help="Override session label (e.g. ses-1)"
     )
     parser_biometrics_convert.add_argument(

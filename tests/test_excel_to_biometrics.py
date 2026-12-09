@@ -260,7 +260,7 @@ def test_process_excel_biometrics_supports_positional_rows_and_inferred_hints(mo
     mid_item = sidecar["mid_balance_score"]
 
     assert post_item["SessionHint"] == "ses-3"
-    assert post_item["RunHint"] == "run-2"
+    assert "RunHint" not in post_item  # a number at the end of a name is no run: only an explicit run column says so
     assert post_item["AllowedValues"] == [1, 2, 3]
     assert post_item["Units"] == "n/a"
     assert post_item["DataType"] == "integer"
