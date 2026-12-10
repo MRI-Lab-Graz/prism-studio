@@ -80,6 +80,14 @@ watch it fail, then write the fix. For bugs, also invoke
 `superpowers:systematic-debugging` before proposing a fix. Don't write the
 test after the fix; a test that never failed proves nothing.
 
+**Keep the suite small** (this narrows the skill):
+
+- One test per bug fix or feature, added to the existing test file of that module. A new file only for a new module.
+- No tests that search JS, HTML or CSS source for strings: they break on renames and do not show that the page works.
+  Test behaviour (backend function, CLI, route, browser). Repo-wide guards (theme lint, symlinks) are the exception.
+- Text, style and pure wiring changes need no new test.
+- When you replace or remove a feature, delete its tests in the same change.
+
 ## More process skills
 
 - `superpowers:verification-before-completion`: before saying work is done, fixed or mergeable, run the checks for

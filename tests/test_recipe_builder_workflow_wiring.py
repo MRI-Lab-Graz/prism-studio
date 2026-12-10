@@ -7,16 +7,6 @@ RECIPE_BUILDER_SCRIPT = REPO_ROOT / "app" / "static" / "js" / "recipe_builder.js
 
 
 class TestRecipeBuilderWorkflowWiring(unittest.TestCase):
-    def test_recipe_builder_template_uses_shared_header_and_help_panel_macros(self):
-        content = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
-
-        self.assertIn(
-            '{% from "includes/ui/macros.html" import page_header, help_panel %}',
-            content,
-        )
-        self.assertIn("{{ page_header(", content)
-        self.assertIn("{% call help_panel(", content)
-
     def test_recipe_builder_template_has_modality_picker_filled_from_the_project(self):
         content = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
 
@@ -35,86 +25,6 @@ class TestRecipeBuilderWorkflowWiring(unittest.TestCase):
 
         self.assertNotIn("=== 'biometrics' ? 'biometrics' : 'survey'", content)
         self.assertIn("modalityOptions(", content)
-
-    def test_recipe_builder_template_links_to_projects_page_when_no_project_loaded(
-        self,
-    ):
-        content = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
-
-        self.assertIn("url_for('projects.projects_page')", content)
-        self.assertNotIn("url_for('projects.projects')", content)
-
-    def test_recipe_builder_script_uses_api_fallback_for_load_and_save_requests(self):
-        content = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
-
-        self.assertIn(
-            "const recipeBuilderScriptUrl = document.currentScript?.src || window.location.href;",
-            content,
-        )
-        self.assertIn("function loadSharedFetchWithApiFallback() {", content)
-        self.assertIn(
-            "sharedFetchWithApiFallbackPromise = import(sharedApiModuleUrl).then(({ fetchWithApiFallback }) => {",
-            content,
-        )
-        self.assertIn("async function fetchWithApiFallback(", content)
-        self.assertIn(
-            "return sharedFetchWithApiFallback(url, options, fallbackMessage);",
-            content,
-        )
-        self.assertIn("const response = await fetchWithApiFallback(", content)
-        self.assertIn(
-            "'/api/recipe-builder/surveys?dataset_path=' + encodeURIComponent(path) + includeGlobal + modalityQuery",
-            content,
-        )
-        self.assertIn(
-            "'&dataset_path=' + encodeURIComponent(path) + includeGlobal + modalityQuery",
-            content,
-        )
-        self.assertIn(
-            "'&dataset_path=' + encodeURIComponent(path) + modalityQuery",
-            content,
-        )
-        self.assertIn(
-            "const response = await fetchWithApiFallback('/api/recipe-builder/save', {",
-            content,
-        )
-        self.assertIn("const modality = selectedModality();", content)
-
-    def test_recipe_builder_script_ignores_stale_async_load_responses(self):
-        content = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
-
-        self.assertIn("let surveyListRequestToken = 0;", content)
-        self.assertIn("let loadRequestToken = 0;", content)
-        self.assertIn("if (requestToken !== surveyListRequestToken) return;", content)
-        self.assertIn(
-            "if (requestToken !== loadRequestToken || task !== selectedTask) return;",
-            content,
-        )
-
-    def test_recipe_builder_script_resets_project_bound_selection_on_project_change(
-        self,
-    ):
-        content = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
-
-        self.assertIn("function getCurrentProjectPath() {", content)
-        self.assertIn("function resetBuilderState() {", content)
-        self.assertIn("selectedTask = '';", content)
-        self.assertIn(
-            "surveyPicker.innerHTML = '<option value=\"\" disabled selected>— loading ' + modalityLabel + ' templates —</option>';",
-            content,
-        )
-        self.assertIn(
-            "surveyPicker.innerHTML = '<option value=\"\" disabled selected>— no project loaded —</option>';",
-            content,
-        )
-        self.assertIn(
-            "window.addEventListener('prism-project-changed', function () {", content
-        )
-        self.assertIn("projectPath = getCurrentProjectPath();", content)
-        self.assertIn("resetBuilderState();", content)
-        self.assertIn("loadSurveyList();", content)
-        self.assertIn("modalityPicker && modalityPicker.addEventListener('change', () => {", content)
-
 
     def test_run_summary_box_explains_what_happens_when_the_recipe_runs(self):
         template = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
@@ -195,69 +105,6 @@ class TestRecipeBuilderWorkflowWiring(unittest.TestCase):
         importer = script[script.index("function importRecipe(") :]
         importer = importer[: importer.index("function scoreToScale")]
         self.assertIn("metadataFieldText(s.Name)", importer)
-
-    def test_irv_checkbox_is_wired_into_save_and_import(self):
-        template = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
-        script = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
-
-        self.assertIn('id="rbIncludeIrv"', template)
-        self.assertIn("irvItems:", script)
-        importer = script[script.index("function importRecipe(") :]
-        importer = importer[: importer.index("function scoreToScale")]
-        self.assertIn("splitIrvScore(", importer)
-        self.assertIn("rbIncludeIrv", importer)
-
-    def test_recipe_file_import_button_posts_to_the_save_endpoint(self):
-        template = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
-        script = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
-
-        self.assertIn('id="rbImportRecipeBtn"', template)
-        self.assertIn('id="rbImportRecipeFile"', template)
-        self.assertIn('accept=".json,application/json"', template)
-        self.assertIn("modules/recipe-builder/recipe-file.js", script)
-        handler = script[script.index("rbImportRecipeFile") :]
-        self.assertIn("parseRecipeFile(", handler)
-        self.assertIn("'/api/recipe-builder/save'", handler)
-
-    def test_formula_ui_loads_katex_and_only_calls_the_two_routes(self):
-        template = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("vendor/katex/katex.min.css", template)
-        self.assertIn("vendor/katex/katex.min.js", template)
-        for name in ("katex.min.js", "katex.min.css", "LICENSE"):
-            self.assertTrue((REPO_ROOT / "app/static/vendor/katex" / name).exists(), name)
-
-        script = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
-        self.assertIn("/api/recipe-builder/formula-check", script)
-        self.assertIn("/api/recipe-builder/formula-latex", script)
-        self.assertNotIn("eval(", script)
-        self.assertNotIn("new Function", script)
-        self.assertIn("katex.render(", script)
-
-
-    def test_inversion_box_is_foldable_with_an_accessible_toggle(self):
-        template = RECIPE_BUILDER_TEMPLATE.read_text(encoding="utf-8")
-        script = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
-
-        self.assertRegex(
-            template,
-            r'<button[^>]*id="rbInversionToggle"[^>]*aria-expanded="false"',
-        )
-        self.assertIn('id="rbInversionBody"', template)
-        self.assertIn("rbInversionToggle", script)
-        self.assertIn("setInversionExpanded(state.inverted.size > 0)", script)
-        self.assertIn("Hide inversion", script)
-        self.assertIn("Show inversion", script)
-
-    def test_new_scale_from_the_dialog_opens_expanded_and_scrolls_into_view(self):
-        script = RECIPE_BUILDER_SCRIPT.read_text(encoding="utf-8")
-        start = script.index("scaleNameConfirm.addEventListener('click'")
-        block = script[start : script.index("scaleNameModal.hide();", start)]
-
-        self.assertLess(
-            block.index("state.expandedScaleIds.add(scale.id)"),
-            block.index("renderScaleCard(scale)"),
-        )
-        self.assertIn("scrollIntoView", block)
 
 if __name__ == "__main__":
     unittest.main()
