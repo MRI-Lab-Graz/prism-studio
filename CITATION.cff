@@ -13,8 +13,8 @@ identifiers:
     value: "10.5281/zenodo.22809100"
     description: "This DOI represents all versions of PRISM, and will always resolve to the latest one."
   - type: doi
-    value: "10.5281/zenodo.24673301"
-    description: "This is the archived snapshot of PRISM v1.26.2."
+    value: "10.5281/zenodo.25049468"
+    description: "This is the archived snapshot of PRISM v1.26.4."
 authors:
   - family-names: "Koschutnig"
     given-names: "Karl"
