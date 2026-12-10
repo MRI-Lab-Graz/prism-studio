@@ -160,7 +160,7 @@ def test_the_unknown_metric_notice_offers_to_use_it_here_and_to_share_it(tmp_pat
     data = json.loads(sidecar.read_text(encoding="utf-8"))
     data["dhea_s"] = {"Description": "d", "Units": "pg/mL"}
     sidecar.write_text(json.dumps(data), encoding="utf-8")
-    note = next(m for m in _infos(project) if "is not an official metric" in m)
+    note = next(m for m in _infos(project) if "not official term" in m or "not an official term" in m)
     assert f'spec local add-term --project "{project}" --data "' in note and "terms propose --data" in note
 
 

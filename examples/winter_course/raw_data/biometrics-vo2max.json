@@ -1,0 +1,28 @@
+{
+  "Technical": {
+    "Type": "FitnessTest",
+    "FileFormat": "tsv",
+    "Equipment": {"en": "Treadmill, spiroergometry system, heart rate monitor"},
+    "Respondent": "self",
+    "Supervisor": "investigator",
+    "Location": "laboratory"
+  },
+  "Study": {
+    "BiometricName": "vo2max",
+    "OriginalName": {"en": "Graded treadmill test (VO2max)"},
+    "ShortName": "vo2max",
+    "Category": "cardiorespiratory",
+    "Protocol": "Graded treadmill test to exhaustion (invented for the PRISM class)",
+    "Description": {"en": "Maximal oxygen uptake measured with spiroergometry"},
+    "Instructions": {"en": "Run until you cannot continue."},
+    "Author": "PRISM class",
+    "EstimatedDuration": {"en": "20 minutes"},
+    "TargetPopulation": {"en": "Healthy adults 18-35 years"},
+    "ExclusionCriteria": {"en": "Acute illness, cardiovascular conditions, recent injuries"}
+  },
+  "I18n": {"Languages": ["en"], "DefaultLanguage": "en"},
+  "vo2max": {"Description": {"en": "Maximal oxygen uptake"}, "Units": "ml/kg/min"},
+  "hr_max": {"Description": {"en": "Highest heart rate during the test"}, "Units": "bpm"},
+  "rer_max": {"Description": {"en": "Highest respiratory exchange ratio; 1.10 or more indicates a maximal effort"}, "Units": "ratio"},
+  "Metadata": {"SchemaVersion": "1.1.1", "CreatedBy": "PRISM class", "CreationDate": "2026-12-10"}
+}

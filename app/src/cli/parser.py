@@ -17,7 +17,7 @@ def add_export_filter_flags(parser) -> None:
     parser.add_argument("--no-code", action="store_true", help="Leave out code/")
     parser.add_argument("--include-analysis", action="store_true", help="Also export the analysis folder")
     parser.add_argument("--exclude-subject", action="append", metavar="SUB", help="Leave out a subject (repeatable)")
-    parser.add_argument("--where", action="append", metavar="COLUMN=VALUE[,VALUE]", help="Export only the subjects whose participants.tsv column has one of the values (repeatable; all terms must match)")
+    parser.add_argument("--where", action="append", metavar="TERM", help="Export only these subjects, by a participants.tsv column: column=value[,value], or column<number (<=, >, >=) for a number column; quote it. Repeatable; all terms must match")
     parser.add_argument("--exclude-session", action="append", metavar="SES", help="Leave out a session (repeatable)")
     parser.add_argument("--exclude-modality", action="append", metavar="MODALITY", help="Leave out a modality (repeatable)")
     parser.add_argument("--exclude-acq", action="append", metavar="MODALITY=LABEL", help="Leave out an acq label of a modality (repeatable)")
@@ -1529,8 +1529,8 @@ def build_prism_tools_parsers(
     parser_deriv_surveys.add_argument(
         "--where",
         action="append",
-        metavar="COLUMN=VALUE[,VALUE]",
-        help="Only subjects whose participants.tsv column has one of the values (e.g., 'cohort=2026'). Repeat to combine (AND). Default: all subjects.",
+        metavar="TERM",
+        help="Only these subjects, by a participants.tsv column: column=value[,value] (e.g. 'cohort=2026'), or column<number (<=, >, >=) for a number column (e.g. 'age<20'). Repeat to combine (AND). Default: all subjects.",
     )
     parser_deriv_surveys.add_argument(
         "--format",
@@ -1648,8 +1648,8 @@ def build_prism_tools_parsers(
     parser_deriv_biometrics.add_argument(
         "--where",
         action="append",
-        metavar="COLUMN=VALUE[,VALUE]",
-        help="Only subjects whose participants.tsv column has one of the values (e.g., 'cohort=2026'). Repeat to combine (AND). Default: all subjects.",
+        metavar="TERM",
+        help="Only these subjects, by a participants.tsv column: column=value[,value] (e.g. 'cohort=2026'), or column<number (<=, >, >=) for a number column (e.g. 'age<20'). Repeat to combine (AND). Default: all subjects.",
     )
     parser_deriv_biometrics.add_argument(
         "--format",

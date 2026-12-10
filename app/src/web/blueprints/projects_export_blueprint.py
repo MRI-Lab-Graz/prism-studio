@@ -216,6 +216,9 @@ def export_project():
         except ExportBlocked as exc:
             os.unlink(temp_path)
             return jsonify({"error": str(exc)}), 409
+        except ValueError as exc:  # a bad --where is the user's input
+            os.unlink(temp_path)
+            return jsonify({"error": str(exc)}), 400
         except Exception:
             if os.path.exists(temp_path):
                 os.unlink(temp_path)
