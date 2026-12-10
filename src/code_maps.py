@@ -154,7 +154,7 @@ def resolve_row(
         if needing:
             raise CodeMapError(
                 f"Code '{code.strip()}' is listed in {', '.join(needing)}, but this row has no run. "
-                "Give --run or a run column."
+                "Give it a run column (environment: --run; raw files: run-<label> in the name)."
             )
 
     found = {task: _lookup(maps, code, task, session, run) for task in tasks}

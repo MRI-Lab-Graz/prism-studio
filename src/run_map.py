@@ -36,7 +36,7 @@ class RunsNotMappedError(RunMapError):
         first = self.labels[0]
         super().__init__(
             f"Run label {shown} is not in {RUNS_FILE.as_posix()}. Every run label must be mapped by you. "
-            f"Add it with: prism_tools.py run-map set --label {first} --target <label> "
+            f'Add it with: prism_tools.py run-map set --project <project> --label "{first}" --target <label> '
             "(add --session <written session> for one session only), then run again."
         )
 
@@ -148,8 +148,8 @@ class ImportRuns:
 
     def resolve(self, label: object, written_session: str | None) -> str | None:
         key = run_label(label)
-        if self.project is None:
-            return key or None
+        if self.project is None:  # as a run entity is written: no second "run-", letters and digits only
+            return re.sub(r"[^A-Za-z0-9]+", "", key[4:] if key[:4].lower() == "run-" else key) or None
         self._seen.setdefault(written_session, set()).add(key)
         return run_target(self.project, key, written_session)
 

@@ -1202,7 +1202,7 @@ def _file_target(file_path: Path, modality_filter: str) -> tuple[str, str | None
 
 
 def map_file_names(
-    files: list[tuple[str, str]], project_root: Path, *, session_rule: bool
+    files: list[tuple[str, str]], project_root: Path, *, session_rule: bool, of_maps: set[int] | None = None
 ) -> tuple[dict[int, str], list[str]]:
     """The participant of each ``(file name, output modality)`` under the project's code maps.
 
@@ -1284,7 +1284,9 @@ def map_file_names(
         names[index] = participant + names.get(index, files[index][0])[len(parsed["sub"]):]
         code = parsed["sub"].lower()
         # Not the rest of the name: converters add suffixes themselves, so different names can meet in one file
-        key = (modality, participant, session, (parsed["task"] or "").lower())
+        key = (modality, participant, session, (parsed["task"] or "").lower(), run_in_name.get(index, (None, None))[1])
+        if of_maps is not None:
+            of_maps.add(index)
         if codes_by_output.setdefault(key, code) != code:
             raise CodeMapError(
                 f"Two codes lead to one participant, session and task ({names[index]}); their files could "
@@ -1307,10 +1309,12 @@ def _apply_code_maps(
         from app.helpers.physio.convert_varioport import _find_companion_definition_file
 
     targets = [_file_target(f, modality_filter)[2] for f in files]
+    of_maps: set[int] = set()  # the others are only renamed for their run: the subject rewrite still applies
     names, notes = map_file_names(
         [(f.name, "extra" if target == "generic" else target) for f, target in zip(files, targets)],
         project_root,
         session_rule=True,
+        of_maps=of_maps,
     )
     result = list(files)
     for index, name in names.items():
@@ -1324,7 +1328,7 @@ def _apply_code_maps(
         definition = _find_companion_definition_file(file_path)
         if definition:
             shutil.copy2(definition, folder / (Path(name).stem + ".def"))
-    return result, {result[index] for index in names}, notes
+    return result, {result[index] for index in of_maps}, notes
 
 
 def batch_convert_folder(

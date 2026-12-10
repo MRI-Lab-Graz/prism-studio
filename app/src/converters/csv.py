@@ -220,6 +220,32 @@ def process_dataframe(
             continue
         candidate_participant_cols.append(col)
 
+    runs = ImportRuns(output_root)
+
+    def _row_session(row):  # session from the row (if present) or the caller, else ses-1
+        base_ses = session_override or "ses-1"
+        if "session" in df.columns:
+            ses_val = str(row["session"])
+            base_ses = f"ses-{ses_val}" if not ses_val.startswith("ses-") else ses_val
+        return base_ses
+
+    # Every run label is resolved (and an unmapped or doubled one stops) before anything is written,
+    # for the sessions the files will get: a template's SessionHint moves a variable to another one.
+    hints = {
+        spec.get("SessionHint") or None
+        for task, schema in schemas.items()
+        if task != "participant"
+        for var, spec in schema.items()
+        if var in df.columns and isinstance(spec, dict) and "RunHint" not in spec
+    }
+    for _, row in df.iterrows():
+        for hint in hints:
+            runs.resolve(
+                row["run"] if "run" in df.columns else run_override,
+                (hint or _row_session(row)).removeprefix("ses-"),
+            )
+    runs.check()
+
     _ensure_participants(
         df,
         id_col,
@@ -231,19 +257,6 @@ def process_dataframe(
 
     # Iterate over each defined survey schema
     GLOBAL_METADATA_COLS = ["startlanguage"]
-    runs = ImportRuns(output_root)
-
-    def _row_session(row):  # session from the row (if present) or the caller, else ses-1
-        base_ses = session_override or "ses-1"
-        if "session" in df.columns:
-            ses_val = str(row["session"])
-            base_ses = f"ses-{ses_val}" if not ses_val.startswith("ses-") else ses_val
-        return base_ses
-
-    # Every run label is resolved (and an unmapped or doubled one stops) before anything is written.
-    for _, row in df.iterrows():
-        runs.resolve(row["run"] if "run" in df.columns else run_override, _row_session(row).removeprefix("ses-"))
-    runs.check()
 
     for task_name, schema in schemas.items():
         print(f"Processing survey: {task_name}...")

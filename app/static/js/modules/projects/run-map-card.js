@@ -61,12 +61,14 @@ export function initRunMapCard({ fetchWithApiFallback }) {
         projectPath = String(path || '').trim();
         card.classList.add('d-none');
         feedback.textContent = '';
+        render({}); // never the previous project's entries
         if (!projectPath) return;
         try {
             const status = await (await fetchWithApiFallback(`/api/mapping/status?project_path=${encodeURIComponent(projectPath)}`)).json();
             legacy(status.legacy || []);
             const body = await (await fetchWithApiFallback(`/api/run-map?project_path=${encodeURIComponent(projectPath)}`)).json();
             if (body.ok) render(body.map);
+            else show(false, body.error || 'Could not load the run map.');
             card.classList.remove('d-none'); // the card is always there in a project: runs are defined here first
         } catch (error) {
             console.error('Error loading the run map:', error);
@@ -87,6 +89,7 @@ export function initRunMapCard({ fetchWithApiFallback }) {
         try {
             const { moved } = await call('/api/mapping/migrate', 'POST', {});
             legacy([]);
+            window.dispatchEvent(new CustomEvent('prism-mappings-moved', { detail: { path: projectPath } }));
             show(true, moved.join('; ') || 'Nothing to move.');
         } catch (error) {
             show(false, error.message);

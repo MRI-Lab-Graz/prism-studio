@@ -276,7 +276,8 @@ def convert_biometrics_table_to_prism_dataset(
         )
 
     col_ses = session_column or _find_col(df, {"session", "ses", "visit", "timepoint"})
-    col_run = run_column or _find_col(df, {"run", "run_id", "run_number", "run_nr"})
+    measured = {_norm_col(item) for items in all_task_items.values() for item in items}  # "run" can be a running time
+    col_run = run_column or _find_col(df, {n for n in ("run", "run_id", "run_number", "run_nr") if _norm_col(n) not in measured})
 
     # Build mapping of known item columns (case-insensitive)
     all_item_cols_norm: dict[str, str] = {}

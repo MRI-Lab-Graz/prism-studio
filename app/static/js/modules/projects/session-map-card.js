@@ -77,6 +77,7 @@ export function initSessionMapCard({ fetchWithApiFallback }) {
     });
 
     window.addEventListener('prism-project-opened', (event) => showFor(event.detail?.path));
+    window.addEventListener('prism-mappings-moved', (event) => showFor(event.detail?.path));
     fetchWithApiFallback('/api/projects/current')
         .then((response) => response.json())
         .then((current) => showFor(current?.path))
