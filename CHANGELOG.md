@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **References to files are checked.** A `bids::<path>` value in any table (for example the raw transcript of an
+  interview in `sourcedata/`) is now a warning when nothing is there. A warning only: a shared copy without
+  `sourcedata/` stays valid.
+
 ## [1.26.4] - 2026-12-10
 
 ### Changed
