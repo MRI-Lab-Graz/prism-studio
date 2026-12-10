@@ -26,7 +26,7 @@ All files are in the attached folder:
 
 ## Before you start
 
-1. Install the newest PRISM Studio (**1.26.2 or newer**): download the source ZIP from the [repository](https://github.com/MRI-Lab-Graz/prism-studio) into a **new** folder, then run `install.cmd` (Windows) or `bash install.sh` (macOS/Linux). Check the version badge in the Studio window.
+1. Install the newest PRISM Studio (**1.26.3 or newer**): download the source ZIP from the [repository](https://github.com/MRI-Lab-Graz/prism-studio) into a **new** folder, then run `install.cmd` (Windows) or `bash install.sh` (macOS/Linux). Check the version badge in the Studio window.
 2. Create a free [GitHub account](https://github.com), so you can report problems.
 3. Make one folder for this project and keep a copy of the untouched raw file there.
 
@@ -276,7 +276,7 @@ PRISM needs **long** format: one row per person and timepoint, one column per me
 2. **Preview Output** and read it, then **Convert & Save to Project**. The new file is in `sourcedata/wide_to_long/`. Open it: 600 rows, columns `participant_id`, `vo2max`, `hr_max`, `rer_max`, `session`.
 3. **Template Editor > Create or import new**, modality **biometrics**, import `biometrics-vo2max.json`, **Validate**, **Save to Project**. Read the template: what does it tell about each column?
 4. **Prepare Data > Converter > Biometrics.** Select the long file, ID column `participant_id`, **all sessions**. The labels `T1` to `T3` are already mapped from Task 4. **Preview (Dry-Run)**, then convert.
-5. Now run the **Validator** on the whole project. No errors are allowed. Warnings that `vo2max`, `hr_max` and `rer_max` are not official metrics are expected. Read the other warnings and decide whether they are expected.
+5. Now run the **Validator** on the whole project. No errors are allowed. One optional note listing columns that are not official terms (among them `vo2max`, `hr_max` and `rer_max`) is expected. Read the other warnings and decide whether they are expected.
 
 Timepoints without a test appear as `n/a`. That is correct: do not fill them in.
 
