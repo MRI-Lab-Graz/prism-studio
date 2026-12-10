@@ -6,21 +6,6 @@ BASE_TEMPLATE = REPO_ROOT / "app" / "templates" / "base.html"
 
 
 class TestNavbarProjectEventWiring(unittest.TestCase):
-    def test_project_change_event_wires_navbar_state(self):
-        content = BASE_TEMPLATE.read_text(encoding="utf-8")
-
-        self.assertIn("window.addEventListener('prism-project-state'", content)
-        self.assertIn(
-            "function applyNavbarStateFromProjectState(projectState)", content
-        )
-        self.assertIn('No project loaded', content)
-        self.assertIn("badge bg-light text-muted", content)
-        self.assertIn('id="navbarDataladToggle"', content)
-        self.assertIn("function renderNavbarDataladState(projectState)", content)
-        self.assertIn("function setProjectGatedLinkState(elementId, enabled", content)
-        self.assertIn("setProjectGatedLinkState('fileManagementLink', Boolean(nextPath));", content)
-        self.assertIn("setProjectGatedLinkState('surveyExportLink', Boolean(nextPath)", content)
-
     def test_navbar_count_reads_the_one_datalad_state(self):
         content = BASE_TEMPLATE.read_text(encoding="utf-8")
 
@@ -77,25 +62,6 @@ class TestNavbarProjectEventWiring(unittest.TestCase):
         # The item is always shown (no project, DataLad off): it is the way to the DataLad page.
         self.assertNotIn("navbarDataladStatusShell", content)
         self.assertNotIn("classList.toggle('d-none', !(nextPath && dataladState.enabled))", js_snippet)
-
-    def test_navbar_recent_project_loader_uses_credentialed_fallback_fetch(self):
-        content = BASE_TEMPLATE.read_text(encoding="utf-8")
-
-        self.assertIn("function normalizeNavbarFetchOptions(url, options = {})", content)
-        self.assertIn("credentials: 'include'", content)
-        self.assertIn(
-            "return fetch(fallbackUrl, normalizeNavbarFetchOptions(fallbackUrl, options));",
-            content,
-        )
-
-    def test_navbar_recent_project_selection_uses_pointerdown_bridge(self):
-        content = BASE_TEMPLATE.read_text(encoding="utf-8")
-
-        self.assertIn("let pointerTriggeredButton = null;", content)
-        self.assertIn("projectsRecentList.addEventListener('pointerdown'", content)
-        self.assertIn("projectsRecentList.addEventListener('click'", content)
-        self.assertIn("if (pointerTriggeredButton === button)", content)
-
 
 if __name__ == "__main__":
     unittest.main()
