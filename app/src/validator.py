@@ -528,6 +528,31 @@ def resolve_inherited_sidecar(
     )
 
 
+class UnofficialColumn(str):
+    """A column no official term names; group_unofficial_columns turns all of a run into one note."""
+
+    def __new__(cls, message, column, similar, example, root_dir):
+        note = super().__new__(cls, message)
+        note.label, note.example, note.root_dir = f"{column}{similar}", example, root_dir
+        return note
+
+
+def group_unofficial_columns(issues: list) -> list:
+    """One optional note for all unofficial columns, with one example command each, instead of one per column."""
+    found = [i[1] for i in issues if isinstance(i[1], UnofficialColumn)]
+    if not found:
+        return issues
+    labels = sorted(dict.fromkeys(c.label for c in found))
+    first = found[0]
+    head = "1 column is not an official term" if len(labels) == 1 else f"{len(labels)} columns are not official terms"
+    note = (
+        f"{head}: {', '.join(labels)}. This is optional. To use one in this project (Studio: Propose changes): "
+        f'python prism_tools.py spec local add-term --project "{first.root_dir}" {first.example}; '
+        f"to share it with the PRISM community: python prism_tools.py terms propose {first.example} (add --open to send it)."
+    )
+    return [i for i in issues if not isinstance(i[1], UnofficialColumn)] + [("INFO", note)]
+
+
 class DatasetValidator:
     """Main dataset validation class"""
 
@@ -1441,16 +1466,13 @@ class DatasetValidator:
                 if col not in registry:  # the canonical word itself needs no hint
                     issues.append(("INFO", f"{key}: {res.message}"))
             else:
-                similar = f" Similar official terms: {', '.join(res.similar)}." if res.similar else ""
-                issues.append((
-                    "INFO",
-                    f"{key}: {col} is not an official metric.{similar} Do you want to share it with the "
-                    f"PRISM community to make it official? Use it in this project now: python prism_tools.py spec local "
-                    f'add-term --project "{root_dir}" --data "{normalize_path(file_path)}" --column "{col}" --modality {modality}; '
-                    f'share it: python prism_tools.py terms propose --data "{normalize_path(file_path)}" '
-                    f'--column "{col}" --modality {modality} (add --open to send it). The maintainers may choose a different name; '
-                    "your files keep working through an alias.",
-                ))
+                similar = f" (similar: {', '.join(res.similar)})" if res.similar else ""
+                example = f'--data "{normalize_path(file_path)}" --column "{col}" --modality {modality}'
+                message = (
+                    f"{key}: {col} is not an official metric{similar}. Use it in this project: python prism_tools.py "
+                    f'spec local add-term --project "{root_dir}" {example}; share it: python prism_tools.py terms propose {example}'
+                )
+                issues.append(("INFO", UnofficialColumn(message, col, similar, example, root_dir)))
         return issues
 
     def validate_table_sidecars(self, root_dir):

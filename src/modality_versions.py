@@ -352,6 +352,19 @@ def format_pending_hint(project_root, pending) -> list[str]:
     ]
 
 
+def choice_required(project_root, schema_version: str | None = None, overridden=()) -> str:
+    """Why a person cannot validate yet: a newer schema nobody has taken or declined; "" when decided.
+
+    Asked by prism.py in a terminal and by Studio; scripts and the save check validate with the pinned version.
+    A version named for the run (``--schema-version``, ``--modality-version``) is a choice already.
+    """
+    if schema_version not in (None, "stable"):
+        return ""
+    pending = [u for u in pending_updates(project_root) if u[0] not in overridden]
+    notes = format_pending_hint(Path(project_root).resolve(), pending)
+    return "\n".join(["Choose before validating: update to the newer schema, or keep yours.", *notes]) if notes else ""
+
+
 def project_schema_summary(project_root, schema_dir=None) -> dict:
     """What validation applies to this project: version per modality it has data for, and its local additions."""
     from src.spec_overlay import list_all_local_items  # lazy: spec_overlay imports the specification

@@ -113,6 +113,18 @@ python prism_tools.py recipes surveys --prism /path/to/dataset --format prism
 python prism_tools.py recipes biometrics --prism /path/to/dataset --format xlsx
 ```
 
+`--where` scores only some subjects, by any `participants.tsv` column:
+`column=value[,value]` (the values are alternatives), or for a number column
+`column<number`, also `<=`, `>`, `>=` (quote the term, or the shell reads `<` as a file).
+Repeat the flag and all terms must match. Columns with `Levels` in `participants.json`
+are coded groups: name their values. A missing value (empty, `n/a`) never matches a comparison.
+`recipes where-options --prism <project>` lists the columns and values. The same flag
+selects the subjects of `export project|folder|git-lfs|annex-availability`.
+
+```bash
+python prism_tools.py recipes surveys --prism /path/to/dataset --where cohort=a,b --where "age>=18" --where "age<30"
+```
+
 **`recipes modalities --project P`** — the modalities the Recipe Builder offers: those with `survey`/`beh`/`biometrics` data, or a template in `code/library/<modality>/` (JSON). With `--for-run`: what the Recipes page offers to run (modalities with data and recipes, from the project or the configured global recipes folder) and the default one.
 
 **`recipes validate-file`** — validate a recipe JSON file's structure on its own,
@@ -1028,7 +1040,7 @@ a later call adds another language to the same task file. `remove-survey` delete
 
 `spec local add-term --link VOCABULARY=URL` (repeatable) links the new local term to an external vocabulary: the link is stored in the project (`code/specification/mappings/<modality>/<family>.json`, the same layout as the official `mappings/`) and `spec propose` shares it with the term. Any vocabulary of `mappings/vocabularies.json`, any modality. The old sidecar column field `LOINC` is gone (biosample schema 1.1.3); a link belongs to the term's ID.
 
-The validator's "not an official metric" notice prints the matching `--data` command. Exit code 1 if the metric is already official (the message names the term to use with `Term`), the sidecar or column cannot be read, or the proposal fails the checks.
+The validator's "not official terms" note prints an example `--data` command. Exit code 1 if the metric is already official (the message names the term to use with `Term`), the sidecar or column cannot be read, or the proposal fails the checks.
 
 ## spec
 
@@ -1052,7 +1064,7 @@ official registry; the official registry always wins, and a local term never rea
 - `local remove`: removes a term; removing a parent also removes its local children.
 - `propose`: the same as `terms propose`, for local terms: `--term` (repeatable) names the ones to share, `--all` shares every local term of the project in one proposal. A named child brings its local parent, a named parent its local children. Terms the official registry has adopted since are left out and listed (`skipped` in `--json`). The proposal is checked with the specification repository's rules and sent as a **format v2** document (`prism-proposal/2`: the files it adds, up to 40, at most 50,000 bytes); `--out FILE` saves that document, and with `--open` the prefilled form opens (a proposal too long for a link is pasted into the form's text field). **Nothing is sent** otherwise.
 
-The validator's "not an official metric" notice prints the matching `spec local add-term` and `terms propose` commands. Studio's *Specifications → Propose changes* page does the same from a browser.
+The validator lists all columns that are not official terms in one optional note, with an example `spec local add-term` and `terms propose` command. Studio's *Specifications → Propose changes* page does the same from a browser.
 
 ### Propose without a project
 
@@ -1075,6 +1087,10 @@ These need no project and send nothing unless you add `--open`; they are what *S
 - `--out FILE` also saves the proposal document (format v2); `--open` opens the prefilled form on GitHub. `biosample` and `environment` can be proposed as measurements.
 
 ## modality-version
+
+When a newer schema than the pinned one exists, `prism.py` run in a terminal and Studio ask for the choice before they
+validate: `modality-version update` (take it) or `freeze` (keep yours). Scripts (no terminal, `--json`, `--format`) and
+the save check go on with the pinned version and print one note.
 
 Per-modality schema versions and the pins in a project's `project.json`
 (see [Schema versioning](SCHEMA_VERSIONING.md)).

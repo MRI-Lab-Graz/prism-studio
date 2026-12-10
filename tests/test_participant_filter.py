@@ -98,6 +98,11 @@ def test_recipes_where_without_match_is_an_error(tmp_path: Path) -> None:
 
 APP_ROOT = Path(__file__).resolve().parents[1] / "app"
 
+_OPTIONS = {
+    "cohort": {"kind": "number", "values": ["2026", "2027"], "min": 2026, "max": 2027},
+    "site": {"kind": "values", "values": ["graz", "vienna"], "labels": {}},
+}
+
 
 def test_cli_flag_is_repeatable_on_surveys_and_biometrics() -> None:
     import sys
@@ -141,7 +146,7 @@ def test_where_options_lists_columns_with_their_values(tmp_path: Path) -> None:
     from src.participant_filter import where_options
 
     root, _ = _project(tmp_path)
-    assert where_options(root) == {"cohort": ["2026", "2027"], "site": ["graz", "vienna"]}
+    assert where_options(root) == _OPTIONS
 
 
 def test_where_options_without_participants_is_empty(tmp_path: Path) -> None:
@@ -170,7 +175,7 @@ def test_cli_and_studio_offer_the_same_where_options(tmp_path: Path, capsys) -> 
     with app.app_context():
         response, status = handlers.handle_api_recipes_where_options(str(root))
     assert status == 200
-    assert cli == response.get_json() == {"options": {"cohort": ["2026", "2027"], "site": ["graz", "vienna"]}}
+    assert cli == response.get_json() == {"options": _OPTIONS}
 
 
 def test_boilerplate_run_writes_the_text_without_a_warning(tmp_path: Path, capsys) -> None:
@@ -188,3 +193,54 @@ def test_boilerplate_run_writes_the_text_without_a_warning(tmp_path: Path, capsy
     out = capsys.readouterr().out
     assert "Could not generate methods boilerplate" not in out
     assert list(root.rglob("methods_boilerplate.md"))
+
+
+def _measured(tmp_path: Path) -> Path:
+    (tmp_path / "participants.tsv").write_text(
+        "participant_id\tage\tgroup\n"
+        "sub-01\t9\t1\nsub-02\t20\t2\nsub-03\t31\t3\nsub-04\tn/a\t1\nsub-05\t\t2\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "participants.json").write_text(
+        '{"age": {"Units": "years"}, "group": {"Levels": {"1": "control", "2": "ballet", "3": "contemporary"}}}',
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    "terms,expected",
+    [
+        (["age<20"], {"sub-01"}),
+        (["age<=20"], {"sub-01", "sub-02"}),
+        (["age>20"], {"sub-03"}),
+        (["age>=20"], {"sub-02", "sub-03"}),
+        (["age>=10", "age<=31"], {"sub-02", "sub-03"}),
+        (["age > 8.5", "group=2,3"], {"sub-02", "sub-03"}),
+    ],
+)
+def test_comparisons_compare_numbers_and_never_match_missing(tmp_path: Path, terms, expected) -> None:
+    assert select_subjects(_measured(tmp_path), terms) == expected
+
+
+@pytest.mark.parametrize("term,message", [
+    ("group<3", "not a number column"),
+    ("age<young", "needs one number"),
+    ("age<1,2", "needs one number"),
+    ("age<", "column=value"),
+])
+def test_a_comparison_that_means_nothing_is_an_error(tmp_path: Path, term, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        select_subjects(_measured(tmp_path), [term])
+
+
+def test_where_options_tell_numbers_from_coded_groups(tmp_path: Path) -> None:
+    from src.participant_filter import where_options
+
+    options = where_options(_measured(tmp_path))
+
+    assert options["age"] == {"kind": "number", "values": ["9", "20", "31", "n/a"], "min": 9, "max": 31}
+    assert options["group"] == {
+        "kind": "values", "values": ["1", "2", "3"],
+        "labels": {"1": "control", "2": "ballet", "3": "contemporary"},
+    }

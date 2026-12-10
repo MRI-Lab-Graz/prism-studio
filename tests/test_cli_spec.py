@@ -56,7 +56,7 @@ def test_add_term_then_list_then_the_validator_uses_it(tmp_path):
     code, out = _run("spec", "local", "list", "--project", str(project), "--json")
     assert [(i["id"], i["status"]) for i in json.loads(out)["items"]] == [("local:dhea-s", "local"), ("local:dhea-s.saliva", "local")]
     _code, report = _run(str(project), script="prism.py")
-    assert "dhea_s" in report and "is not an official metric" not in report  # the column is known now
+    assert "dhea_s" in report and "not an official term" not in report and "not official terms" not in report  # the column is known now
     assert "uses the local term" not in report  # the column itself still has no Term: only a suggestion
 
 
