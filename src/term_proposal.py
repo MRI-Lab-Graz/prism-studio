@@ -63,6 +63,14 @@ def _dangling_slug(col_def: dict) -> str | None:
     return local.split(".")[0] or None
 
 
+def _english(col_def: dict) -> str | None:
+    """The column's Description when it is plain text or has an English entry (term metadata is English)."""
+    description = col_def.get("Description")
+    if isinstance(description, dict):
+        description = description.get("en")
+    return description if isinstance(description, str) else None
+
+
 def _build_variable_proposal(registry: dict, column: str, col_def: dict, label: str | None, modality: str) -> dict:
     """One-level modality (environment): an unknown column becomes one `variable` term."""
     from src.specification import current_specification  # lazy: it imports the term registry
@@ -79,11 +87,10 @@ def _build_variable_proposal(registry: dict, column: str, col_def: dict, label: 
         raise ProposalError(res.message)
     if not (col_def.get("Units") or col_def.get("Levels") or spec.term_modalities.get(modality, {}).get("unitsOptional")):
         raise ProposalError(f"column {column!r} has no Units or Levels; a proposal needs one of them")
-    description = col_def.get("Description")
     term = {
         "TermID": f"prism:{slugify(label or _dangling_slug(col_def) or column)}", "Level": "variable",
         "Label": label or column, "Aliases": [column],
-        "Description": description if isinstance(description, str) else label or column,
+        "Description": _english(col_def) or label or column,
     }
     term.update({f: col_def[f] for f in ("Units", "Levels") if col_def.get(f)})
     return {"modality": modality, "terms": [term]}
@@ -137,10 +144,9 @@ def build_proposal(
         name = label or column
         # a Term the column already carries decides the ID, otherwise the files would not resolve after the merge
         parent_id = f"prism:{slugify(label or _dangling_slug(col_def) or column)}"
-        description = col_def.get("Description")
         new_parent = {
             "TermID": parent_id, "Level": "analyte", "Label": name, "Aliases": [column],
-            "Description": description if isinstance(description, str) else name,
+            "Description": _english(col_def) or name,
         }
     child = {
         "TermID": f"{parent_id}.{specimen}", "Level": "analyte-specimen", "Parent": parent_id,

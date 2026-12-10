@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interview in `sourcedata/`) is now a warning when nothing is there. A warning only: a shared copy without
   `sourcedata/` stays valid.
 
+### Fixed
+- **Term proposals keep your description.** A column description stored by language (`{"en": ...}`) was replaced by
+  the column name; the English text is used now.
+
 ## [1.26.4] - 2026-12-10
 
 ### Changed

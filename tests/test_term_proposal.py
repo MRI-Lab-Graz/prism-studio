@@ -372,3 +372,10 @@ def test_the_specification_checks_the_links_of_a_proposal():
     assert check_with_specification(p, REGISTRY) == []
     attach_links(p, {"loinc": "https://example.org/nope"})
     assert any("loinc" in problem for problem in check_with_specification(p, REGISTRY))
+
+
+@pytest.mark.parametrize("modality", ["biometrics", "biosample"])
+def test_a_description_stored_by_language_is_taken_in_english(modality):
+    sidecar = _sidecar("new_metric", {"Units": "cm", "Description": {"de": "Reichweite", "en": "Reach distance"}})
+    proposal = build_proposal({}, sidecar, "new_metric", modality=modality)
+    assert proposal["terms"][0]["Description"] == "Reach distance"
