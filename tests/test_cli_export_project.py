@@ -136,3 +136,40 @@ def test_folder_export_where_that_matches_nobody_says_so_without_a_traceback(tmp
     with pytest.raises(SystemExit):
         cmd_export_folder(_args(project, where=["cohort=1999"]))
     assert "matches no subject" in capsys.readouterr().out
+
+
+def test_where_that_selects_only_subjects_missing_from_the_project_stops_the_export(tmp_path):
+    """participants.tsv lists sub-101 (cohort 2030) but only sub-001 and sub-002 exist: not an empty export."""
+    project = _cohort_project(tmp_path)
+    with (project / "participants.tsv").open("a", encoding="utf-8") as f:
+        f.write("sub-101\t2030\n")
+    with pytest.raises(ValueError, match="matches no subject"):
+        eo.run_project_export(project, tmp_path / "ghost.zip", {"validation_mode": "ignore", "where": ["cohort=2030"]})
+
+
+@pytest.mark.parametrize("route", ["folder", "git-lfs", "annex-availability"])
+def test_studio_export_routes_answer_a_where_that_matches_nobody_with_400(tmp_path, route):
+    import importlib
+
+    from flask import Flask
+
+    project = _cohort_project(tmp_path)
+    handlers = importlib.import_module("src.web.blueprints.projects_export_blueprint")
+    app = Flask(__name__, root_path=str(APP))
+    app.register_blueprint(handlers.projects_export_bp)
+    reply = app.test_client().post(f"/api/projects/export/{route}", json={"project_path": str(project), "where": ["cohort=1999"]})
+    assert reply.status_code == 400
+    assert "matches no subject" in reply.get_json()["error"]
+
+
+def test_studio_zip_export_answers_a_where_that_matches_nobody_with_400(tmp_path):
+    import importlib
+
+    from flask import Flask
+
+    project = _cohort_project(tmp_path)
+    handlers = importlib.import_module("src.web.blueprints.projects_export_blueprint")
+    app = Flask(__name__, root_path=str(APP))
+    app.register_blueprint(handlers.projects_export_bp)
+    reply = app.test_client().post("/api/projects/export", json={"project_path": str(project), "where": ["cohort=1999"], "validation_mode": "ignore"})
+    assert reply.status_code == 400 and "matches no subject" in reply.get_json()["error"]
