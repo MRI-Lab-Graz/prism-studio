@@ -1,0 +1,53 @@
+"""Check that `bids::` references in the dataset's tables point to something that is there.
+
+A warning, never an error: a shared copy without sourcedata/ is legitimate. `bids:<name>:` links
+point into other datasets and are not checked.
+"""
+
+import csv
+import os
+from pathlib import Path
+
+PREFIX = "bids::"
+# Not the dataset itself: raw material, outputs and code.
+SKIPPED_DIRS = {"sourcedata", "derivatives", "code"}
+
+
+def _present(root: str, relative: str) -> bool:
+    target = os.path.normpath(os.path.join(root, relative))
+    # lexists: an annexed file whose content is not fetched is still part of the dataset
+    return target.startswith(os.path.join(root, "")) and os.path.lexists(target)
+
+
+def check_bids_uris(root_dir: str) -> list[tuple[str, str, str]]:
+    """One warning per table that holds `bids::` values with no target."""
+    root = os.path.abspath(root_dir)
+    issues = []
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = sorted(
+            d for d in dirs
+            if not d.startswith(".") and not (folder == root and d in SKIPPED_DIRS)
+        )
+        for name in sorted(files):
+            if not name.endswith(".tsv") or name.startswith("."):
+                continue
+            path = Path(folder, name)
+            try:
+                with path.open(encoding="utf-8-sig", newline="") as handle:
+                    # a dict, filled while reading: ordered, no repeats, and large tables are not held in memory
+                    missing = list(dict.fromkeys(
+                        cell
+                        for row in csv.reader(handle, delimiter="\t")
+                        for cell in row
+                        if cell.startswith(PREFIX) and not _present(root, cell[len(PREFIX):])
+                    ))
+            except (OSError, UnicodeError, csv.Error):
+                continue  # an unreadable table is reported by the content checks
+            if missing:
+                more = f" (+{len(missing) - 5} more)" if len(missing) > 5 else ""
+                issues.append((
+                    "WARNING",
+                    f"{name}: referenced file(s) not found in the dataset: {', '.join(missing[:5])}{more}",
+                    str(path),
+                ))
+    return issues

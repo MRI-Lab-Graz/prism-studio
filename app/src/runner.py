@@ -481,6 +481,10 @@ def _validate_dataset(
 
         issues.extend(check_eligibility(root_dir))
 
+        from src.bids_uri import check_bids_uris
+
+        issues.extend(check_bids_uris(root_dir))
+
     # If no subjects were discovered, this usually means the user pointed
     # the validator at the wrong directory (or the dataset is empty).
     # Treat this as an error so users get a non-zero exit status.

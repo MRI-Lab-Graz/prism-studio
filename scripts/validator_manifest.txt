@@ -41,6 +41,7 @@ src/modality_versions.py
 src/participant_filter.py
 src/participant_ids.py
 src/limesurvey_codes.py
+src/bids_uri.py
 src/participants_levels.py
 src/participants_sessions.py
 src/prism_template_validation.py
