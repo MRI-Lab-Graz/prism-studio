@@ -89,7 +89,8 @@ def test_the_command_and_studios_renamer_leave_the_same_project(world, tmp_path,
 
 def _write_map(project: Path, *rows) -> None:
     (project / "code").mkdir(exist_ok=True)
-    (project / "code" / "physio_code_map.tsv").write_text(
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / "physio_code_map.tsv").write_text(
         "code\tparticipant_id\n" + "".join(f"{c}\t{p}\n" for c, p in rows), encoding="utf-8")
 
 

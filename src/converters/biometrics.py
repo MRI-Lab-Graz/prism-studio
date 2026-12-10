@@ -27,6 +27,7 @@ from src.converters.file_reader import (
 from src.entity_rules import load_entity_rules
 from src.participants_sessions import session_label
 from src.code_maps import ProjectCodeMaps
+from src.run_map import ImportRuns
 from src.session_map import resolve_import_session
 from src.subject_id_matching import build_subject_id_matcher
 from src.utils.io import (
@@ -193,6 +194,7 @@ def convert_biometrics_table_to_prism_dataset(
     output_root: str | Path,
     id_column: str | None = None,
     session_column: str | None = None,
+    run_column: str | None = None,
     session: str | None = None,
     sheet: str | int | None = None,
     unknown: str = "warn",
@@ -274,6 +276,8 @@ def convert_biometrics_table_to_prism_dataset(
         )
 
     col_ses = session_column or _find_col(df, {"session", "ses", "visit", "timepoint"})
+    measured = {_norm_col(item) for items in all_task_items.values() for item in items}  # "run" can be a running time
+    col_run = run_column or _find_col(df, {n for n in ("run", "run_id", "run_number", "run_nr") if _norm_col(n) not in measured})
 
     # Build mapping of known item columns (case-insensitive)
     all_item_cols_norm: dict[str, str] = {}
@@ -286,9 +290,9 @@ def convert_biometrics_table_to_prism_dataset(
         c_str = str(c)
         c_norm = _norm_col(c_str)
 
-        if c_str == col_pid or (col_ses and c_str == col_ses):
+        if c_str == col_pid or (col_ses and c_str == col_ses) or (col_run and c_str == col_run):
             continue
-        if _norm_col(col_pid) == c_norm or (col_ses and _norm_col(col_ses) == c_norm):
+        if _norm_col(col_pid) == c_norm or any(c and _norm_col(c) == c_norm for c in (col_ses, col_run)):
             continue
 
         if c_norm in all_item_cols_norm:
@@ -317,15 +321,26 @@ def convert_biometrics_table_to_prism_dataset(
         row_labels = [""]
     session_ids, session_warnings = _project_session_ids(project_root, row_labels, default_session)
 
+    labels = row_labels if len(row_labels) == len(df) else row_labels[:1] * len(df)
+    runs = ImportRuns(project_root)
+    row_runs = [
+        runs.resolve(value, session_ids[label].removeprefix("ses-"))
+        for value, label in zip(df[col_run] if col_run else [None] * len(df), labels)
+    ]
+    runs.check()
+
     maps = ProjectCodeMaps.open(project_root, "biometrics", known_tasks=set(all_task_items))
     map_notes: list[str] = []
     if maps:
         columns = {_norm_col(c) for c in df.columns}
         file_tasks = [t for t, items in all_task_items.items() if any(_norm_col(i) in columns for i in items)]
         has_id = df[col_pid].notna() & df[col_pid].astype(str).str.strip().ne("")
-        labels = row_labels if len(row_labels) == len(df) else row_labels[:1] * len(df)
         df.loc[has_id, col_pid] = maps.resolve_all(
-            [(raw, file_tasks, session_ids[label]) for raw, label, given in zip(df[col_pid], labels, has_id) if given]
+            [
+                (raw, file_tasks, session_ids[label], run)
+                for raw, label, run, given in zip(df[col_pid], labels, row_runs, has_id)
+                if given
+            ]
         )
         map_notes = maps.notes()
 
@@ -417,7 +432,7 @@ def convert_biometrics_table_to_prism_dataset(
         _write_json(sidecar_path, template)
 
     # Write per-row TSVs
-    for _, row in df.iterrows():
+    for row_number, (_, row) in enumerate(df.iterrows()):
         pid_raw = row.get(col_pid)
         sub_id = _resolve_sub_id(pid_raw)
         if not sub_id:
@@ -455,7 +470,8 @@ def convert_biometrics_table_to_prism_dataset(
 
             modality_dir = output_root / sub_id / ses_id / "biometrics"
             modality_dir.mkdir(parents=True, exist_ok=True)
-            stem = f"{sub_id}_{ses_id}_task-{task}_{_BIOMETRICS_SUFFIX}"
+            run_part = f"_run-{row_runs[row_number]}" if row_runs[row_number] else ""
+            stem = f"{sub_id}_{ses_id}_task-{task}{run_part}_{_BIOMETRICS_SUFFIX}"
             out_tsv = modality_dir / f"{stem}.tsv"
             pd.DataFrame([values], columns=items).to_csv(out_tsv, sep="\t", index=False)
 

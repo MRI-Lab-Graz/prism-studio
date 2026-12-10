@@ -14,12 +14,12 @@ from src.biosample_template import load_biosample_schema
 from src.biosample_template_reader import _fmt, read_template
 from src.code_maps import CodeMapError, ProjectCodeMaps, UnknownCodeError
 from src.participant_ids import normalize_participant_id
+from src.run_map import ImportRuns, RunMapError
 from src.session_map import SessionMapError, resolve_import_session
 from src.subject_id_matching import load_existing_participant_ids
 from src.term_registry import load_registry, resolve_column
 
 _LABEL = re.compile(r"[A-Za-z0-9]+")
-_RUN = re.compile(r"[0-9]+")  # kept as written ("01" stays "01")
 _BAD = object()  # a session label that could not be resolved
 _SAMPLE_COLUMNS = {
     "sample_id": {"Description": "Lab tube ID (pseudonymous)", "Units": "n/a", "DataType": "string"},
@@ -137,6 +137,7 @@ def import_biosample(input_path: Path, project: Path, specimen: str | None = Non
 
     # (sub, ses, run, panel) -> {(sample_id, time): {analyte: (value, row, limit)}}
     groups: dict[tuple, dict[tuple, dict[str, tuple[str, int, float | None]]]] = {}
+    runs = ImportRuns(project)
     for row in rows:
         n = row["row"]
         code = str(row["participant_id"]).strip()
@@ -157,9 +158,14 @@ def import_biosample(input_path: Path, project: Path, specimen: str | None = Non
         ses = sessions[label]
         if ses is _BAD:
             continue  # reported once, at its first row
+        try:
+            run = runs.resolve(row["run"], ses or None)
+        except RunMapError as exc:
+            res.errors.append(f"data row {n}: run {row['run']!r}: {exc}")
+            continue
         if maps:
             try:
-                hit = maps.resolve(code, (), ses or None)
+                hit = maps.resolve(code, (), ses or None, run)
                 if hit is None:
                     raise UnknownCodeError([code])
             except CodeMapError as exc:
@@ -168,12 +174,12 @@ def import_biosample(input_path: Path, project: Path, specimen: str | None = Non
             sub = normalize_participant_id(hit)
         for what, value, rule, need in (("session", ses, _LABEL, "letters and digits only"),
                                         ("panel", row["panel"], _LABEL, "letters and digits only"),
-                                        ("run", row["run"], _RUN, "a number (run index)")):
+                                        ("run", run, _LABEL, "letters and digits only")):
             if value and not rule.fullmatch(value):
                 res.errors.append(f"data row {n}: {what} {value!r} must be {need}")
                 break
         else:
-            sample = groups.setdefault((sub, ses, row["run"], row["panel"]), {}).setdefault(
+            sample = groups.setdefault((sub, ses, run, row["panel"]), {}).setdefault(
                 (row["sample_id"], row["collection_time"]), {})
             analyte = row["analyte"]
             if analyte in sample:
@@ -181,6 +187,11 @@ def import_biosample(input_path: Path, project: Path, specimen: str | None = Non
                                   f"for {sub}, sample {row['sample_id'] or '(none)'}")
             else:
                 sample[analyte] = (row["value"], n, row["limit"])
+
+    try:
+        runs.check()
+    except RunMapError as exc:
+        res.errors.append(str(exc))
 
     # one sidecar entry per analyte per panel (the reader already refused two units)
     units = {(r["panel"], r["analyte"]): r["unit"] for r in rows if r["unit"]}

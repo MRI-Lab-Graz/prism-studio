@@ -825,7 +825,8 @@ def test_a_vocabulary_given_twice_is_refused_in_the_cli_and_in_studio(capsys):
 def test_a_code_map_conversion_writes_the_same_files(world, tmp_path, capsys):
     project, table = world
     table.write_text("Code,PSS1\naaaa,0\nbbbb,1\n", encoding="utf-8")
-    (project / "code" / "survey_code_map.tsv").write_text(
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / "survey_code_map.tsv").write_text(
         "code\tparticipant_id\nAAAA\tsub-001\nBBBB\tsub-002\n", encoding="utf-8"
     )
     twin = tmp_path / "twin"

@@ -661,9 +661,41 @@ def build_prism_tools_parsers(
     )
     parser_rawdata_methods.add_argument("--project", required=True, help="Project root or project.json path")
 
+    parser_mapping = subparsers.add_parser(
+        "mapping", help="Mapping files of a project (code/mapping/: sessions, runs, participant codes)"
+    )
+    mapping_subparsers = parser_mapping.add_subparsers(dest="action", help="Action")
+    parser_mapping_migrate = mapping_subparsers.add_parser(
+        "migrate", help="Move session_map.json and *_code_map files from code/ into code/mapping/"
+    )
+    parser_mapping_migrate.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_mapping_migrate.add_argument("--dry-run", action="store_true", help="Only list the files that would move")
+
+    parser_run_map = subparsers.add_parser(
+        "run-map", help="Run map: source run labels -> written run names (code/mapping/runs.json)"
+    )
+    run_map_subparsers = parser_run_map.add_subparsers(dest="action", help="Action")
+    for _name, _help in (
+        ("show", "Show the run map"),
+        ("set", "Map one source run label to a run name"),
+        ("unset", "Remove one source run label (exact match)"),
+    ):
+        _p = run_map_subparsers.add_parser(_name, help=_help)
+        _p.add_argument("--project", required=True, help="Project root or project.json path")
+        if _name == "show":
+            _p.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+            continue
+        _p.add_argument("--label", required=True, help="Source label exactly as it appears in the data")
+        if _name == "set":
+            _p.add_argument("--target", required=True, help="Run name to write (letters and digits)")
+        _p.add_argument(
+            "--session",
+            help="Only for this written session (e.g. 3 for ses-3); without it the entry applies to every session",
+        )
+
     parser_session_map = subparsers.add_parser(
         "session-map",
-        help="Session map for longitudinal projects (code/session_map.json)",
+        help="Session map for longitudinal projects (code/mapping/sessions.json)",
     )
     session_map_subparsers = parser_session_map.add_subparsers(
         dest="action", help="Action"
@@ -1048,6 +1080,10 @@ def build_prism_tools_parsers(
         "--session-override", help="Manual session fallback"
     )
     parser_environment_convert.add_argument(
+        "--run",
+        help="Run label of this import as it is in the data (must be in code/mapping/runs.json; see `run-map`)",
+    )
+    parser_environment_convert.add_argument(
         "--location-col", help="Location label column name"
     )
     parser_environment_convert.add_argument("--lat-col", help="Latitude column name")
@@ -1154,7 +1190,7 @@ def build_prism_tools_parsers(
         help=(
             "Session label exactly as it appears in the data: with a session column, "
             "import only that session's rows; without one, label every row with it. "
-            "Longitudinal projects: the label must be in code/session_map.json"
+            "Longitudinal projects: the label must be in code/mapping/sessions.json"
         ),
     )
     parser_survey_convert.add_argument(
@@ -1235,7 +1271,7 @@ def build_prism_tools_parsers(
         "--id-map",
         dest="id_map",
         default=None,
-        help="File mapping the IDs in the survey to participant IDs; replaces the project's code/survey_*code_map.tsv files",
+        help="File mapping the IDs in the survey to participant IDs; replaces the project's code/mapping/survey_*code_map.tsv files",
     )
     parser_survey_convert.add_argument(
         "--name", help="Dataset name written to dataset_description.json (if created)"
@@ -1343,6 +1379,11 @@ def build_prism_tools_parsers(
     )
     parser_biometrics_convert.add_argument(
         "--session-column", dest="session_column", help="Column name for session"
+    )
+    parser_biometrics_convert.add_argument(
+        "--run-column",
+        dest="run_column",
+        help="Column name for the run (labels must be in code/mapping/runs.json; see `run-map`)",
     )
     parser_biometrics_convert.add_argument(
         "--session", help="Override session label (e.g. ses-1)"

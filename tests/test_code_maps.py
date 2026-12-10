@@ -10,7 +10,8 @@ HEADER = "code\tparticipant_id\n"
 def write(root, name, *rows, text=None, encoding="utf-8"):
     (root / "code").mkdir(parents=True, exist_ok=True)
     body = text if text is not None else HEADER + "".join(f"{c}\t{p}\n" for c, p in rows)
-    (root / "code" / name).write_bytes(body.encode(encoding))
+    (root / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (root / "code" / "mapping" / name).write_bytes(body.encode(encoding))
 
 
 def resolve(root, code, tasks=("ads",), session=None):
@@ -93,7 +94,7 @@ def test_one_code_twice(tmp_path):
 @pytest.mark.parametrize("name", [
     "survey_taks-ads_code_map.tsv",
     "survey_ses-3_task-ads_code_map.tsv",
-    "survey_run-1_code_map.tsv",
+    "survey_run-1_ses-3_code_map.tsv",
     "survey_code_map - Kopie.tsv",
 ])
 def test_names_that_do_not_parse_stop(tmp_path, name):
@@ -144,7 +145,8 @@ def test_participant_ids_with_and_without_prefix_are_one(tmp_path):
 @pytest.mark.parametrize("body", [b"\xff\xfe\x00bad", b""])
 def test_unreadable_files_are_reported_not_crashed(tmp_path, body):
     (tmp_path / "code").mkdir()
-    (tmp_path / "code" / "survey_code_map.tsv").write_bytes(body)
+    (tmp_path / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "code" / "mapping" / "survey_code_map.tsv").write_bytes(body)
     with pytest.raises(CodeMapError, match="survey_code_map.tsv"):
         load_code_maps(tmp_path, "survey")
 

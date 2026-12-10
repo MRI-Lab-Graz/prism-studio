@@ -170,6 +170,7 @@ def trigger_automatic_environment_enrichment(project_root: Path) -> str | None:
         "participant_override": None,
         "session_col": "session_id",
         "session_override": None,
+        "run": None,
         "location_col": "location",
         "lat_col": None,
         "lon_col": None,

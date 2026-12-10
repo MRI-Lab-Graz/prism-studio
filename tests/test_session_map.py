@@ -50,7 +50,7 @@ def test_missing_map_file_is_an_empty_map(tmp_path):
 def test_save_then_load_round_trips_and_creates_code_folder(tmp_path):
     root = make_project(tmp_path)
     save_session_map(root, {"pre": "1", "T0": "1", "post": "2"})
-    assert (root / "code" / "session_map.json").is_file()
+    assert (root / "code" / "mapping" / "sessions.json").is_file()
     assert load_session_map(root) == {"pre": "1", "T0": "1", "post": "2"}  # many-to-one is fine
 
 
@@ -69,8 +69,9 @@ def test_empty_source_label_is_rejected(tmp_path):
 def test_corrupt_map_file_raises_and_names_the_file(tmp_path, content):
     root = make_project(tmp_path)
     (root / "code").mkdir()
-    (root / "code" / "session_map.json").write_text(content)
-    with pytest.raises(SessionMapError, match="session_map.json"):
+    (root / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (root / "code" / "mapping" / "sessions.json").write_text(content)
+    with pytest.raises(SessionMapError, match="sessions.json"):
         load_session_map(root)
 
 
@@ -110,7 +111,7 @@ def test_error_lists_every_missing_label_and_names_the_ways_to_fix_it():
     assert info.value.labels == ["post", "T2"]
     message = str(info.value)
     assert "'post'" in message and "'T2'" in message
-    assert "session_map.json" in message and "session-map set" in message
+    assert "sessions.json" in message and "session-map set" in message
 
 
 def test_require_sessions_mapped_with_no_map_is_a_no_op():

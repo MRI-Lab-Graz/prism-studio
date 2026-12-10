@@ -61,6 +61,8 @@ def handle_start_environment_detached_job(
         command.extend(["--session-col", str(config["session_col"])])
     if config.get("session_override"):
         command.extend(["--session-override", str(config["session_override"])])
+    if config.get("run"):
+        command.extend(["--run", str(config["run"])])
     if config.get("location_col"):
         command.extend(["--location-col", str(config["location_col"])])
     if config.get("lat_col"):
@@ -140,6 +142,7 @@ def handle_run_environment_job(
             participant_override=config["participant_override"],
             session_col=config["session_col"],
             session_override=config["session_override"],
+            run=config.get("run"),
             location_col=config["location_col"],
             lat_col=config["lat_col"],
             lon_col=config["lon_col"],

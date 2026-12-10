@@ -242,6 +242,7 @@ document.addEventListener('DOMContentLoaded', function() {
             envParticipantOverride: document.getElementById('envParticipantOverride'),
             envSessionCol: document.getElementById('envSessionCol'),
             envSessionOverride: document.getElementById('envSessionOverride'),
+            envRun: document.getElementById('envRun'),
             envLocationCol: document.getElementById('envLocationCol'),
             envLatCol: document.getElementById('envLatCol'),
             envLonCol: document.getElementById('envLonCol'),

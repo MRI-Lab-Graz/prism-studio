@@ -242,7 +242,7 @@ questionnaires in the export (the check is about new *responses*). Without a rec
 file name and says so.
 
 Participant codes: `--id-map FILE` maps the values of the ID column to participant IDs. Without it,
-the project's `code/survey_*code_map.tsv` files are used, see [Participant code maps](CODE_MAPS.md).
+the project's `code/mapping/survey_*code_map.tsv` files are used, see [Participant code maps](CODE_MAPS.md).
 
 Templates are optional for `.lsa` files: questionnaires without a library template are
 left out of the conversion and listed as a warning; the matched ones convert.
@@ -561,7 +561,7 @@ Projects page, not label normalization. It covers `survey convert`, the particip
 `biometrics convert`, `convert physio` batch import and the environment importer.
 
 **Several timepoints (`Timepoints: multiple`):** every session label in an import must be mapped by you
-in `code/session_map.json`. Labels stay exact strings: `1`, `01` and `pre` are three different
+in `code/mapping/sessions.json`. Labels stay exact strings: `1`, `01` and `pre` are three different
 labels, and even `1 -> 1` has to be written down once. Several source labels may map to one
 session (`T0 -> 1` and `pre -> 1`). PRISM only *proposes* defaults `1, 2, 3` in order of appearance
 (`session-map suggest`, pre-filled and editable in the Studio panel); nothing is saved until you save
@@ -581,6 +581,29 @@ python prism_tools.py session-map suggest --project /absolute/path/to/my-project
 # Remove a mistyped entry (exact label)
 python prism_tools.py session-map unset --project /absolute/path/to/my-project --label pree
 ```
+
+### Run map
+
+Runs work like sessions: every run label in an import (a run column in survey, biometrics and biosample data,
+`--run` for the environment importer, `run-<label>` in raw file names) must be mapped by you in
+`code/mapping/runs.json` to the label written to the dataset (letters and digits, any string: `pre`, `2`, `baseline`).
+`"*"` holds entries for every session, a section named `ses-<written session>` overrides it for that session only.
+Labels are exact strings (`1` and `01` differ). An unmapped label stops the import and names the command to run.
+Studio runs the same commands (Projects page, run map card).
+
+```bash
+python prism_tools.py run-map show  --project /absolute/path/to/my-project --json
+python prism_tools.py run-map set   --project /absolute/path/to/my-project --label vorher --target pre
+python prism_tools.py run-map set   --project /absolute/path/to/my-project --session 2 --label v2 --target pre
+python prism_tools.py run-map unset --project /absolute/path/to/my-project --label vorher
+
+# Move session_map.json and *code_map.tsv from code/ into code/mapping/ (older projects)
+python prism_tools.py mapping migrate --project /absolute/path/to/my-project
+```
+
+Import options: `survey convert --run-column NAME`, `biometrics convert --run-column NAME`,
+`environment convert --run LABEL`. Projects with the old files directly in `code/` stop with a message to run
+`mapping migrate`.
 
 ### Session order (content sessions)
 

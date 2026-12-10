@@ -104,6 +104,7 @@ def cmd_biometrics_convert(args) -> None:
             project_root=project_path,
             id_column=getattr(args, "id_column", None) or None,
             session_column=getattr(args, "session_column", None) or None,
+            run_column=getattr(args, "run_column", None) or None,
             session=getattr(args, "session", None) or None,
             sheet=sheet,
             unknown=getattr(args, "unknown", "warn"),

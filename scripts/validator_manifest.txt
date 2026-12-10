@@ -29,6 +29,8 @@ app/src/validator.py
 src/cleaning_notes.py
 src/datalad_doctor.py
 src/datalad_execution.py
+src/label_map.py
+src/mapping_dir.py
 src/project_settings.py
 src/eligibility.py
 src/entity_rules.py

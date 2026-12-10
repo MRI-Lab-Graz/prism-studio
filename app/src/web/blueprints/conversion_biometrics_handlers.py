@@ -249,6 +249,7 @@ def api_biometrics_convert():
 
     id_column = (request.form.get("id_column") or "").strip() or None
     session_column = (request.form.get("session_column") or "").strip() or None
+    run_column = (request.form.get("run_column") or "").strip() or None
     session_override = (request.form.get("session") or "").strip() or None
     sheet = (request.form.get("sheet") or "0").strip() or 0
     unknown = (request.form.get("unknown") or "warn").strip() or "warn"
@@ -352,6 +353,7 @@ def api_biometrics_convert():
             project_root=participants_source_root,
             id_column=id_column,
             session_column=session_column,
+            run_column=run_column,
             session=session_override,
             sheet=sheet,
             unknown=unknown,
@@ -595,6 +597,7 @@ def api_biometrics_convert_start():
 
     id_column = (request.form.get("id_column") or "").strip() or None
     session_column = (request.form.get("session_column") or "").strip() or None
+    run_column = (request.form.get("run_column") or "").strip() or None
     session_override = (request.form.get("session") or "").strip() or None
     sheet = (request.form.get("sheet") or "0").strip() or 0
     unknown = (request.form.get("unknown") or "warn").strip() or "warn"
@@ -662,6 +665,7 @@ def api_biometrics_convert_start():
         "requested_project_root": requested_project_root,
         "id_column": id_column,
         "session_column": session_column,
+        "run_column": run_column,
         "session_override": session_override,
         "sheet": sheet,
         "unknown": unknown,
@@ -768,6 +772,7 @@ def _run_biometrics_convert_job(job_id: str, config: dict[str, Any]) -> None:
             project_root=participants_source_root,
             id_column=config["id_column"],
             session_column=config["session_column"],
+            run_column=config["run_column"],
             session=session_override,
             sheet=config["sheet"],
             unknown=config["unknown"],

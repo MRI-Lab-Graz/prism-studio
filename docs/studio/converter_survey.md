@@ -50,7 +50,7 @@ for LimeSurvey-specific export steps upstream of this screen.
   review|set|unset`.
 - **Session mapping required** — if the project has several timepoints and the file's
   session labels are not mapped yet, a panel asks which project session each label
-  stands for; nothing is filled in for you. Save the map (`code/session_map.json`,
+  stands for; nothing is filled in for you. Save the map (`code/mapping/sessions.json`,
   CLI `prism_tools.py session-map`) and continue.
 
 ## Step 3 — Advanced options (optional, collapsible)

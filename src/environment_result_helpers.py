@@ -14,6 +14,7 @@ def handle_persist_environment_outputs(
     check_and_update_bidsignore,
     log_callback,
     raise_if_cancelled,
+    run_for_session=lambda session_id: None,
 ) -> tuple[list[str], Path | None]:
     output_root = input_path.parent / "environment"
     output_root.mkdir()
@@ -37,7 +38,9 @@ def handle_persist_environment_outputs(
         for (subject_id, session_id), grouped in grouped_rows.items():
             raise_if_cancelled()
             env_dir = project_root_path / subject_id / session_id / "environment"
-            filename = f"{subject_id}_{session_id}_recording-weather_environment.tsv"
+            run = run_for_session(session_id)
+            run_part = f"_run-{run}" if run else ""
+            filename = f"{subject_id}_{session_id}{run_part}_recording-weather_environment.tsv"
             target_path = env_dir / filename
             write_environment_tsv(grouped, target_path)
             written_project_paths.append(str(target_path))

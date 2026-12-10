@@ -1,0 +1,34 @@
+    <!-- Mapping files: moved from code/ to code/mapping/ (notice), and the run map: source run label -> written run name -->
+    <div class="card shadow-sm mt-4 d-none" id="runMapCard">
+        <div class="alert alert-warning rounded-0 mb-0 d-none" id="mappingLegacyNotice" role="alert">
+            Mapping files are still directly in <code>code/</code>: <span id="mappingLegacyFiles"></span>.
+            <button type="button" class="btn btn-sm btn-warning ms-2" id="mappingMigrate">Move them to code/mapping/</button>
+        </div>
+        <div class="card-header bg-secondary bg-opacity-10" data-bs-toggle="collapse" data-bs-target="#runMapBody"
+             role="button" tabindex="0" aria-expanded="false" aria-controls="runMapBody">
+            <div class="h5 mb-0 d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-repeat text-secondary me-2"></i>Run mapping</span>
+                <i class="fas fa-chevron-down text-muted"></i>
+            </div>
+        </div>
+        <div class="collapse" id="runMapBody">
+            <div class="card-body">
+                <p class="text-muted mb-3">
+                    Each run label found in your data files (left) becomes the run name on the right (<code>run-&lt;name&gt;</code>),
+                    stored in <code>code/mapping/runs.json</code>. A label for one session only overrides the all-sessions entry there.
+                    A run label that is not listed stops the import.
+                </p>
+                <div id="runMapRows"></div>
+                <div class="row g-2 align-items-end mt-2">
+                    <div class="col-sm-4"><label class="form-label small mb-0" for="runMapLabel">Label in the data</label>
+                        <input class="form-control form-control-sm" id="runMapLabel"></div>
+                    <div class="col-sm-3"><label class="form-label small mb-0" for="runMapTarget">Run name</label>
+                        <input class="form-control form-control-sm" id="runMapTarget"></div>
+                    <div class="col-sm-3"><label class="form-label small mb-0" for="runMapSession">Only in session (optional)</label>
+                        <input class="form-control form-control-sm" id="runMapSession" placeholder="e.g. 3"></div>
+                    <div class="col-sm-2"><button type="button" class="btn btn-sm btn-outline-primary w-100" id="runMapAdd">Add</button></div>
+                </div>
+                <div class="small mt-2" id="runMapFeedback" aria-live="polite"></div>
+            </div>
+        </div>
+    </div>

@@ -15,9 +15,11 @@ def _setup(tmp_path, rows, maps):
     project = tmp_path / "p"
     (project / "code").mkdir(parents=True)
     (project / "project.json").write_text(json.dumps(PROJECT))
-    (project / "code" / "session_map.json").write_text(json.dumps({"T1": "1", "T2": "2"}))
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / "sessions.json").write_text(json.dumps({"T1": "1", "T2": "2"}))
     for name, entries in maps.items():
-        (project / "code" / name).write_text("code\tparticipant_id\n" + "".join(f"{c}\t{p}\n" for c, p in entries))
+        (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+        (project / "code" / "mapping" / name).write_text("code\tparticipant_id\n" + "".join(f"{c}\t{p}\n" for c, p in entries))
     book = tmp_path / "filled.xlsx"
     write_biosample_template(book)
     wb = load_workbook(book)
@@ -66,6 +68,7 @@ def test_an_unfilled_map_stops(tmp_path):
 
 def test_a_broken_map_is_an_error_not_a_crash(tmp_path):
     book, project = _setup(tmp_path, [("QQAA", "T1")], {})
-    (project / "code" / "biosample_code_map.tsv").write_text("wrong\theader\n")
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / "biosample_code_map.tsv").write_text("wrong\theader\n")
     res = import_biosample(book, project, specimen="serum")
     assert "biosample_code_map.tsv" in res.errors[0] and _written(project) == []

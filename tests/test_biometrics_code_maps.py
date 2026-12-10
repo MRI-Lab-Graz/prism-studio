@@ -29,12 +29,14 @@ def project(tmp_path):
                     "StudyDesign": {"Timepoints": "multiple"}}),
         encoding="utf-8",
     )
-    (root / "code" / "session_map.json").write_text(json.dumps({"pre": "1", "post": "2"}), encoding="utf-8")
+    (root / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (root / "code" / "mapping" / "sessions.json").write_text(json.dumps({"pre": "1", "post": "2"}), encoding="utf-8")
     return root
 
 
 def write_map(project, name, *rows):
-    (project / "code" / name).write_text(
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / name).write_text(
         "code\tparticipant_id\n" + "".join(f"{c}\t{p}\n" for c, p in rows), encoding="utf-8"
     )
 

@@ -7,6 +7,7 @@ from openpyxl import Workbook
 
 from src.biosample_import import import_biosample
 from src.modality_versions import current_version
+from src.run_map import set_run_entries
 from src.biosample_template import DATA_COLUMNS, PANEL_COLUMNS
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "app", "src"))
@@ -42,7 +43,8 @@ def _project(tmp_path, timepoints="multiple", participants=("sub-01", "sub-02"))
     (root / "participants.tsv").write_text("participant_id\n" + "\n".join(participants) + "\n", encoding="utf-8")
     if timepoints == "multiple":
         (root / "code").mkdir()
-        (root / "code" / "session_map.json").write_text(json.dumps({"T1": "1", "T2": "2"}), encoding="utf-8")
+        (root / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+        (root / "code" / "mapping" / "sessions.json").write_text(json.dumps({"T1": "1", "T2": "2"}), encoding="utf-8")
     return root
 
 
@@ -80,7 +82,9 @@ def test_writes_one_tsv_and_sidecar_per_subject_session_panel(tmp_path):
 
 def test_two_runs_give_two_files(tmp_path):
     book = _book(tmp_path, [_row(run=1), _row(run=2, value=3)])
-    res = import_biosample(book, _project(tmp_path))
+    project = _project(tmp_path)
+    set_run_entries(project, {"1": "1", "2": "2"})
+    res = import_biosample(book, project)
     assert res.errors == []
     assert sorted(p for p in res.written if p.endswith(".tsv")) == [
         "sub-01/ses-1/biosample/sub-01_ses-1_biosample-hormones_run-1_biosample.tsv",
@@ -179,15 +183,6 @@ def test_written_files_pass_the_validator(tmp_path):
     issues, _ = validate_dataset(str(project))
     errors = [i for i in issues if i[0] == "ERROR" and "biosample" in " ".join(str(x) for x in i).lower()]
     assert errors == [], errors
-
-
-def test_run_must_be_a_number(tmp_path):
-    for run in ("a", "T1"):
-        (tmp_path / run).mkdir()
-        project = _project(tmp_path / run)
-        res = import_biosample(_book(tmp_path / run, [_row(run=run)]), project)
-        assert res.written == [] and any("row 2" in e and repr(run) in e for e in res.errors), res.errors
-        assert not (project / "sub-01").exists()
 
 
 def test_overwrite_keeps_the_existing_creation_date(tmp_path):

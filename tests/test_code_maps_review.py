@@ -28,7 +28,8 @@ def test_an_unfilled_map_never_writes_codes_as_subjects(project, rows):  # noqa:
 
 
 def test_date_numbered_sessions_cannot_use_session_maps_even_with_a_typed_session(project):  # noqa: F811
-    (project / "code" / "session_map.json").write_text(json.dumps({"1": "1", "2": "2", "post": "2"}), encoding="utf-8")
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / "sessions.json").write_text(json.dumps({"1": "1", "2": "2", "post": "2"}), encoding="utf-8")
     write_map(project, "survey_code_map.tsv", ("AAAA", "sub-001"))
     write_map(project, "survey_ses-2_code_map.tsv", ("AAAA", "sub-002"))
     text = "Code,startdate,PSS1\naaaa,2026-01-01 10:00:00,0\naaaa,2026-02-01 10:00:00,1\n"
@@ -70,7 +71,8 @@ def test_a_project_inside_a_larger_repository_is_protected(tmp_path):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     study = tmp_path / "study"
     (study / "code").mkdir(parents=True)
-    (study / "code" / "survey_code_map.tsv").write_text("x")
+    (study / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (study / "code" / "mapping" / "survey_code_map.tsv").write_text("x")
     ensure_git_excluded(study, *SENSITIVE_PATHS)
     assert _ignored(tmp_path, "study/code/survey_code_map.tsv")
     assert not _ignored(tmp_path, "code/survey_code_map.tsv")
@@ -134,7 +136,8 @@ def test_a_linked_worktree_is_protected_without_running_git(tmp_path, monkeypatc
     subprocess.run([*run, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
     subprocess.run([*run, "worktree", "add", "-q", str(linked)], check=True)
     (linked / "code").mkdir()
-    (linked / "code" / "survey_code_map.tsv").write_text("x")
+    (linked / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (linked / "code" / "mapping" / "survey_code_map.tsv").write_text("x")
     with monkeypatch.context() as patched:
         patched.setattr(subprocess, "run", lambda *a, **k: pytest.fail("excluding must not start a process"))
         ensure_git_excluded(linked, *SENSITIVE_PATHS)

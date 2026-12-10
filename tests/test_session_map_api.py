@@ -39,7 +39,7 @@ def test_post_rejects_an_invalid_target_and_writes_nothing(client):
     http, root = client
     resp = http.post("/api/session-map", json={"project_path": str(root), "entries": {"pre": "ses-1"}})
     assert resp.status_code == 400 and "letters and digits" in resp.get_json()["error"]
-    assert not (root / "code" / "session_map.json").exists()
+    assert not (root / "code" / "mapping" / "sessions.json").exists()
 
 
 def test_post_without_entries_is_a_400(client):
@@ -55,7 +55,7 @@ def test_get_with_labels_proposes_defaults_without_saving(client):
     ).get_json()
     assert body["suggested"] == {"pre": "1", "post": "2"}
     assert body["map"] == {}
-    assert not (root / "code" / "session_map.json").exists()
+    assert not (root / "code" / "mapping" / "sessions.json").exists()
 
 
 def test_get_without_labels_has_no_suggestions(client):

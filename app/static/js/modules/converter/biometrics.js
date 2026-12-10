@@ -619,6 +619,7 @@ export function initBiometrics(elements) {
             appendBiometricsInputToFormData(formData);
             formData.append('sheet', '0');
             formData.append('id_column', getBiometricsIdColumnValue());
+            formData.append('run_column', document.getElementById('biometricsRunColumn')?.value.trim() || '');
             formData.append('session', sessionVal);
             formData.append('dry_run', 'true');
             formData.append('validate', 'true');
@@ -787,6 +788,7 @@ export function initBiometrics(elements) {
             appendBiometricsInputToFormData(formData);
             // Library path is now resolved automatically (project first, then global)
             formData.append('id_column', getBiometricsIdColumnValue());
+            formData.append('run_column', document.getElementById('biometricsRunColumn')?.value.trim() || '');
 
             const sessionVal = getBiometricsSessionValue();
             formData.append('session', sessionVal);

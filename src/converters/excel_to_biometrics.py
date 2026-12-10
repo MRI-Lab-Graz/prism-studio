@@ -552,11 +552,6 @@ def process_excel_biometrics(
             elif lowered_var.startswith("post_"):
                 entry["SessionHint"] = "ses-3"
 
-            # Heuristic: extract run from variable name suffix
-            m_run = re.search(r"_(\d+)$", var_name)
-            if m_run:
-                entry["RunHint"] = f"run-{m_run.group(1)}"
-
         run_hint = get_val(row, run_idx)
         if run_hint is not None and not (
             isinstance(run_hint, float) and pd.isna(run_hint)

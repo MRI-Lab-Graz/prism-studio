@@ -33,7 +33,8 @@ def world(tmp_path):
     library.mkdir(parents=True)
     (library / "survey-demo.json").write_text(json.dumps(template), encoding="utf-8")
     (project / "project.json").write_text(json.dumps(READY_PROJECT), encoding="utf-8")
-    (project / "code" / "session_map.json").write_text(json.dumps({"1": "1"}), encoding="utf-8")
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / "sessions.json").write_text(json.dumps({"1": "1"}), encoding="utf-8")
     table = tmp_path / "demo.csv"
     table.write_text(f"ID,{item}\nsub-001,0\nsub-002,1\n", encoding="utf-8")
     return project, table

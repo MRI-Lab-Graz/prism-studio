@@ -18,6 +18,7 @@ FOLLOWS_POLICY = [
 
 EXEMPT = {  # writes ses- names, but not from the data being imported
     "app/src/converters/survey_core.py": "normalizers; survey.py applies the policy before them",
+    "src/run_map.py": "section keys of the run map (ses-<written session>), no output names",
     "src/recipes_surveys.py": "reads sessions of an existing dataset",
     "src/methods_project.py": "reads sessions of an existing dataset",
     "src/environment_mri_scan.py": "reads sessions from existing BIDS paths",

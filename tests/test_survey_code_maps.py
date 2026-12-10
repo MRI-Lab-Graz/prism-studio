@@ -40,12 +40,14 @@ def project(tmp_path):
                     "StudyDesign": {"Timepoints": "multiple"}}),
         encoding="utf-8",
     )
-    (root / "code" / "session_map.json").write_text(json.dumps({"pre": "1", "post": "2"}), encoding="utf-8")
+    (root / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (root / "code" / "mapping" / "sessions.json").write_text(json.dumps({"pre": "1", "post": "2"}), encoding="utf-8")
     return root
 
 
 def write_map(project, name, *rows):
-    (project / "code" / name).write_text(
+    (project / "code" / "mapping").mkdir(parents=True, exist_ok=True)
+    (project / "code" / "mapping" / name).write_text(
         "code\tparticipant_id\n" + "".join(f"{c}\t{p}\n" for c, p in rows), encoding="utf-8"
     )
 
@@ -170,7 +172,7 @@ def test_tracked_map_warns(project):
     write_map(project, "survey_code_map.tsv", ("AAAA", "sub-001"))
     git = ["git", "-C", str(project), "-c", "user.name=a", "-c", "user.email=a@b.c"]
     subprocess.run([*git, "init", "-q"], check=True)
-    subprocess.run([*git, "add", "code/survey_code_map.tsv"], check=True)
+    subprocess.run([*git, "add", "code/mapping/survey_code_map.tsv"], check=True)
     assert "Code map survey_code_map.tsv is tracked by git; it stays in the history." in warnings_of(convert(project))
 
 
@@ -178,7 +180,7 @@ def test_a_new_map_is_excluded_from_git(project):
     write_map(project, "survey_code_map.tsv", ("AAAA", "sub-001"))
     subprocess.run(["git", "init", "-q", str(project)], check=True)
     convert(project)
-    ignored = subprocess.run(["git", "-C", str(project), "check-ignore", "code/survey_code_map.tsv"])
+    ignored = subprocess.run(["git", "-C", str(project), "check-ignore", "code/mapping/survey_code_map.tsv"])
     assert ignored.returncode == 0
 
 

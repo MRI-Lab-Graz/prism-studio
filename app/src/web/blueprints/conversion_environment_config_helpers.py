@@ -45,6 +45,7 @@ def handle_build_environment_conversion_config_from_request(
     lat_col = (request.form.get("lat_col") or "").strip() or None
     lon_col = (request.form.get("lon_col") or "").strip() or None
     session_override = (request.form.get("session_override") or "").strip() or None
+    run = (request.form.get("run") or "").strip() or None
     location_label_override = (request.form.get("location_label") or "").strip()
     pilot_random_subject = form_bool(
         request.form.get("pilot_random_subject"), default=False
@@ -95,6 +96,7 @@ def handle_build_environment_conversion_config_from_request(
         "participant_override": participant_override,
         "session_col": session_col,
         "session_override": session_override,
+        "run": run,
         "location_col": location_col,
         "lat_col": lat_col,
         "lon_col": lon_col,

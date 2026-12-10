@@ -259,6 +259,7 @@ class TestProjectsWorkflowWiring(unittest.TestCase):
             "    initProjectValidation();\n"
             "    initDataladSetupCheck();\n"
             "    initSessionMapCard({ fetchWithApiFallback });\n"
+            "    initRunMapCard({ fetchWithApiFallback });\n"
             "    initRawdataCard({ fetchWithApiFallback });\n"
             "}",
             index_content,
