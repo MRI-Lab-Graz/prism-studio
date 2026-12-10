@@ -42,7 +42,7 @@ def check_bids_uris(root_dir: str, scan) -> list[tuple[str, str, str]]:
                 continue
             if not name.endswith(".tsv"):
                 continue
-            path = Path(root, os.path.relpath(folder, root_dir), name)
+            path = Path(os.path.abspath(folder), name)
             try:
                 with path.open(encoding="utf-8-sig", newline="") as handle:
                     # a dict, filled while reading: ordered, no repeats, and large tables are not held in memory
