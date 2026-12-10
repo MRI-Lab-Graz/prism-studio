@@ -244,3 +244,12 @@ def test_where_options_tell_numbers_from_coded_groups(tmp_path: Path) -> None:
         "kind": "values", "values": ["1", "2", "3"],
         "labels": {"1": "control", "2": "ballet", "3": "contemporary"},
     }
+
+
+def test_a_hopelessly_nested_participants_json_is_ignored(tmp_path: Path) -> None:
+    from src.participant_filter import where_options
+
+    root = _measured(tmp_path)
+    (root / "participants.json").write_text("[" * 100000, encoding="utf-8")
+
+    assert where_options(root)["group"]["kind"] == "number"  # no Levels known, so the codes are plain numbers
