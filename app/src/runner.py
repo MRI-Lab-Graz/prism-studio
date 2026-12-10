@@ -481,6 +481,10 @@ def _validate_dataset(
 
         issues.extend(check_eligibility(root_dir))
 
+        from src.bids_uri import check_bids_uris
+
+        issues.extend(check_bids_uris(root_dir, lambda folder: _scan_dir(folder, validator._dir_cache)))
+
     # If no subjects were discovered, this usually means the user pointed
     # the validator at the wrong directory (or the dataset is empty).
     # Treat this as an error so users get a non-zero exit status.
@@ -836,10 +840,14 @@ def _scan_dir(path, dir_cache=None):
     """
     # OSError is deliberately not caught: the os.listdir calls this replaces
     # propagated it, and a missing dataset root must still fail loudly.
+    key = normalize_path(path)
+    known = dir_cache.get(key) if dir_cache is not None else None
+    if isinstance(known, dict):  # a frozenset is a names-only probe: no entry types
+        return known
     with os.scandir(path) as scan:
         entries = {entry.name: entry for entry in scan}
     if dir_cache is not None:
-        dir_cache[normalize_path(path)] = frozenset(entries)
+        dir_cache[key] = entries
     return entries
 
 
