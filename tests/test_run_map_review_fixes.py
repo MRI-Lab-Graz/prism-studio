@@ -9,10 +9,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
-from src.batch_convert import map_file_names  # noqa: E402
+from src.batch_convert import _build_physio_base_name, batch_convert_folder, map_file_names  # noqa: E402
 from src.converters.csv import process_dataframe  # noqa: E402
 from src.mapping_dir import legacy_files  # noqa: E402
-from src.run_map import ImportRuns, RunsNotMappedError, set_run_entries  # noqa: E402
+from src.run_map import ImportRuns, RunMapError, RunsNotMappedError, set_run_entries  # noqa: E402
 from tests.test_biometrics_code_maps import convert, project  # noqa: E402,F401 - `project` is a fixture
 from tests.test_raw_file_code_maps import world, write_map  # noqa: E402,F401 - `world` is a fixture
 
@@ -86,3 +86,63 @@ def test_the_studio_cards_after_a_failed_load_and_a_migration():
     assert "prism-mappings-moved" in (js / "session-map-card.js").read_text(encoding="utf-8")
     html = (REPO / "app" / "templates" / "includes" / "projects" / "run_map_section.html").read_text(encoding="utf-8")
     assert html.index('id="mappingLegacyNotice"') < html.index('id="runMapBody"')
+
+
+def test_physio_output_keeps_the_run():
+    assert _build_physio_base_name("sub-1", "ses-1", "task-x", "ecg", "pre") == "sub-1_ses-1_task-x_run-pre_recording-ecg_physio"
+
+
+def test_two_runs_of_one_physio_recording_are_two_files(world, make_edf):
+    project_root, source, out = world
+    set_run_entries(project_root, {"vorher": "pre", "nachher": "post"})
+    for label in ("vorher", "nachher"):
+        make_edf(source / f"sub-p1_ses-1_run-{label}_recording-ecg.edf", {"ECG": ([0.0] * 100, 100)})
+    batch_convert_folder(source, out, project_root=project_root, modality_filter="physio")
+    assert sorted(p.name for p in out.rglob("*.edf")) == [
+        "sub-p1_ses-1_run-post_recording-ecg_physio.edf",
+        "sub-p1_ses-1_run-pre_recording-ecg_physio.edf",
+    ]
+
+
+@pytest.mark.parametrize("name", ["survey_code_map.txt", "survey_code_map.xls", "survey_code_map.tsv.bak"])
+def test_a_map_with_another_extension_still_stops(tmp_path, name):
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / name).write_text("x", encoding="utf-8")
+    assert legacy_files(tmp_path) == [f"code/{name}"]
+
+
+def test_another_templates_item_does_not_hide_the_run_column(project):
+    library = next(p.parent for p in project.parent.rglob("biometrics-*.json"))
+    (library / "biometrics-sprint.json").write_text(
+        json.dumps({"Study": {"TaskName": "sprint"}, "run": {"Description": "running time"}}), encoding="utf-8"
+    )
+    set_run_entries(project, {"1": "1", "2": "2"})
+    out, _ = convert(project, "participant_id,session,run,grip_strength\nQQAA,pre,1,40\nQQAA,pre,2,41\n")
+    assert len(list(out.glob("sub-*/ses-*/biometrics/*task-grip*.tsv"))) == 2
+
+
+@pytest.mark.parametrize("cell", ["pre-1", "1.5", "-"])
+def test_without_a_project_a_label_that_cannot_be_written_stops(tmp_path, cell):
+    with pytest.raises(RunMapError, match="letters and digits"):
+        ImportRuns(tmp_path).resolve(cell, "1")
+
+
+def test_a_label_with_shell_characters_is_not_put_into_the_command():
+    message = str(RunsNotMappedError(["$(x)"]))
+    assert "--label <label>" in message and '--label "$(x)"' not in message
+
+
+def test_the_migration_message_is_outside_the_collapsed_body():
+    html = (REPO / "app" / "templates" / "includes" / "projects" / "run_map_section.html").read_text(encoding="utf-8")
+    assert html.index('id="runMapFeedback"') < html.index('id="runMapBody"')
+
+
+@pytest.mark.parametrize(
+    "path,method",
+    [("/api/run-map", "GET"), ("/api/run-map", "POST"), ("/api/run-map", "DELETE"),
+     ("/api/mapping/status", "GET"), ("/api/mapping/migrate", "POST")],
+)
+def test_mapping_routes_are_open_for_an_unfinished_project_like_their_cli(path, method):
+    from src.web.project_ready_guard import is_gate_exempt
+
+    assert is_gate_exempt(path, method)

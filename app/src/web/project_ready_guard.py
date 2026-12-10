@@ -8,7 +8,7 @@ from src.project_ready import ProjectNotReadyError, missing_required_fields, not
 
 _EXEMPT_PREFIXES = (
     "/static/", "/projects", "/api/projects", "/api/settings", "/api/fs",
-    "/api/v1/", "/editor", "/api/template-editor/", "/api/session-map",
+    "/api/v1/", "/editor", "/api/template-editor/", "/api/session-map", "/api/run-map", "/api/mapping/",
     "/api/survey-customizer/",
     "/api/spec/",  # a project's own specification is configuration, like the templates
     "/api/environment",  # like the CLI: environment commands stay open

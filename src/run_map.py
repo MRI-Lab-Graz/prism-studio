@@ -34,9 +34,11 @@ class RunsNotMappedError(RunMapError):
         self.labels = list(labels)
         shown = ", ".join(repr(label) for label in self.labels)
         first = self.labels[0]
+        # data text goes into a command people paste only when no shell reads anything into it
+        first = f'"{first}"' if re.fullmatch(r"[\w .-]+", first) else "<label>"
         super().__init__(
             f"Run label {shown} is not in {RUNS_FILE.as_posix()}. Every run label must be mapped by you. "
-            f'Add it with: prism_tools.py run-map set --project <project> --label "{first}" --target <label> '
+            f'Add it with: prism_tools.py run-map set --project <project> --label {first} --target <label> '
             "(add --session <written session> for one session only), then run again."
         )
 
@@ -140,7 +142,7 @@ def check_run_collisions(project_path, labels: Iterable[object], written_session
 class ImportRuns:
     """One import's run labels: ``resolve`` per row, ``check`` once at the end.
 
-    A folder without project.json has no run map: the label is kept as written (like a session label)."""
+    A folder without project.json has no run map: the label is written as it is (a leading "run-" is not doubled)."""
 
     def __init__(self, project_path: str | Path | None) -> None:
         self.project = project_path if project_path and project_timepoints(project_path) is not None else None
@@ -148,8 +150,11 @@ class ImportRuns:
 
     def resolve(self, label: object, written_session: str | None) -> str | None:
         key = run_label(label)
-        if self.project is None:  # as a run entity is written: no second "run-", letters and digits only
-            return re.sub(r"[^A-Za-z0-9]+", "", key[4:] if key[:4].lower() == "run-" else key) or None
+        if self.project is None:  # as a run entity is written: no second "run-"
+            name = key[4:] if key[:4].lower() == "run-" else key
+            if key and not TARGET.fullmatch(name):
+                raise RunMapError(f"Run label {key!r} cannot be written as run-<label>: use letters and digits only.")
+            return name or None
         self._seen.setdefault(written_session, set()).add(key)
         return run_target(self.project, key, written_session)
 

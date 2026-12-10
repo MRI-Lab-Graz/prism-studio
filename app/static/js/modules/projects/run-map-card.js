@@ -10,7 +10,7 @@ export function initRunMapCard({ fetchWithApiFallback }) {
     let projectPath = '';
 
     const show = (ok, text) => {
-        feedback.className = `small mt-2 ${ok ? 'text-success' : 'text-danger'}`;
+        feedback.className = `small px-3 ${ok ? 'text-success' : 'text-danger'}`;
         feedback.textContent = text;
     };
     const call = async (url, method, body) => {
