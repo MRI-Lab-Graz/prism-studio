@@ -40,7 +40,7 @@ def test_a_session_only_label_is_unmapped_elsewhere(tmp_path):
 
 def test_unmapped_label_names_the_label_and_the_fix(tmp_path):
     set_run_entries(tmp_path, {"vorher": "pre"})
-    with pytest.raises(RunsNotMappedError, match=r"'zwischen'.*run-map set --project <project> --label "zwischen" --target"):
+    with pytest.raises(RunsNotMappedError, match=r'zwischen.*run-map set --project <project> --label "zwischen" --target'):
         run_target(tmp_path, "zwischen", "1")
 
 
