@@ -1,5 +1,9 @@
 # Run labels: one rule for every modality (handoff)
 
+**Status 2026-12-10: done, released in v1.26.4** (run map, `run-` scope in code maps, importers moved onto one rule,
+guesses removed). The text below is the state before that work. Still open from it: only the related gap at the end of
+the audit, column aliases ("item map") for modalities other than surveys.
+
 Found 2026-12-09 while asking how participant codes and runs are mapped. Nothing is built yet. Start a fresh chat,
 begin with `superpowers:brainstorming`, then plan, then TDD. Every importer decides run labels on its own, and the
 participant code maps know nothing about runs.
