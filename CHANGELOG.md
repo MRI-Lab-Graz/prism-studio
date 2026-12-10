@@ -7,10 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Run map and one `code/mapping/` folder.** Run labels are mapped like sessions: `code/mapping/runs.json` (`run-map show|set|unset`, Projects page card) turns the label in your data into the written `run-<label>` (any letters and digits; a `ses-<n>` section overrides `*` for one session). All importers (survey, biometrics, biosample, environment, raw files) use it; code maps also take a `_run-` scope (`survey_ses-2_run-post_code_map.tsv`). New `--run-column` (survey, biometrics) and `--run` (environment). **Upgrade note:** the session map and code maps now live in `code/mapping/`; move old projects once with `prism_tools.py mapping migrate`. Run labels no longer pass through unmapped: an unmapped label stops the import and names the command to run. See `docs/CODE_MAPS.md` and `docs/CLI_REFERENCE.md`.
+
 ## [1.26.3] - 2026-12-10
 
 ### Added
-- **Run map and one `code/mapping/` folder.** Run labels are mapped like sessions: `code/mapping/runs.json` (`run-map show|set|unset`, Projects page card) turns the label in your data into the written `run-<label>` (any letters and digits; a `ses-<n>` section overrides `*` for one session). All importers (survey, biometrics, biosample, environment, raw files) use it; code maps also take a `_run-` scope (`survey_ses-2_run-post_code_map.tsv`). New `--run-column` (survey, biometrics) and `--run` (environment). **Upgrade note:** the session map and code maps now live in `code/mapping/`; move old projects once with `prism_tools.py mapping migrate`. Run labels no longer pass through unmapped: an unmapped label stops the import and names the command to run. See `docs/CODE_MAPS.md` and `docs/CLI_REFERENCE.md`.
 - **Tables imported twice, and copied subjects, are recognised.** `survey convert --skip-existing` now also skips an
   Excel/CSV table whose answers are already in the project (matched by their answers, not a LimeSurvey token). A
   subject whose answers agree on 90% or more of at least 10 shared answers with another subject is reported as a
