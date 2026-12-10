@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.26.4] - 2026-12-10
+
+### Changed
+- **Physio output keeps the run.** `run-<label>` in a raw physio file name is now part of the written name; before, it
+  was dropped and a second run of the same recording hit the same file name.
+
+### Fixed
+- An item map also renames run-suffixed columns (`PA_01_run-02`).
+
 ### Added
 - **Run map and one `code/mapping/` folder.** Run labels are mapped like sessions: `code/mapping/runs.json` (`run-map show|set|unset`, Projects page card) turns the label in your data into the written `run-<label>` (any letters and digits; a `ses-<n>` section overrides `*` for one session). All importers (survey, biometrics, biosample, environment, raw files) use it; code maps also take a `_run-` scope (`survey_ses-2_run-post_code_map.tsv`). New `--run-column` (survey, biometrics) and `--run` (environment). **Upgrade note:** the session map and code maps now live in `code/mapping/`; move old projects once with `prism_tools.py mapping migrate`. Run labels no longer pass through unmapped: an unmapped label stops the import and names the command to run. See `docs/CODE_MAPS.md` and `docs/CLI_REFERENCE.md`.
 
