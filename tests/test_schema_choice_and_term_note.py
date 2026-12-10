@@ -95,3 +95,10 @@ def test_unofficial_columns_of_all_files_give_one_note(tmp_path):
     assert note.startswith("3 columns are not official terms:")
     assert all(name in note for name in ("zorbleness", "quuxity", "flurb_left"))
     assert note.count("terms propose") == 1 and note.count("spec local add-term") == 1
+
+
+def test_a_pinned_modality_without_data_asks_for_no_choice(tmp_path):
+    """The Validate page has Update/Keep only for modalities with data: never block without a button."""
+    (tmp_path / "project.json").write_text(json.dumps({"SchemaVersions": {"survey": "1.1.1"}}))
+
+    assert mv.choice_required(tmp_path) == ""

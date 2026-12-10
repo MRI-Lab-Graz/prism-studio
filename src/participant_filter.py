@@ -50,7 +50,7 @@ def _levels(prism_root: str | Path) -> dict[str, dict[str, str]]:
     try:
         sidecar = json.loads((Path(prism_root) / "participants.json").read_text(encoding="utf-8-sig"))
         items = sidecar.items()
-    except (OSError, ValueError, AttributeError):  # no or unreadable sidecar: nothing is coded
+    except (OSError, ValueError, AttributeError, RecursionError):  # no or unreadable sidecar: nothing is coded
         return {}
     coded = {}
     for column, definition in items:
