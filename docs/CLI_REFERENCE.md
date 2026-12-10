@@ -113,6 +113,15 @@ python prism_tools.py recipes surveys --prism /path/to/dataset --format prism
 python prism_tools.py recipes biometrics --prism /path/to/dataset --format xlsx
 ```
 
+`--where column=value[,value]` scores only some subjects, by any `participants.tsv`
+column (values of one column are alternatives; repeat the flag and all must match).
+`recipes where-options --prism <project>` lists the columns and values. The same flag
+selects the subjects of `export project|folder|git-lfs|annex-availability`.
+
+```bash
+python prism_tools.py recipes surveys --prism /path/to/dataset --where cohort=a,b --where site=graz
+```
+
 **`recipes modalities --project P`** — the modalities the Recipe Builder offers: those with `survey`/`beh`/`biometrics` data, or a template in `code/library/<modality>/` (JSON). With `--for-run`: what the Recipes page offers to run (modalities with data and recipes, from the project or the configured global recipes folder) and the default one.
 
 **`recipes validate-file`** — validate a recipe JSON file's structure on its own,

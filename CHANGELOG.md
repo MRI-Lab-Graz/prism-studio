@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.26.3] - 2026-12-10
+
 ### Added
 - **Tables imported twice, and copied subjects, are recognised.** `survey convert --skip-existing` now also skips an
   Excel/CSV table whose answers are already in the project (matched by their answers, not a LimeSurvey token). A
@@ -30,22 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no pin; templates are checked and stamped first, and a failing one blocks that modality and is named.
   Every `prism_tools.py` command given `--project` does the same on first use, so a CLI-only run no longer works
   silently against the latest schema.
-
-### Fixed
-- **`recipes surveys --boilerplate` writes the methods text from the CLI too.** The flag was read but never passed on
-  (only Studio wrote `methods_boilerplate.md`), and a leftover call to a function that does not exist made every run
-  end with "Could not generate methods boilerplate". `recipes biometrics` now has the flag as well.
-- **The "NeuroBagel Harmonize To" list shows each diagnosis once.** Healthy Control, Patient and Schizophrenia were
-  listed two or three times (one entry per spelling of the code); the other spellings are now aliases of one level.
-- **Anonymised `.xlsx` exports no longer fail on Windows.** Reading the workbook left it open until Python's garbage
-  collector ran, so moving the finished export out of its staging folder could fail with `PermissionError [WinError 32]`.
-  The workbook is read in one call that closes the file (the SPSS CI job now runs the xlsx cases on Windows too).
-- **The missing-value policy is validated once, in the job.** Studio no longer has its own copy of the check, so a bad
-  `--missing-policy`, a missing sentinel number or a sentinel that is not a number gives the same message in the CLI and
-  in Studio (parity test added).
-- **A broken template no longer blocks a conversion that does not use it.** The survey converter's preview checked every
-  template in `code/library/survey`, so an outdated template of another questionnaire stopped the conversion of a valid one.
-  Only the templates the conversion uses are checked now.
+- **Conditional questions survive LimeSurvey export and import**: an item's `Relevance` is written into the `.lss` with the question and answer codes the survey really has, and `.lss` conditions come back as `Relevance`; items that were sub-questions of a "multiple short texts" question are one question again, with the question above the inputs (new item field `QuestionText`, also set for checkbox lists). Only `==`/`!=` comparisons joined by and/or are translated; **a condition that cannot be translated is written into the survey as it is and reported**, so check those in LimeSurvey; on import, such a condition is left out and reported. See `docs/LIMESURVEY_INTEGRATION.md`.
+- **Code maps for every importer** (`code/<modality>[_task-X][_ses-Y]_code_map.tsv`): the codes people typed are linked to participant numbers in surveys, biometrics, biosamples, environment data and raw files (physio, eyetracking, ...), in Studio and on the command line, as described in `docs/CODE_MAPS.md`. A code map is never exported, shared or committed (git is told to ignore it). In a project with code maps, a raw file whose modality has no map stops the import unless it already names a participant of a map; two files that end up as one output stop the save instead of overwriting; the Renamer uses the maps when it saves into a project. Batch convert and biometrics follow the project's session rule (one timepoint means `ses-1`; multiple timepoints stop on unmapped sessions). An existing `code/<modality>_code_map.tsv` is applied without being asked.
+- **PRISM projects say that they are PRISM projects**: `project.json` carries `"PRISM": {"Version": "..."}`, so other tools (Worldline) can tell them from plain BIDS datasets. New projects have it from the start. Studio adds it to your recent projects at start-up and to each project you open; **this changes `project.json`, which a DataLad project shows as modified until the next save.** On the command line: `prism_tools.py project mark --project <path>` or `--recent`.
+- **Close the rawdata of a project.** When all data is in and work continues in derivatives, `prism_tools rawdata close` (Studio: the **Rawdata** card on the Projects page) ends the rawdata phase; `rawdata reopen --reason`, `rawdata methods` and `rawdata status [--json]` complete it. Closing needs the missing data and dropouts declared (the **Missing Files** table of the project page has entries, or `--no-missing-data`), the deviations declared (`--deviations` or `--no-deviations`), no validator errors, the required project fields, and at least one participant. It writes the `RawData` block of `project.json` (`Status`, `Version`, `Exclusions`, `Deviations`, `ReopenLog`), which Worldline reads to make the rawdata read-only, and `code/methods.md`. While closed, the commands and the Studio routes that change rawdata refuse, and the converter, file-management and JSON-editor pages are greyed out. Missing Files has two new reasons: **Excluded (criteria)** and **Excluded (data quality)**. See `docs/CLI_REFERENCE.md`.
+- Validation now says when a newer schema exists than the one a project pins. You decide: `modality-version update` or `freeze`, or the Update and Keep buttons on the Validate page.
 
 ### Changed
 - **The Validate page flags a modality in use that has no pinned version.** It shows "<modality> has no version pinned" with an Update button: the same `modality-version update` (it checks the project's templates first, then pins an explicit number).
@@ -60,22 +51,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   project page's field size, and the side menu's group headings are small again. The theme now colours `alert-primary`,
   `alert-secondary`, `alert-light` and the active list item in Studio green and grey, so no page shows Bootstrap's blue.
 - **Scoring facts live in the recipe, not in the survey template.** Reversed items are read only from the recipe (`Transforms.Invert`); the template's `Reversed` flag no longer prefills the Recipe Builder or prints "(R)". `prism_tools.py recipes migrate-reversed --templates <dir> --recipes <dir>` (add `--apply` to write) copies the flags into existing recipes; **a template with flagged items and no recipe yet only gets a warning, so mark those items when you build the recipe.** Item counts are counted from the items (no stored `ItemCount`), the methods text takes subscale names from the recipe's scores (new `Label` per language, English required), and leaves out the item count for a template with several forms. Needs specification v1.5.29.
-
-### Added
-- **Conditional questions survive LimeSurvey export and import**: an item's `Relevance` is written into the `.lss` with the question and answer codes the survey really has, and `.lss` conditions come back as `Relevance`; items that were sub-questions of a "multiple short texts" question are one question again, with the question above the inputs (new item field `QuestionText`, also set for checkbox lists). Only `==`/`!=` comparisons joined by and/or are translated; **a condition that cannot be translated is written into the survey as it is and reported**, so check those in LimeSurvey; on import, such a condition is left out and reported. See `docs/LIMESURVEY_INTEGRATION.md`.
-
-### Added
-- **Code maps for every importer** (`code/<modality>[_task-X][_ses-Y]_code_map.tsv`): the codes people typed are linked to participant numbers in surveys, biometrics, biosamples, environment data and raw files (physio, eyetracking, ...), in Studio and on the command line, as described in `docs/CODE_MAPS.md`. A code map is never exported, shared or committed (git is told to ignore it). In a project with code maps, a raw file whose modality has no map stops the import unless it already names a participant of a map; two files that end up as one output stop the save instead of overwriting; the Renamer uses the maps when it saves into a project. Batch convert and biometrics follow the project's session rule (one timepoint means `ses-1`; multiple timepoints stop on unmapped sessions). An existing `code/<modality>_code_map.tsv` is applied without being asked.
-- **PRISM projects say that they are PRISM projects**: `project.json` carries `"PRISM": {"Version": "..."}`, so other tools (Worldline) can tell them from plain BIDS datasets. New projects have it from the start. Studio adds it to your recent projects at start-up and to each project you open; **this changes `project.json`, which a DataLad project shows as modified until the next save.** On the command line: `prism_tools.py project mark --project <path>` or `--recent`.
-
-### Fixed
-- **The project schema describes the `project.json` that Studio writes**: a new project failed `project.schema.json` (it required `Metadata` and `Sessions`, which Studio does not write, and forbade `Basics`, `Overview`, `MissingData`, `References`, `name`, `icon`, `paths`, `app` and `governance`, which it does). Only `TaskDefinitions` is required now; the other sections are declared. Nothing checked the file against the schema while running, so no project changes.
-
-### Changed
 - **Renaming subjects that are their own DataLad datasets is faster**: each subject is committed inside itself and the project records all renamed subjects in one save at the end (also when the batch is cancelled or stops on an error), instead of one commit per subject. On 20 subjects: 39 s to 27 s, 43 to 24 commits.
 - **New logo** (brain, test tube, survey and eye icons) in the README, the documentation and Studio. The light splitting into its colours is animated: it loops in the README and on the documentation front page and plays once on the Studio home page; with reduced motion all three show a still image. The logo in the terminal at Studio startup is animated too, in a colour terminal that is wide enough.
 
 ### Fixed
+- **Anonymized recipe runs no longer leave real participant IDs in the project.** The scores were written with real IDs
+  and anonymized afterwards: the default `flat` file never was, the `prism` format kept IDs in folder and file names,
+  DataLad saved before anonymizing, and a failed run left the IDs in the `_anon` folder. Anonymized and masked output is
+  now built outside the project and moved in finished. **`*_scores.tsv` files from earlier anonymized `flat` runs, and
+  the DataLad history of earlier anonymized runs, still hold real IDs: check them before you share a project.**
+- **Form buttons on the Validate pages no longer answer "Forbidden"** (validating an uploaded folder, re-validating,
+  discarding a result): the browser sent these forms without their origin, so Studio took them for cross-site requests.
+- **A broken recipe that is not selected no longer blocks scoring.** Only the selected recipes are validated.
+- **A project's own survey template wins over a colliding one in a farther library.** Two templates sharing item IDs
+  (e.g. a project `survey-pss` and a personal `survey-stress`) stopped the import with "Duplicate item IDs"; the farther
+  one is now left out, with a warning naming both files.
+- **The folder picker lists Nextcloud folders** (on Windows they were hidden), and DataLad is refused for a project
+  inside a Nextcloud sync folder, because syncing corrupts `.git/annex`.
+- **Deleted projects leave the recent-projects list** when Studio starts; projects on an unmounted drive stay.
+- **The Template Editor folds long lists of notes**, language warnings no longer replace the import notes, and a scale
+  labelled only at both ends is no longer warned about blank levels in between.
+- **Surveys from the official library carry their `Version` and `DOI` into the sidecar again.** The registry index
+  was out of date and did not list 17 of the shipped templates.
+- **`recipes surveys --boilerplate` writes the methods text from the CLI too.** The flag was read but never passed on
+  (only Studio wrote `methods_boilerplate.md`), and a leftover call to a function that does not exist made every run
+  end with "Could not generate methods boilerplate". `recipes biometrics` now has the flag as well.
+- **The "NeuroBagel Harmonize To" list shows each diagnosis once.** Healthy Control, Patient and Schizophrenia were
+  listed two or three times (one entry per spelling of the code); the other spellings are now aliases of one level.
+- **Anonymised `.xlsx` exports no longer fail on Windows.** Reading the workbook left it open until Python's garbage
+  collector ran, so moving the finished export out of its staging folder could fail with `PermissionError [WinError 32]`.
+  The workbook is read in one call that closes the file (the SPSS CI job now runs the xlsx cases on Windows too).
+- **The missing-value policy is validated once, in the job.** Studio no longer has its own copy of the check, so a bad
+  `--missing-policy`, a missing sentinel number or a sentinel that is not a number gives the same message in the CLI and
+  in Studio (parity test added).
+- **A broken template no longer blocks a conversion that does not use it.** The survey converter's preview checked every
+  template in `code/library/survey`, so an outdated template of another questionnaire stopped the conversion of a valid one.
+  Only the templates the conversion uses are checked now.
+- **The project schema describes the `project.json` that Studio writes**: a new project failed `project.schema.json` (it required `Metadata` and `Sessions`, which Studio does not write, and forbade `Basics`, `Overview`, `MissingData`, `References`, `name`, `icon`, `paths`, `app` and `governance`, which it does). Only `TaskDefinitions` is required now; the other sections are declared. Nothing checked the file against the schema while running, so no project changes.
 - **Windows: a request naming a path with a null byte no longer passes the closed-rawdata lock** in Studio; as on macOS and Linux, the open project is checked instead.
 - **Reading the rawdata state works on an unfinished project** (`rawdata status` and the project page). Closing, reopening and `rawdata methods` still need the required project fields.
 - **Negative answer codes were exported to LimeSurvey without their minus sign.** On a scale from -3 to 3 (e.g. `febo`), an answer of -3 was read back as 3 without any message, and positive answers were rejected. -3 is now exported as `N3` and read back as -3. **A survey exported before this fix still has the old codes: check data already converted from it, and export it again before collecting more.**
@@ -86,12 +98,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Imported participant columns named as in the official template get their `"Term"`** (`prism:education-level`).
 - **`participants convert` (CLI) imports the same columns as Studio.** It had its own short list, so columns such as `educationlevel` or `native_language` were silently left out. Without a saved mapping, column names now keep their spelling (`Age` stays `Age`; before it became `age`).
 - **Neurobagel:** `gender` is no longer treated as biological sex, and the sex value `O` has its term (`snomed:32570681000036106`).
-
-### Added
-- **Close the rawdata of a project.** When all data is in and work continues in derivatives, `prism_tools rawdata close` (Studio: the **Rawdata** card on the Projects page) ends the rawdata phase; `rawdata reopen --reason`, `rawdata methods` and `rawdata status [--json]` complete it. Closing needs the missing data and dropouts declared (the **Missing Files** table of the project page has entries, or `--no-missing-data`), the deviations declared (`--deviations` or `--no-deviations`), no validator errors, the required project fields, and at least one participant. It writes the `RawData` block of `project.json` (`Status`, `Version`, `Exclusions`, `Deviations`, `ReopenLog`), which Worldline reads to make the rawdata read-only, and `code/methods.md`. While closed, the commands and the Studio routes that change rawdata refuse, and the converter, file-management and JSON-editor pages are greyed out. Missing Files has two new reasons: **Excluded (criteria)** and **Excluded (data quality)**. See `docs/CLI_REFERENCE.md`.
-- Validation now says when a newer schema exists than the one a project pins. You decide: `modality-version update` or `freeze`, or the Update and Keep buttons on the Validate page.
-
-### Fixed
 - Studio no longer cuts off the start of validation messages that begin with a file name followed by words (the term code warning lost the column and the code).
 - The wrong or withdrawn term code warning has its own code, `PRISM711`, instead of `PRISM999`.
 - The schema version mismatch warning now says when the project pins an older schema, and gives the `modality-version update` command.
