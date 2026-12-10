@@ -17,7 +17,7 @@ orphan: true
 
 - **Close the rawdata** of a project when all data is in; writing commands and pages are then blocked until you reopen it.
 - **Code maps for every importer:** link the codes people typed to participant numbers. Code maps are never exported or committed.
-- **Score or export only some subjects** with `--where column=value`, also in Studio.
+- **Score or export only some subjects** by any participant column: pick groups (`education=1,2,3`) or compare numbers (`"age<20"`), also in Studio.
 - **Copied data is recognised:** tables imported twice and subjects whose answers copy another subject are reported.
 - **LimeSurvey:** conditional questions survive export and import, and sociodemographic codes and column names come back as in the template.
 - **SPSS exports** declare the missing sentinel as missing and show whole numbers without decimals.
