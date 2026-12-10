@@ -70,7 +70,7 @@ def test_scripts_and_an_explicit_version_are_not_stopped(tmp_path, monkeypatch, 
 def test_studio_refuses_to_validate_until_the_choice_is_made(tmp_path):
     project = _project(tmp_path)
     app = Flask(__name__)
-    app.secret_key = "test"
+    app.secret_key = "test"  # pragma: allowlist secret
     app.register_blueprint(validation_bp)
 
     reply = app.test_client().post(
