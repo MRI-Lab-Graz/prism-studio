@@ -35,11 +35,14 @@ def check_bids_uris(root_dir: str) -> list[tuple[str, str, str]]:
             try:
                 with path.open(encoding="utf-8-sig", newline="") as handle:
                     # a dict, filled while reading: ordered, no repeats, and large tables are not held in memory
-                    missing = list(dict.fromkeys(
-                        cell
-                        for row in csv.reader(handle, delimiter="\t")
+                    # QUOTE_NONE: an unmatched quote in a free-text answer must not swallow the cells after it
+                    cells = (
+                        cell.strip('"')
+                        for row in csv.reader(handle, delimiter="\t", quoting=csv.QUOTE_NONE)
                         for cell in row
-                        if cell.startswith(PREFIX) and not _present(root, cell[len(PREFIX):])
+                    )
+                    missing = list(dict.fromkeys(
+                        c for c in cells if c.startswith(PREFIX) and not _present(root, c[len(PREFIX):])
                     ))
             except (OSError, UnicodeError, csv.Error):
                 continue  # an unreadable table is reported by the content checks

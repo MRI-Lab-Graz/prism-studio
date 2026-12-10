@@ -59,3 +59,12 @@ def test_path_outside_the_dataset_is_never_accepted(tmp_path):
 def test_tables_in_sourcedata_are_not_checked(tmp_path):
     root = _dataset(tmp_path, table="sourcedata/raw.tsv", value="bids::nowhere.txt")
     assert _uri_issues(root) == []
+
+
+@pytest.mark.parametrize("answer", ['"I left', '"two\nlines"'])
+def test_quotes_in_a_free_text_answer_do_not_hide_references(tmp_path, answer):
+    root = _dataset(tmp_path, value="bids::sourcedata/a.txt")
+    table = tmp_path / "sub-01/ses-1/survey/sub-01_ses-1_task-interview_survey.tsv"
+    table.write_text(f'q01\ttranscript\n{answer}\tbids::sourcedata/a.txt\n3\t"bids::sourcedata/b.txt"\n', encoding="utf-8")
+    (issue,) = _uri_issues(root)
+    assert "bids::sourcedata/a.txt, bids::sourcedata/b.txt" in issue[1]
