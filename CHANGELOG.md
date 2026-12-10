@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Validation now says when a newer schema exists than the one a project pins. You decide: `modality-version update` or `freeze`, or the Update and Keep buttons on the Validate page.
 
 ### Changed
+- **A newer schema must be decided before you validate.** Studio and `prism.py` in a terminal stop until you choose
+  Update or Keep. Scripts and the save check go on with the version your project uses.
+- **Columns that are not official terms give one note in all,** listing them, instead of one long note per column.
 - **The Validate page flags a modality in use that has no pinned version.** It shows "<modality> has no version pinned" with an Update button: the same `modality-version update` (it checks the project's templates first, then pins an explicit number).
 - **The Template Editor names its schema version as a number.** The selector lists explicit versions (newest first, then the legacy bundles) and starts on the project's pin, or the latest; it no longer says `stable`. `modality-version list --project` names the version a project uses. A flashed message with several lines (the list of templates that stop an update) keeps its line breaks.
 - **`modality-version update` checks the templates first.** Every template in `code/library/<modality>` is validated against the new version (one without `Metadata.SchemaVersion` fails too); while one fails, nothing changes and each is listed. `update --check` only reports. When all pass, the pin moves to the explicit version number, the templates are stamped with it, and a modality without a pin is pinned the same way.

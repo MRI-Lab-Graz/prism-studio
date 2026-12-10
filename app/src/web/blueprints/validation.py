@@ -771,6 +771,12 @@ def validate_folder():
     )
     run_bids, run_prism = _validation_mode_to_flags(validation_mode)
 
+    from src.modality_versions import choice_required
+
+    undecided = choice_required(folder_path, schema_version)
+    if undecided:
+        return _validation_error_response(undecided)
+
     show_bids_warnings = request.form.get("bids_warnings") == "true"
     check_nifti_headers = request.form.get("check_nifti_headers") == "true"
     job_id = request.form.get("job_id", str(uuid.uuid4()))
@@ -937,6 +943,13 @@ def revalidate(result_id):
     if not dataset_path or not os.path.exists(dataset_path):
         flash("Dataset path no longer exists", "error")
         return redirect(url_for("validation.validate_dataset"))
+
+    if not data.get("temp_dir"):  # an uploaded copy has no project to decide for
+        from src.modality_versions import choice_required
+
+        undecided = choice_required(dataset_path, (data.get("results") or {}).get("schema_version"))
+        if undecided:
+            return _validation_error_response(undecided)
 
     try:
         # Keep downloads and progress caches tidy before starting a re-run.

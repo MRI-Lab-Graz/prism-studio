@@ -19,7 +19,7 @@ from schema_manager import load_all_schemas
 from src.modality_versions import ModalityVersionError, format_pending_hint, pending_updates
 from src.specification import Specification, current_specification, load_specification, use_specification
 from schema_manager import validate_schema_version
-from validator import DatasetValidator
+from validator import DatasetValidator, group_unofficial_columns
 from citation_cff import validate_citation_cff_file
 from cross_platform import normalize_path
 from stats import DatasetStats
@@ -524,7 +524,7 @@ def _validate_dataset(
         issues.extend(bids_issues)
 
     report_progress(100, 100, "Validation complete")
-    return issues, stats
+    return group_unofficial_columns(issues), stats
 
 
 def _check_survey_recipe_coverage(
@@ -974,7 +974,7 @@ def validate_subject_only(
             run_bids=False,
             need_procedure_tasks=_project_declares_sessions(root_dir),
         )
-        return issues, stats
+        return group_unofficial_columns(issues), stats
 
 
 def _extract_task_from_filename(fname):

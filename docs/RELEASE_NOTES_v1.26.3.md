@@ -9,6 +9,7 @@ orphan: true
 - **Did you run anonymized recipe scoring?** Real participant IDs could stay in the project: in `*_scores.tsv` files of anonymized `flat` runs, in folder and file names of `prism` format runs, in `_anon` folders of failed runs, and in the DataLad history. New runs are clean; check earlier ones before you share a project.
 - **Exported a LimeSurvey survey with negative answer codes** (e.g. -3 to 3)? The minus sign was lost, so -3 was read back as 3. Check data already converted and export the survey again before collecting more.
 - **Opening a project changes `project.json`.** It is marked as a PRISM project, and every modality in use without a schema version is pinned to the latest one (also on the first `prism_tools.py --project` command). A DataLad project shows the file as modified until the next save.
+- **A newer schema must be decided before you validate** (Studio, and `prism.py` in a terminal): choose Update or Keep. Scripts and the save check are not stopped.
 - **Reversed items are read only from the recipe.** Run `prism_tools.py recipes migrate-reversed --templates <dir> --recipes <dir>` (add `--apply` to write) on your own templates and recipes. A template with flagged items and no recipe yet only gets a warning.
 - **`participants convert` without a saved mapping keeps your column spelling** (`Age` stays `Age`; before it became `age`).
 
