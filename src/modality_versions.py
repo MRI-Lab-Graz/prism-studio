@@ -360,7 +360,8 @@ def choice_required(project_root, schema_version: str | None = None, overridden=
     """
     if schema_version not in (None, "stable"):
         return ""
-    pending = [u for u in pending_updates(project_root) if u[0] not in overridden]
+    asked = set(present_modalities(project_root)) - set(overridden)  # those the Validate page has buttons for
+    pending = [u for u in pending_updates(project_root) if u[0] in asked]
     notes = format_pending_hint(Path(project_root).resolve(), pending)
     return "\n".join(["Choose before validating: update to the newer schema, or keep yours.", *notes]) if notes else ""
 

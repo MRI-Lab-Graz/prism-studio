@@ -70,7 +70,7 @@ def test_scripts_and_an_explicit_version_are_not_stopped(tmp_path, monkeypatch, 
 def test_studio_refuses_to_validate_until_the_choice_is_made(tmp_path):
     project = _project(tmp_path)
     app = Flask(__name__)
-    app.secret_key = "test"
+    app.secret_key = "test"  # pragma: allowlist secret
     app.register_blueprint(validation_bp)
 
     reply = app.test_client().post(
@@ -95,3 +95,10 @@ def test_unofficial_columns_of_all_files_give_one_note(tmp_path):
     assert note.startswith("3 columns are not official terms:")
     assert all(name in note for name in ("zorbleness", "quuxity", "flurb_left"))
     assert note.count("terms propose") == 1 and note.count("spec local add-term") == 1
+
+
+def test_a_pinned_modality_without_data_asks_for_no_choice(tmp_path):
+    """The Validate page has Update/Keep only for modalities with data: never block without a button."""
+    (tmp_path / "project.json").write_text(json.dumps({"SchemaVersions": {"survey": "1.1.1"}}))
+
+    assert mv.choice_required(tmp_path) == ""
