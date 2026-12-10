@@ -352,12 +352,15 @@ def _build_physio_base_name(
     ses: str | None,
     task: str | None,
     recording_label: str,
+    run: str | None = None,
 ) -> str:
     parts = [sub]
     if ses:
         parts.append(ses)
     if task:
         parts.append(task)
+    if run:
+        parts.append(f"run-{run}")
     parts.append(f"recording-{recording_label}")
     parts.append("physio")
     return "_".join(parts)
@@ -887,7 +890,8 @@ def convert_physio_file(
     out_folder = output_dir / sub / ses / folder if ses else output_dir / sub / folder
 
     recording_label = _extract_recording_label_from_extra(parsed_extra) or "ecg"
-    base_name = _build_physio_base_name(sub, ses, task, recording_label)
+    run = found[1] if (found := _RUN_IN_NAME.search(source_path.name)) else None
+    base_name = _build_physio_base_name(sub, ses, task, recording_label, run)
 
     def _run_varioport(*, out_edf, out_json, bids_base=None):
         """Run convert_varioport (Type-7 retry), forwarding its stdout to log_callback."""
@@ -997,7 +1001,7 @@ def convert_physio_file(
                         f"  ℹ️ Copying {ext.upper()} file without conversion.",
                         "info",
                     )
-                fallback_name = _build_physio_base_name(sub, ses, task, "unconverted")
+                fallback_name = _build_physio_base_name(sub, ses, task, "unconverted", run)
                 out_data = out_folder / f"{fallback_name}.{ext}"
                 out_json = out_folder / f"{fallback_name}.json"
 

@@ -181,7 +181,8 @@ def cmd_convert_physio(args):
 
         recording = canonical_suffix.removeprefix("recording-").removesuffix("_physio")
         out_base = _build_physio_base_name(
-            sub_id, ses_id, f"task-{task}" if task else None, recording
+            sub_id, ses_id, f"task-{task}" if task else None, recording,
+            next((part[4:] for part in parts if part.startswith("run-")), None),
         )
         bids = bool(task)
         out_edf = target_dir / f"{out_base}.{'tsv.gz' if bids else 'edf'}"

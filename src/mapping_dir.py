@@ -13,6 +13,7 @@ from src.label_map import project_root
 MAPPING_DIR = Path("code") / "mapping"
 LEGACY_SESSION_MAP = Path("code") / "session_map.json"
 SESSION_MAP_NAME = "sessions.json"
+_NOT_A_TABLE = (".py", ".r", ".m", ".sh", ".ipynb", ".md", ".json")  # a script or note about maps is not one
 
 
 class MappingMigrationError(ValueError):
@@ -23,7 +24,7 @@ def legacy_files(project_path: str | Path) -> list[str]:
     """Mapping files still directly in ``code/`` (posix paths relative to the project, sorted)."""
     root = project_root(project_path)
     folder = root / "code"
-    found = [p for p in folder.iterdir() if p.is_file() and "code_map" in p.name.lower() and p.suffix.lower() in (".tsv", ".csv", ".xlsx")] if folder.is_dir() else []
+    found = [p for p in folder.iterdir() if p.is_file() and "code_map" in p.name.lower() and p.suffix.lower() not in _NOT_A_TABLE] if folder.is_dir() else []
     if (root / LEGACY_SESSION_MAP).is_file():
         found.append(root / LEGACY_SESSION_MAP)
     return sorted(p.relative_to(root).as_posix() for p in found)

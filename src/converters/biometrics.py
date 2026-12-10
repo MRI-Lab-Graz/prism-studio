@@ -187,6 +187,18 @@ def _project_session_ids(
     return ids, warnings
 
 
+def _run_column_names(df, task_items) -> set[str]:
+    """The headers that may be the run column: not a measurement of this table ("run" can be a running time).
+
+    The table's tasks are those with another of their items in it; without any, every template counts."""
+    names = ("run", "run_id", "run_number", "run_nr")
+    run_like = {_norm_col(n) for n in names}
+    columns = {_norm_col(str(c)) for c in df.columns}
+    items = [{_norm_col(i) for i in task} for task in task_items.values()]
+    present = [task for task in items if (task - run_like) & columns] or items
+    return {n for n in names if not any(_norm_col(n) in task for task in present)}
+
+
 def convert_biometrics_table_to_prism_dataset(
     *,
     input_path: str | Path,
@@ -276,8 +288,7 @@ def convert_biometrics_table_to_prism_dataset(
         )
 
     col_ses = session_column or _find_col(df, {"session", "ses", "visit", "timepoint"})
-    measured = {_norm_col(item) for items in all_task_items.values() for item in items}  # "run" can be a running time
-    col_run = run_column or _find_col(df, {n for n in ("run", "run_id", "run_number", "run_nr") if _norm_col(n) not in measured})
+    col_run = run_column or _find_col(df, _run_column_names(df, all_task_items))
 
     # Build mapping of known item columns (case-insensitive)
     all_item_cols_norm: dict[str, str] = {}
