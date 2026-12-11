@@ -163,6 +163,8 @@ def dispatch_prism_tools(
             handlers[f"spec_local_{args.local_action.replace('-', '_')}"](args)
         elif args.action == "propose":
             handlers["spec_propose"](args)
+        elif args.action == "update":
+            handlers["spec_update"](args)
         elif args.action == "catalog":
             handlers["spec_catalog"](args)
         elif args.action == "example":

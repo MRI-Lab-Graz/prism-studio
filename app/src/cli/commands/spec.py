@@ -7,6 +7,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
+from src import spec_fetch
 from src.spec_overlay import (
     OverlayError,
     add_local_term,
@@ -32,6 +33,15 @@ def _emit(args, payload: dict, text: str) -> None:
 def _fail(args, message: str, **extra) -> None:
     _emit(args, {"success": False, "error": message, **extra}, f"Error: {message}")
     sys.exit(1)
+
+
+def cmd_spec_update(args) -> None:
+    """Download the newest specification now (validation does it by itself once a day)."""
+    try:
+        message = spec_fetch.auto_fetch(force=True)
+    except spec_fetch.SpecFetchError as exc:
+        _fail(args, str(exc))
+    _emit(args, {"success": True, "message": message}, message)
 
 
 def cmd_spec_catalog(args) -> None:

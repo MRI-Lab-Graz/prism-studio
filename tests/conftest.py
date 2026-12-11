@@ -77,6 +77,13 @@ def _no_user_app_settings(monkeypatch, tmp_path_factory):
     shutil.rmtree(empty, ignore_errors=True)  # a test that saved settings must not leave them for the next one
 
 
+@pytest.fixture(autouse=True)
+def _no_specification_fetch(monkeypatch, tmp_path_factory):
+    """No test downloads a specification release or reads the developer's cache of them."""
+    monkeypatch.setenv("PRISM_SPEC_AUTOFETCH", "0")
+    monkeypatch.setenv("PRISM_SPEC_CACHE", str(tmp_path_factory.mktemp("spec_cache")))
+
+
 @pytest.fixture
 def make_edf():
     """Factory building a minimal valid EDF by hand.

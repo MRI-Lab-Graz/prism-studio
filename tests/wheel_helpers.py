@@ -22,5 +22,5 @@ def run_validator(prism: Path, dataset: Path, cwd: Path, *args: str) -> subproce
     return subprocess.run(
         [sys.executable, str(prism), str(dataset), "--no-bids", *args],
         capture_output=True, encoding="utf-8", timeout=300, cwd=cwd,
-        env={"SYSTEMROOT": os.environ.get("SYSTEMROOT", ""), "USERPROFILE": str(cwd), "PATH": "/usr/bin:/bin", "PRISM_SKIP_VENV_CHECK": "1", "HOME": str(cwd)},
+        env={"SYSTEMROOT": os.environ.get("SYSTEMROOT", ""), "USERPROFILE": str(cwd), "PATH": "/usr/bin:/bin", "PRISM_SKIP_VENV_CHECK": "1", "HOME": str(cwd), "PRISM_SPEC_AUTOFETCH": "0"},
     )

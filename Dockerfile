@@ -23,6 +23,7 @@ COPY official/library/terms/ ./official/library/terms/
 COPY official/library/survey/ ./official/library/survey/
 COPY official/participants.json ./official/participants.json
 COPY scripts/specification/ ./scripts/specification/
+COPY specification.lock.json ./specification.lock.json
 
 ENV PRISM_SKIP_VENV_CHECK=1 \
     PYTHONDONTWRITEBYTECODE=1 \

@@ -16,6 +16,7 @@ from typing import Callable, Optional
 from jsonschema import validate, ValidationError
 
 from schema_manager import load_all_schemas
+import src.spec_fetch as spec_fetch
 from src.modality_versions import ModalityVersionError, format_pending_hint, pending_updates
 from src.specification import Specification, current_specification, load_specification, use_specification
 from schema_manager import validate_schema_version
@@ -140,7 +141,9 @@ def validate_dataset(
     built the schemas), and `prism_schema_sources` in the stats stays empty.
     """
     schema_sources: dict = {}
+    fetched = ""
     if specification is None:
+        fetched = spec_fetch.auto_fetch()  # downloads only; what this run uses is unchanged
         if progress_callback:
             progress_callback(0, 100, "Loading schemas...", None)
         try:
@@ -149,11 +152,14 @@ def validate_dataset(
             return [("ERROR", f"Schema version problem: {exc}")], DatasetStats()
         specification = load_specification(schemas=schemas, project_root=os.path.abspath(root_dir))
     with use_specification(specification):
-        return _validate_dataset(
+        issues, stats = _validate_dataset(
             root_dir, verbose, schema_version, run_bids, run_prism, library_path, project_path,
             progress_callback, check_nifti_headers,
             schemas=specification.schemas, schema_sources=schema_sources,
         )
+    if fetched:
+        issues.append(("INFO", fetched))
+    return issues, stats
 
 
 def _validate_dataset(
