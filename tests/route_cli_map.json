@@ -39,6 +39,7 @@
  "json_editor.save_file": "cli: json-editor save",
  "json_editor.save_path": "cli: json-editor save",
  "json_editor.validate_json": "cli: json-editor validate",
+ "projects.api_project_versions": "cli: modality-version set",
  "projects.create_project": "exempt: project setup (creating a project and its metadata is the one GUI-only part)",
  "projects.delete_project": "cli: project delete",
  "projects.enable_datalad_for_project": "cli: datalad enable",
@@ -150,7 +151,6 @@
  "validation.api_validate": "prism: validate",
  "validation.cancel_validation_progress": "exempt: job control of a running GUI task, no data effect",
  "validation.cleanup": "exempt: GUI state (which project is open, window)",
- "validation.decide_schema_version": "cli: modality-version update",
  "validation.revalidate": "prism: validate",
  "validation.upload_dataset": "prism: validate",
  "validation.validate_folder": "prism: validate"

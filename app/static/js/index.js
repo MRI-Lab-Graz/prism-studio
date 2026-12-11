@@ -368,6 +368,8 @@ document.addEventListener('DOMContentLoaded', function() {
             includeBidsWarnings: Boolean(bidsWarningsCheckbox && bidsWarningsCheckbox.checked),
             checkNiftiHeaders: Boolean(checkNiftiHeadersCheckbox && checkNiftiHeadersCheckbox.checked),
             libraryPathOverride: getExplicitLibraryPathOverride(),
+            modalityVersions: [...document.querySelectorAll('select.run-version:not(:disabled)')]
+                .map((select) => select.value).filter(Boolean),
         };
     }
 
@@ -384,6 +386,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (options.libraryPathOverride) {
             formData.append('library_path', options.libraryPathOverride);
         }
+        (options.modalityVersions || []).forEach((value) => formData.append('modality_version', value));
     }
 
     function buildFolderValidationRequestData(folderPath) {
@@ -1028,6 +1031,10 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!enabled) {
                 schemaVersionSelect.value = 'stable';
             }
+        }
+
+        if (!enabled) {
+            document.querySelectorAll('select.run-version').forEach((select) => { select.value = ''; });
         }
 
         if (libraryPathInput) {

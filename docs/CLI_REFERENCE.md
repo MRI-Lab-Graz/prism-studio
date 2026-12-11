@@ -1131,7 +1131,8 @@ Per-modality schema versions and the pins in a project's `project.json`
     python prism_tools.py modality-version freeze <project> <name> [--json]
     python prism_tools.py modality-version set <project> <name> <version> [--json]
 
-- `status`: the pinned versions and the updates not yet decided.
+- `status`: the pinned versions and the updates not yet decided. With `--json` also `rows`, one per modality in use
+  plus `terms` (what the Versions section of the Project page shows).
 - `list`: the available versions of one modality, or of all; with `--project` also the version the project uses (its pin, else the latest).
 - `pin`: pin the named modalities, or (no names) the same as `ensure`; modalities already pinned are left alone. For projects created before pinning existed.
 - `ensure`: pin the latest version, as an explicit number, of every modality in use (data or templates) that has no pin, and print one notice saying so. Studio runs it when a project is opened. A modality whose templates fail the new version stays unpinned and the failing templates are listed and the exit code is 1.

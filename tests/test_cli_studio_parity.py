@@ -1077,3 +1077,71 @@ def test_finding_copied_subjects_answers_the_same_in_the_cli_and_in_studio(tmp_p
 
     assert cli == studio
     assert [p["subject"] for p in cli["pairs"]] == ["sub-y"]
+
+
+def test_validating_with_another_schema_version_runs_it_once_in_the_cli_and_in_studio(tmp_path):
+    from flask import Flask
+
+    from src.modality_versions import current_version, parse_overrides
+    from src.runner import validate_dataset
+    from src.web.blueprints import validation
+
+    project = tmp_path / "proj"
+    folder = project / "sub-01" / "survey"
+    folder.mkdir(parents=True)
+    (folder / "sub-01_task-x_survey.tsv").write_text("q1\n1\n", encoding="utf-8")
+    (project / "dataset_description.json").write_text(json.dumps({"Name": "x", "BIDSVersion": "1.10.1"}))
+    pins = {"survey": current_version("survey")}
+    (project / "project.json").write_text(json.dumps({"SchemaVersions": pins}), encoding="utf-8")
+    app = Flask(__name__)
+    app.secret_key = "test"  # pragma: allowlist secret
+    app.register_blueprint(validation.validation_bp)
+
+    _, stats = validate_dataset(str(project), run_bids=False, modality_versions=parse_overrides(["survey=2.1.7"]))
+    response = app.test_client().post("/validate_folder", data={
+        "folder_path": str(project), "validation_mode": "prism", "modality_version": ["", "survey=2.1.7"]})
+
+    assert response.status_code == 302, response.get_data(as_text=True)
+    result = validation._validation_results[response.headers["Location"].rsplit("/", 1)[-1]]["results"]
+    assert result["validator_info"] == stats.validator_info
+    assert result["validator_info"]["prism_schema_versions"]["survey"] == "2.1.7"
+    assert json.loads((project / "project.json").read_text())["SchemaVersions"] == pins
+
+
+@pytest.mark.parametrize("action", ["set", "keep"])
+def test_the_versions_card_writes_what_modality_version_writes(tmp_path, capsys, action):
+    from flask import Flask
+
+    from src.cli.commands import modality_version as versions_cli
+    from src.modality_versions import current_version
+    from src.web.blueprints.projects import projects_bp
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_modality_version_update_check import OLD, _project
+
+    cli_project, studio_project = tmp_path / "cli", tmp_path / "studio"
+    cli_project.mkdir()
+    _project(cli_project, {"survey": OLD})
+    shutil.copytree(cli_project, studio_project)
+    app = Flask(__name__)
+    app.secret_key = "test"  # pragma: allowlist secret
+    app.register_blueprint(projects_bp)
+    client = app.test_client()
+    args = SimpleNamespace(project=str(cli_project), name="survey", version=current_version("survey"), json=True)
+
+    versions_cli.cmd_modality_version_status(args)
+    rows = json.loads(capsys.readouterr().out)["rows"]
+    got = client.get("/api/projects/versions", query_string={"project_path": str(studio_project)})
+    assert got.get_json()["rows"] == rows
+
+    body = {"project_path": str(studio_project), "name": "survey"}
+    if action == "set":
+        versions_cli.cmd_modality_version_set(args)
+        body["version"] = args.version
+    else:
+        versions_cli.cmd_modality_version_freeze(args)
+        body["action"] = "keep"
+    response = client.post("/api/projects/versions", json=body)
+
+    assert response.status_code == 200, response.get_json()
+    assert _written(studio_project) == _written(cli_project)

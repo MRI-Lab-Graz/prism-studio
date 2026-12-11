@@ -83,21 +83,12 @@
                                         <span class="text-muted">Schemas in use:</span>
                                         {% for schema in project_schemas.schemas %}
                                         <span class="badge bg-white text-dark border border-success fw-normal" title="{% if schema.pinned %}Pinned in project.json{% else %}Latest version{% endif %}">{{ schema.name }} {{ schema.version }}{% if schema.pinned %} <i class="fas fa-thumbtack"></i>{% endif %}</span>
-                                        {% if schema.newer %}
-                                        <span class="text-nowrap">{{ schema.newer }} is available:
-                                            <button type="submit" form="schemaVersionForm" name="choice" value="update {{ schema.name }}" class="btn btn-success btn-sm py-0">Update</button>
-                                            <button type="submit" form="schemaVersionForm" name="choice" value="freeze {{ schema.name }}" class="btn btn-outline-secondary btn-sm py-0">Keep {{ schema.version }}</button>
-                                        </span>
-                                        {% endif %}
-                                        {% if not schema.pinned %}
-                                        <span class="text-nowrap">{{ schema.name }} has no version pinned:
-                                            <button type="submit" form="schemaVersionForm" name="choice" value="update {{ schema.name }}" class="btn btn-success btn-sm py-0">Update to {{ schema.version }}</button>
-                                        </span>
-                                        {% endif %}
+                                        {% if schema.newer %}<span class="text-nowrap text-muted">({{ schema.newer }} is available)</span>{% endif %}
                                         {% endfor %}
                                         {% if project_schemas.local_additions %}
                                         <span class="badge bg-warning text-dark fw-normal" title="Local terms and additions in code/specification/">+{{ project_schemas.local_additions }} local</span>
                                         {% endif %}
+                                        <a class="ms-1" href="{{ url_for('projects.projects_page') }}">Change versions on the Project page</a>
                                     </div>
                                     {% endif %}
                                 </div>
@@ -214,6 +205,28 @@
                                     </small>
                                 </div>
 
+                                {% if version_rows %}
+                                <div class="mb-3">
+                                    <label class="form-label">
+                                        <i class="fas fa-layer-group text-success me-1"></i>Other schema versions, for this run only
+                                    </label>
+                                    {% for row in version_rows %}
+                                    <div class="row g-2 align-items-center mb-1">
+                                        <label class="col-sm-3 small mb-0" for="run_version_{{ row.name }}">{{ row.name }}</label>
+                                        <div class="col-sm-5">
+                                            <select class="form-select form-select-sm border-success advanced-option run-version" id="run_version_{{ row.name }}" name="modality_version" disabled>
+                                                <option value="">project: {{ row.selected }}</option>
+                                                {% for version in row.versions | reverse %}
+                                                <option value="{{ row.name }}={{ version }}">{{ version }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                    <small class="text-muted"><i class="fas fa-info-circle me-1"></i>The project keeps its versions.</small>
+                                </div>
+                                {% endif %}
+
                                 <div>
                                     <label for="library_path" class="form-label">
                                         <i class="fas fa-book text-success me-1"></i>Template Library Root (Optional)
@@ -282,7 +295,6 @@
                             <small class="text-muted" id="uploadInfo"></small>
                         </div>
                     </form>
-                    <form id="schemaVersionForm" method="post" action="{{ url_for('validation.decide_schema_version') }}"></form>
                 </div>
             </div>
         </div>

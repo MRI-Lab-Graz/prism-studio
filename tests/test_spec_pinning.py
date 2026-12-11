@@ -42,6 +42,20 @@ def _new_term(project):
     return "new-term" in load_specification(project_root=project).terms["biometrics"]
 
 
+def test_project_versions_lists_what_the_project_uses_and_the_terms(tmp_path, fetched):
+    project = _project(tmp_path, SchemaVersions={"survey": SHIPPED})
+
+    rows = {row["name"]: row for row in mv.project_versions(project)}
+
+    assert sorted(rows) == ["survey", "terms"]  # no physio: the project has no physio data, template or pin
+    assert rows["survey"] == {
+        "name": "survey", "selected": SHIPPED, "newest": "9.9.9", "newer": True, "pinned": True,
+        "versions": mv.available_versions("survey"),
+    }
+    # not pinned yet: what validation uses, the newest
+    assert (rows["terms"]["selected"], rows["terms"]["pinned"], rows["terms"]["newer"]) == ("v9.0.0", False, False)
+
+
 def test_pinned_project_keeps_its_terms_and_schema_after_a_fetch(tmp_path, fetched):
     project = _project(tmp_path, SchemaVersions={"survey": SHIPPED}, TermsVersion=SHIPPED_TAG)
 
