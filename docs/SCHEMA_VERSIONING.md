@@ -36,13 +36,23 @@ converters), PRISM pins the then-current version in the project's
 - Validation never writes pins. A project is only pinned by an import, or by the
   `pin` command below.
 
-When a newer version of a pinned modality exists, `prism.py` prints a hint on
-stderr after the validation. Decide with the command line:
+New schema versions and terms of prism-specification are downloaded without a Studio release (at most once a day
+before a validation, or with `prism_tools.py spec update`). A download never changes what a project uses: the
+project keeps its pins until you switch. Besides the schema versions, `project.json` holds `TermsVersion`, the
+release whose terms and mappings the project reads. When a newer version exists, validation runs with the pinned
+one and adds one note. A dataset without `project.json` is always validated with the versions shipped with Studio.
+A pinned version that cannot be found (offline on a new computer) gives a warning, and the shipped one is used.
+
+A new project gets `TermsVersion` with its first save; each modality's schema version is pinned by its first import.
+
+Decide with the command line:
 
 ```bash
 python prism_tools.py modality-version update <project> survey --check   # what would break; writes nothing
 python prism_tools.py modality-version update <project> survey           # move to the latest
 python prism_tools.py modality-version freeze <project> survey   # keep the pinned version
+python prism_tools.py modality-version set <project> survey <version>   # any available version, older or newer
+python prism_tools.py modality-version set <project> terms <tag>        # the terms and mappings, e.g. v1.5.31
 ```
 
 `update` checks the project's templates first: every one in `code/library/<modality>` must pass the new version and carry

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property, lru_cache
 from typing import Iterator
 
@@ -19,7 +19,7 @@ from src.schema_manager import DEFAULT_SCHEMA_DIR, load_all_schemas
 from src.spec_overlay import (
     _vendored, load_local_mappings, load_local_patches, load_local_terms, local_patch_modalities, merge_terms,
 )
-from src.term_registry import borrowed_terms, load_mappings, load_registry, mappings_root
+from src.term_registry import borrowed_terms, load_mappings, load_registry, project_terms, read_mappings_root
 
 
 @dataclass(frozen=True, eq=False)  # compared by identity: the dict fields would make a generated __eq__/__hash__ costly or fail
@@ -32,6 +32,7 @@ class Specification:
     overlay_problems: tuple = ()  # one message per project overlay file that was skipped
     local_patches: tuple = ()  # modalities whose schema carries the project's patch
     ignored_patch_items: tuple = ()  # additions of a patch the official schema now has (the official one wins)
+    pin_problems: tuple = ()  # the project's pinned term version cannot be used
     mappings: dict = field(default_factory=dict)  # modality -> {ID -> {SameAs, Measures, ValueRules, Levels}}: the links of mappings/
 
     def mappings_for(self, term_id: str) -> dict:
@@ -82,8 +83,19 @@ def load_specification(
     """Build a specification: the official one, or with other `rules` / already loaded `schemas`.
 
     The runner passes the schemas it loaded with the project's version pins and the project's root, whose
-    code/specification/ overlay adds its own, not yet official terms (the official registry always wins).
+    pinned terms and code/specification/ overlay apply (the official registry always wins over the overlay).
     """
+    with project_terms(project_root):
+        spec = _load(rules, schemas, project_root)
+    if project_root is not None:
+        from src.modality_versions import pinned_release  # lazy, as in term_registry
+
+        problem = pinned_release(project_root)[1]
+        spec = replace(spec, pin_problems=(problem,) if problem else ())
+    return spec
+
+
+def _load(rules: EntityRules | None, schemas: dict | None, project_root) -> Specification:
     terms: dict = {}
     local: set = set()
     ignored: list = []
@@ -92,7 +104,8 @@ def load_specification(
     patched: list = []
     official_now: list = []
     rules = rules if rules is not None else load_entity_rules()
-    folders = sorted(mappings_root().iterdir()) if mappings_root().is_dir() else []  # a build may not carry mappings/
+    root = read_mappings_root()
+    folders = sorted(root.iterdir()) if root.is_dir() else []  # a build may not carry mappings/
     mappings = {folder.name: load_mappings(folder.name) for folder in folders if folder.is_dir()}
     for modality in rules.term_modalities:
         registry = load_registry(modality)

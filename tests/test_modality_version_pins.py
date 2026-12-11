@@ -143,7 +143,7 @@ def test_malformed_pin_values_are_ignored(tmp_path):
 def test_pin_after_import_never_raises(tmp_path, capsys, monkeypatch):
     import src.modality_versions as mv
 
-    monkeypatch.setattr(mv, "pin_present_modalities", lambda root: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr(mv, "pin_present_modalities", lambda *_: (_ for _ in ()).throw(RuntimeError("boom")))
     pin_after_import(tmp_path)
     assert "boom" in capsys.readouterr().err
 

@@ -26,7 +26,7 @@ from src.term_proposal import (
     load_inherited_sidecar,
     specification_scripts_dir,
 )
-from src.term_registry import borrowed_terms, context_value, load_registry, term_columns, resolve_column, term_names
+from src.term_registry import borrowed_terms, context_value, load_registry, pinned_terms, term_columns, resolve_column, term_names
 
 OVERLAY_PARTS = ("code", "specification")
 
@@ -461,6 +461,7 @@ def remove_local_survey(project_root, task: str) -> Path:
 _NOT_PROJECT_DATA = {"code", "derivatives", "sourcedata", ".git", ".datalad"}
 
 
+@pinned_terms
 def merged_registry(project_root, modality: str = "biosample") -> dict[str, dict]:
     """The official registry plus the project's local terms (the official one wins)."""
     return merge_terms(load_registry(modality), load_local_terms(project_root, modality)[0], _borrowed(modality))[0]
@@ -480,6 +481,7 @@ def _project_specimens(project_root, modality: str) -> list[str] | None:
         return None
 
 
+@pinned_terms
 def add_local_term(
     project_root, *, column: str, data_file=None, sidecar_file=None, label=None, modality: str = "biosample",
     links: dict[str, str] | None = None,
@@ -526,6 +528,7 @@ def add_local_term(
     return {"proposal": proposal, "written": terms + links}
 
 
+@pinned_terms
 def list_local_items(project_root, modality: str = "biosample") -> list[dict]:
     """Every file of the overlay: layer, ID, and whether it is local, now official (ignored) or invalid."""
     terms, problems = load_local_terms(project_root, modality)
@@ -720,6 +723,7 @@ def find_unknown_metrics(project_root, modality: str = "biosample") -> list[dict
     return found
 
 
+@pinned_terms
 def proposal_for_local_terms(
     project_root, term_ids: list[str] | None = None, modality: str = "biosample", include_patch: bool = False
 ) -> dict:

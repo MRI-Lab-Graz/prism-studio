@@ -24,8 +24,8 @@ def _run(tmp_path, survey_version):
 
 
 def test_hint_shown_when_pinned_older(tmp_path):
-    assert "A newer survey schema is available" in _run(tmp_path, "1.1.1").stdout
+    assert "Newer versions are available: survey" in _run(tmp_path, "1.1.1").stdout
 
 
 def test_no_hint_when_pinned_at_current(tmp_path):
-    assert "A newer survey schema" not in _run(tmp_path, mv.current_version("survey")).stdout
+    assert "Newer versions are available" not in _run(tmp_path, mv.current_version("survey")).stdout

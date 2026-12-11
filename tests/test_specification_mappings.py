@@ -59,7 +59,7 @@ def test_the_official_link_wins_over_a_project_link_for_the_same_id(tmp_path):
 
 
 def test_a_build_without_a_mappings_folder_still_loads(tmp_path, monkeypatch):
-    monkeypatch.setattr("src.specification.mappings_root", lambda: tmp_path / "no-such-folder")
+    monkeypatch.setattr("src.specification.read_mappings_root", lambda: tmp_path / "no-such-folder")
     assert load_specification().mappings == {}
 
 

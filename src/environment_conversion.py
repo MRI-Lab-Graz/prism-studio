@@ -34,7 +34,7 @@ import requests
 from src.bids_integration import check_and_update_bidsignore
 from src.cleaning_notes import cleaning_note
 from src.code_maps import CodeMapError, ProjectCodeMaps
-from src.term_registry import find_term, load_registry
+from src.term_registry import find_term, load_registry, project_terms
 from src.run_map import ImportRuns
 from src.session_map import resolve_import_session
 from src.converters.file_reader import (
@@ -653,11 +653,12 @@ def _build_environment_preview(rows_out: list[dict], window_columns: Sequence[st
     }
 
 
-def _build_environment_sidecar(windows: Sequence[WindowSpec] = ()) -> dict[str, Any]:
+def _build_environment_sidecar(windows: Sequence[WindowSpec] = (), project_root=None) -> dict[str, Any]:
     """Every value column points to its official term (looked up by alias); the version is the stable environment schema's."""
     from src.schema_manager import DEFAULT_SCHEMA_DIR, load_schema  # lazy, as in spec_contribute
 
-    registry = load_registry("environment")
+    with project_terms(project_root):
+        registry = load_registry("environment")
     sidecar: dict[str, Any] = {
         "Technical": {
             "Source": "open-meteo",
@@ -703,9 +704,9 @@ def _write_environment_tsv(rows: list[dict], path: Path, columns: list[str] = OU
             writer.writerow(row)
 
 
-def _write_environment_sidecar(path: Path, windows: Sequence[WindowSpec] = ()) -> None:
+def _write_environment_sidecar(path: Path, windows: Sequence[WindowSpec] = (), project_root=None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    sidecar_payload = _build_environment_sidecar(windows)
+    sidecar_payload = _build_environment_sidecar(windows, project_root)
     path.write_text(json.dumps(sidecar_payload, indent=2), encoding="utf-8")
 
 
@@ -746,14 +747,15 @@ def _project_session_id(project_path, label, cache, warnings):
 
 def _move_retired_environment_pin(project_root, log_callback) -> str | None:
     """A pin below 2.0.0 names the retired format this run just replaced: move it to the current version (Ruling 14)."""
-    from src.modality_versions import read_pins, update_modality
+    from src.modality_versions import current_version, read_pins, update_modality
+    from src.schema_manager import DEFAULT_SCHEMA_DIR
     from src.schema_manager import parse_version
 
     try:
         pinned = read_pins(project_root)[0].get("environment")
         if not pinned or parse_version(pinned) >= parse_version("2.0.0"):
             return None
-        message = f"environment schema pin {pinned} -> {update_modality(project_root, 'environment')}"
+        message = f"environment schema pin {pinned} -> {update_modality(project_root, 'environment', target=current_version('environment', DEFAULT_SCHEMA_DIR))}"
     except Exception as exc:  # noqa: BLE001 - the data is written; say what is left to do
         log_callback(f"Could not update the environment schema pin in project.json: {exc}; run: "
                      "prism_tools modality-version update <project> environment", "warning")
@@ -1141,7 +1143,7 @@ def perform_environment_conversion(
         rows_out=rows_out,
         project_root_path=project_root_path,
         write_environment_tsv=lambda rows, path: _write_environment_tsv(rows, path, OUTPUT_COLUMNS + window_columns),
-        write_environment_sidecar=lambda path: _write_environment_sidecar(path, windows),
+        write_environment_sidecar=lambda path: _write_environment_sidecar(path, windows, project_root_path),
         run_for_session=run_for,
         environment_conversion_cancelled_error_cls=EnvironmentConversionCancelledError,
         check_and_update_bidsignore=check_and_update_bidsignore,

@@ -313,8 +313,8 @@ Examples:
         from src.modality_versions import available_versions, modality_names
 
         print("\nModality versions (latest last):")
-        for name in modality_names(schema_dir):
-            print(f"  • {name}: {', '.join(available_versions(name, schema_dir))}")
+        for name in modality_names():  # downloaded releases included, as in `modality-version list`
+            print(f"  • {name}: {', '.join(available_versions(name))}")
         return
 
     # Handle schema info request
@@ -455,20 +455,13 @@ Examples:
         )
         sys.exit(2)
 
-    from src.modality_versions import ModalityVersionError, choice_required, parse_overrides
+    from src.modality_versions import ModalityVersionError, parse_overrides
 
     try:
         modality_versions = parse_overrides(args.modality_version)
     except ModalityVersionError as exc:
         print(f"❌ {exc}", file=sys.stderr)
         sys.exit(2)
-
-    # A person at a terminal decides first; a script (no terminal, or machine output) must not stop.
-    if not machine_output and sys.stdout.isatty():
-        undecided = choice_required(args.dataset, schema_version, modality_versions)
-        if undecided:
-            print(f"❌ {undecided}")
-            sys.exit(2)
 
     if not machine_output:
         print(f"🔍 Validating dataset: {args.dataset}")

@@ -1117,9 +1117,8 @@ These need no project and send nothing unless you add `--open`; they are what *S
 
 ## modality-version
 
-When a newer schema than the pinned one exists, `prism.py` run in a terminal and Studio ask for the choice before they
-validate: `modality-version update` (take it) or `freeze` (keep yours). Scripts (no terminal, `--json`, `--format`) and
-the save check go on with the pinned version and print one note.
+Validation always runs with the pinned versions. When a newer schema or term release exists, the report has one note:
+`modality-version update` takes it, `freeze` keeps yours. `<name>` is a modality or `terms`.
 
 Per-modality schema versions and the pins in a project's `project.json`
 (see [Schema versioning](SCHEMA_VERSIONING.md)).
@@ -1130,6 +1129,7 @@ Per-modality schema versions and the pins in a project's `project.json`
     python prism_tools.py modality-version ensure <project> [--json]
     python prism_tools.py modality-version update <project> <name> [--check] [--json]
     python prism_tools.py modality-version freeze <project> <name> [--json]
+    python prism_tools.py modality-version set <project> <name> <version> [--json]
 
 - `status`: the pinned versions and the updates not yet decided.
 - `list`: the available versions of one modality, or of all; with `--project` also the version the project uses (its pin, else the latest).
@@ -1137,6 +1137,8 @@ Per-modality schema versions and the pins in a project's `project.json`
 - `ensure`: pin the latest version, as an explicit number, of every modality in use (data or templates) that has no pin, and print one notice saying so. Studio runs it when a project is opened. A modality whose templates fail the new version stays unpinned and the failing templates are listed and the exit code is 1.
 - `update`: move a modality to the latest version, pinned as an explicit number (a modality without a pin gets one). It first checks every template in the project's `code/library/<name>` against that version; a template that fails, or has no `Metadata.SchemaVersion`, stops the update and nothing is written. On success the templates are stamped with the new version. `--check` only reports (the versions, and each failing template with its first problems) and writes nothing; exit 1 when something fails.
 - `freeze`: keep the pinned version and stop reporting the newer one.
+- `set`: switch to any available version, older or newer (`X.Y.Z` for a modality, a tag `vX.Y.Z` for `terms`); the same
+  template check as `update`. A version that is not available is refused and the available ones are listed.
 - `--json`: machine-readable output (`{"success": true, ...}`, or `{"success": false, "error": ...}`).
 
 `<project>` must contain a readable `project.json`. `freeze` fails for a modality that is not pinned. Exit code 0 on success, 1 on error.
