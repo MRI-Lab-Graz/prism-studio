@@ -89,6 +89,7 @@ def test_auto_fetch_runs_once_a_day_and_respects_the_off_switch(monkeypatch, fak
     calls = []
     monkeypatch.setattr(spec_fetch, "list_tags", lambda **_: calls.append(1) or ["v9.0.0"])
     assert auto_fetch() == "" and not calls  # conftest: PRISM_SPEC_AUTOFETCH=0
+    assert list(cache_root().iterdir()) == []  # switched off: nothing is written either
     monkeypatch.setenv("PRISM_SPEC_AUTOFETCH", "1")
     assert "v9.0.0" in auto_fetch()
     assert auto_fetch() == "" and len(calls) == 1

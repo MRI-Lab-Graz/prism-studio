@@ -1067,6 +1067,12 @@ The validator's "not official terms" note prints an example `--data` command. Ex
 
 ## spec
 
+`python prism_tools.py spec update [--json]` downloads the newest release of
+[prism-specification](https://github.com/MRI-Lab-Graz/prism-specification) (schemas, terms, mappings) into
+`~/.prism-studio/specification`. Validation does the same by itself at most once a day; set
+`PRISM_SPEC_AUTOFETCH=0` to switch that off, `PRISM_SPEC_CACHE` to use another folder. Downloading never changes
+which version a project uses.
+
 Your project's own, not yet official specification: metrics PRISM does not know yet, used in this project
 right away, and sharing them later. They live in the project at `code/specification/terms/<modality>/` (one
 JSON file per term, exactly the term a proposal carries) and are read by the validator together with the

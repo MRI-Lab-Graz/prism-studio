@@ -201,13 +201,12 @@ def auto_fetch(force: bool = False) -> str:
     Automatic calls look at most once a day, can be switched off with PRISM_SPEC_AUTOFETCH=0, return "" when
     there is nothing to say and never raise. `force` (the `spec update` command) always looks and reports errors.
     """
+    if not force and os.environ.get("PRISM_SPEC_AUTOFETCH") == "0":
+        return ""
     try:
         stamp = cache_root() / "last_check"
-        if not force:
-            if os.environ.get("PRISM_SPEC_AUTOFETCH") == "0":
-                return ""
-            if stamp.is_file() and time.time() - stamp.stat().st_mtime < _CHECK_EVERY:
-                return ""
+        if not force and stamp.is_file() and time.time() - stamp.stat().st_mtime < _CHECK_EVERY:
+            return ""
         stamp.touch()  # before the network: offline must not cost a timeout on every run
         have = newest_tag()
         newer = [t for t in list_tags(timeout=_TIMEOUT) if _version(t) > _version(have)]
