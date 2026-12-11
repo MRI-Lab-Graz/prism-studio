@@ -38,6 +38,7 @@ def schema_dir_for(project_root, schema_dir=None) -> Path:
     if schema_dir and Path(schema_dir).resolve() != Path(DEFAULT_SCHEMA_DIR).resolve():
         return Path(schema_dir)
     if project_root and _read_project(project_root) is not None:
+        _fetch_pinned(project_root)
         return _dir(None)
     return Path(DEFAULT_SCHEMA_DIR)
 
@@ -46,6 +47,13 @@ def modality_names(schema_dir=None) -> list[str]:
     stable = _dir(schema_dir) / "stable"
     entities = json.loads((stable / "entities.schema.json").read_text(encoding="utf-8"))
     return [n for n in entities.get("modalities", {}) if (stable / f"{n}.schema.json").is_file()]
+
+
+def _fetch_pinned(project_root) -> None:
+    """Download the release a project is pinned to when this computer does not have it yet."""
+    tag = read_terms_pin(project_root)
+    if tag:
+        spec_fetch.fetch_if_missing(tag)
 
 
 def current_version(name: str, schema_dir=None) -> str:
@@ -179,6 +187,7 @@ def pinned_release(project_root) -> tuple[str | None, str]:
     data = _read_project(project_root)
     if data is None:
         return None, ""
+    _fetch_pinned(project_root)
     try:
         have = spec_fetch.available_tags()
         shipped = spec_fetch.shipped_tag()
@@ -286,7 +295,7 @@ def pending_updates(project_root, schema_dir=None) -> list[tuple[str, str, str]]
         if parse_version(latest) > parse_version(pinned) and acknowledged.get(name) != latest:
             out.append((name, pinned, latest))
     terms, newest = read_terms_pin(project_root), _newest_tag()
-    if terms and newest and _tag_key(newest) > _tag_key(terms):
+    if terms and newest and spec_fetch._version(newest) > spec_fetch._version(terms):
         if (_read_project(project_root) or {}).get("TermsVersionAcknowledged") != newest:
             out.append(("terms", terms, newest))
     return out
@@ -297,10 +306,6 @@ def _newest_tag() -> str | None:
         return spec_fetch.newest_tag()
     except (spec_fetch.SpecFetchError, OSError):
         return None
-
-
-def _tag_key(tag: str):
-    return parse_version(tag.lstrip("v"))
 
 
 def terms_versions() -> list[str]:
@@ -464,7 +469,7 @@ def freeze_modality(project_root, name: str, schema_dir=None) -> str:
 def pin_after_import(output_root) -> None:
     """Pin modalities a conversion just wrote; a problem here must never fail the conversion."""
     try:
-        new = pin_present_modalities(output_root)
+        new = pin_present_modalities(output_root, DEFAULT_SCHEMA_DIR)  # the version the writers wrote
     except Exception as exc:  # noqa: BLE001 - pinning is best effort
         print(f"Warning: could not record modality versions in project.json: {exc}", file=sys.stderr)
         return
@@ -491,6 +496,7 @@ def project_schema_summary(project_root, schema_dir=None) -> dict:
     from src.spec_overlay import list_all_local_items  # lazy: spec_overlay imports the specification
 
     pins, _ = read_pins(project_root)
+    schema_dir = schema_dir_for(project_root, schema_dir)  # the folder a validation of this project reads
     versions, sources = resolve_modality_versions(pins, schema_dir=schema_dir)
     newer = {n: latest for n, _, latest in pending_updates(project_root, schema_dir)}
     return {

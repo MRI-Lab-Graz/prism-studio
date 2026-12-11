@@ -747,14 +747,15 @@ def _project_session_id(project_path, label, cache, warnings):
 
 def _move_retired_environment_pin(project_root, log_callback) -> str | None:
     """A pin below 2.0.0 names the retired format this run just replaced: move it to the current version (Ruling 14)."""
-    from src.modality_versions import read_pins, update_modality
+    from src.modality_versions import current_version, read_pins, update_modality
+    from src.schema_manager import DEFAULT_SCHEMA_DIR
     from src.schema_manager import parse_version
 
     try:
         pinned = read_pins(project_root)[0].get("environment")
         if not pinned or parse_version(pinned) >= parse_version("2.0.0"):
             return None
-        message = f"environment schema pin {pinned} -> {update_modality(project_root, 'environment')}"
+        message = f"environment schema pin {pinned} -> {update_modality(project_root, 'environment', target=current_version('environment', DEFAULT_SCHEMA_DIR))}"
     except Exception as exc:  # noqa: BLE001 - the data is written; say what is left to do
         log_callback(f"Could not update the environment schema pin in project.json: {exc}; run: "
                      "prism_tools modality-version update <project> environment", "warning")

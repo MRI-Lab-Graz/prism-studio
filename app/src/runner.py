@@ -18,7 +18,7 @@ from jsonschema import validate, ValidationError
 from schema_manager import load_all_schemas
 import src.spec_fetch as spec_fetch
 from src.modality_versions import (
-    ModalityVersionError, format_pending_hint, pending_updates, read_terms_pin, unavailable_pins,
+    ModalityVersionError, format_pending_hint, pending_updates, unavailable_pins,
 )
 from src.term_registry import project_terms
 from src.specification import Specification, current_specification, load_specification, use_specification
@@ -152,9 +152,6 @@ def validate_dataset(
     pin_notes: list = []
     if specification is None:
         fetched = spec_fetch.auto_fetch()  # downloads only; what this run uses is unchanged
-        pinned_tag = read_terms_pin(root_dir)
-        if pinned_tag:
-            spec_fetch.fetch_if_missing(pinned_tag)
         if schema_version in (None, "stable"):
             gone = unavailable_pins(os.path.abspath(root_dir), _default_schema_dir())
             pin_notes = [note for name, note in gone.items() if name not in (modality_versions or {})]

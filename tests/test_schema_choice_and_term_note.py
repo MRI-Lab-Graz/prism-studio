@@ -2,6 +2,7 @@
 
 import json
 import sys
+from pathlib import Path
 
 import pytest
 from flask import Flask
@@ -86,3 +87,9 @@ def test_unofficial_columns_of_all_files_give_one_note(tmp_path):
     assert note.startswith("3 columns are not official terms:")
     assert all(name in note for name in ("zorbleness", "quuxity", "flurb_left"))
     assert note.count("terms propose") == 1 and note.count("spec local add-term") == 1
+
+
+def test_the_validate_page_demands_no_choice():
+    page = Path(__file__).resolve().parents[1] / "app" / "templates" / "index.html"
+
+    assert "before validating" not in page.read_text(encoding="utf-8")

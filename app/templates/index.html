@@ -95,9 +95,6 @@
                                         </span>
                                         {% endif %}
                                         {% endfor %}
-                                        {% if project_schemas.schemas | selectattr("newer", "defined") | list %}
-                                        <strong class="w-100 text-danger">Choose Update or Keep before validating.</strong>
-                                        {% endif %}
                                         {% if project_schemas.local_additions %}
                                         <span class="badge bg-warning text-dark fw-normal" title="Local terms and additions in code/specification/">+{{ project_schemas.local_additions }} local</span>
                                         {% endif %}

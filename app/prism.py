@@ -313,8 +313,8 @@ Examples:
         from src.modality_versions import available_versions, modality_names
 
         print("\nModality versions (latest last):")
-        for name in modality_names(schema_dir):
-            print(f"  • {name}: {', '.join(available_versions(name, schema_dir))}")
+        for name in modality_names():  # downloaded releases included, as in `modality-version list`
+            print(f"  • {name}: {', '.join(available_versions(name))}")
         return
 
     # Handle schema info request

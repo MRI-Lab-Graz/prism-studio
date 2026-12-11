@@ -209,13 +209,20 @@ def list_tags(timeout: float = _TIMEOUT) -> list[str]:
     return sorted((n for n in names if _TAG.fullmatch(n)), key=_version)
 
 
+_failed: dict[tuple[Path, str], float] = {}  # (cache, tag) -> when the download last failed
+_RETRY_AFTER = 10 * 60  # seconds; a pin is looked up several times per run
+
+
 def fetch_if_missing(tag: str) -> None:
     """Get a release a project is pinned to (shared project, new machine); offline the run says it is missing."""
     if os.environ.get("PRISM_SPEC_AUTOFETCH") == "0":
         return
     try:
-        if tag not in available_tags():
-            fetch_release(tag, timeout=_TIMEOUT)
+        key = (cache_root(), tag)
+        if tag in available_tags() or time.time() - _failed.get(key, 0) < _RETRY_AFTER:
+            return
+        _failed[key] = time.time()
+        fetch_release(tag, timeout=_TIMEOUT)
     except (SpecFetchError, OSError):
         return
 

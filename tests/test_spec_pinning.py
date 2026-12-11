@@ -1,6 +1,7 @@
 """A project validates with the versions pinned in project.json; only the user switches them."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -155,6 +156,62 @@ def test_an_overridden_unavailable_pin_is_not_reported_as_replaced(tmp_path):
     issues, _ = validate_dataset(str(project), run_bids=False, modality_versions={"survey": SHIPPED})
 
     assert not [i for i in issues if "is used" in i[1] and "7.7.7" in i[1]]
+
+
+def test_the_validate_page_summary_shows_the_versions_validation_uses(tmp_path, fetched):
+    project = _project(tmp_path, SchemaVersions={"survey": SHIPPED})
+
+    (row,) = mv.project_schema_summary(project, DEFAULT_SCHEMA_DIR)["schemas"]  # what the page passes
+
+    assert row["newer"] == "9.9.9"
+
+
+def test_an_import_pins_the_version_its_writers_wrote(tmp_path, fetched):
+    project = _project(tmp_path)
+
+    mv.pin_after_import(project)
+
+    assert _read(project)["SchemaVersions"] == {"survey": SHIPPED}
+
+
+@pytest.mark.parametrize("use", [
+    lambda project: mv.load_schema_for_project("survey", project, DEFAULT_SCHEMA_DIR),  # template editor, save
+    lambda project: _new_term(project),  # an importer's terms
+], ids=["schema", "terms"])
+def test_a_pinned_release_is_fetched_outside_validation_too(tmp_path, monkeypatch, fake_release, use):  # noqa: F811
+    fake_release()
+    monkeypatch.setenv("PRISM_SPEC_AUTOFETCH", "1")
+    project = _project(tmp_path, SchemaVersions={"survey": "9.9.9"}, TermsVersion="v9.0.0")
+
+    assert use(project)
+    assert "v9.0.0" in spec_fetch.available_tags()
+
+
+def test_a_failed_download_of_a_pin_is_not_repeated_at_once(monkeypatch):
+    calls = []
+
+    def offline(*_args, **_kwargs):
+        calls.append(1)
+        raise OSError("offline")
+
+    monkeypatch.setenv("PRISM_SPEC_AUTOFETCH", "1")
+    monkeypatch.setattr(spec_fetch, "download", offline)
+
+    spec_fetch.fetch_if_missing("v9.9.0")
+    spec_fetch.fetch_if_missing("v9.9.0")
+
+    assert len(calls) == 1
+
+
+def test_list_versions_includes_the_downloaded_ones(fetched, capsys, monkeypatch):
+    import runpy
+    import sys
+
+    monkeypatch.setenv("PRISM_SKIP_VENV_CHECK", "1")
+    monkeypatch.setattr(sys, "argv", ["prism.py", "--list-versions"])
+    runpy.run_path(str(Path(__file__).resolve().parents[1] / "app" / "prism.py"), run_name="__main__")
+
+    assert "9.9.9" in capsys.readouterr().out
 
 
 def test_cli_names_terms(tmp_path, fetched, capsys):
