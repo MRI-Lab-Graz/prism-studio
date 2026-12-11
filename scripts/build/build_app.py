@@ -273,6 +273,7 @@ def main() -> int:
         f"{os.path.join('app', 'src')}{sep}src",
         # the vendored prism-specification scripts (`terms propose` validates with them)
         f"{os.path.join('scripts', 'specification')}{sep}{os.path.join('scripts', 'specification')}",
+        f"specification.lock.json{sep}.",  # src/spec_fetch.py: the shipped release tag
     ]
 
     if (project_root / "src").exists():

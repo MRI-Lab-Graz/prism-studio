@@ -228,7 +228,7 @@ def test_old_lock_entries_outside_the_vendored_folders_are_never_deleted(tmp_pat
 
 
 def test_unpacked_size_is_capped(tmp_path, monkeypatch):
-    monkeypatch.setattr(sync_mod, "_MAX_UNPACKED", 10)
+    monkeypatch.setattr(sync_mod._fetch, "_MAX_UNPACKED", 10)
     arc = _tar(tmp_path / "a.tgz", [("prism-specification-1.0.0/a", "file", b"x" * 11)])
     with pytest.raises(ValueError):
         sync_mod.extract(arc, tmp_path / "out")

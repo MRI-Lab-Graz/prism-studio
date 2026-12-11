@@ -15,17 +15,20 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
-import re
 import subprocess
 import sys
 import tarfile
 import tempfile
 import urllib.error
-import urllib.request
 from pathlib import Path
 
-REPOSITORY = "MRI-Lab-Graz/prism-specification"
+# one implementation of "get a release", shared with Studio's own fetching; loaded by path to stay stdlib only
+_spec = importlib.util.spec_from_file_location("_spec_fetch", Path(__file__).resolve().parents[1] / "src" / "spec_fetch.py")
+_fetch = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_fetch)
+REPOSITORY, archive_url, extract, download = _fetch.REPOSITORY, _fetch.archive_url, _fetch.extract, _fetch.download
 LOCK_NAME = "specification.lock.json"
 
 # prism-specification path prefix -> Studio path. Nothing else is copied.
@@ -55,51 +58,11 @@ STUDIO_OWNED = frozenset(
        "docs/specs/project.md"]
 )
 
-_TAG = re.compile(r"^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$")
-_MAX_ARCHIVE = 64 * 1024 * 1024
-_MAX_UNPACKED = 64 * 1024 * 1024
-
-
-def archive_url(tag: str) -> str:
-    if not _TAG.fullmatch(tag):
-        raise ValueError(f"not a release tag like v1.0.0: {tag!r}")
-    return f"https://github.com/{REPOSITORY}/archive/refs/tags/{tag}.tar.gz"
 
 
 def normalized_sha256(data: bytes) -> str:
     """Hash with CRLF folded to LF, so a Windows checkout of a text file still matches."""
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
-
-
-def extract(archive: Path, dest: Path) -> Path:
-    """Unpack a GitHub tag archive into dest and return its single top folder.
-
-    Every member is validated first and written by hand (no tarfile.extract): regular
-    files and folders only, relative paths without `..`, one top folder `prism-specification-*`.
-    """
-    with tarfile.open(archive, "r:gz") as tar:
-        members = tar.getmembers()
-        tops = set()
-        for m in members:
-            parts = Path(m.name).parts
-            if m.name.startswith(("/", "\\")) or ".." in parts or not parts:
-                raise ValueError(f"unsafe path in archive: {m.name!r}")
-            if not (m.isreg() or m.isdir()):
-                raise ValueError(f"archive member is not a plain file or folder: {m.name!r}")
-            tops.add(parts[0])
-        if len(tops) != 1 or not next(iter(tops)).startswith("prism-specification-"):
-            raise ValueError(f"archive must hold one folder prism-specification-*, found {sorted(tops)}")
-        if sum(m.size for m in members if m.isreg()) > _MAX_UNPACKED:
-            raise ValueError("the archive unpacks to more than 64 MB")
-        top = dest / next(iter(tops))
-        for m in members:
-            target = dest / m.name
-            if m.isdir():
-                target.mkdir(parents=True, exist_ok=True)
-            else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(tar.extractfile(m).read())
-    return top
 
 
 def _destination(rel: str) -> str | None:
@@ -169,18 +132,6 @@ def sync(source: Path, studio_root: Path, tag: str) -> dict:
     }
     lock_path.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return lock
-
-
-def download(tag: str, dest: Path) -> Path:
-    """Download the tagged archive (https://github.com only) and return the extracted folder."""
-    url = archive_url(tag)
-    with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310 - fixed https github.com URL
-        data = response.read(_MAX_ARCHIVE + 1)
-    if len(data) > _MAX_ARCHIVE:
-        raise ValueError("archive is larger than 64 MB")
-    archive = dest / "release.tar.gz"
-    archive.write_bytes(data)
-    return extract(archive, dest / "src")
 
 
 def from_git_tag(checkout: Path, tag: str, dest: Path) -> Path:

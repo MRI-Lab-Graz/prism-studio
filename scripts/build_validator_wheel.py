@@ -124,6 +124,7 @@ def stage(dest: Path) -> None:
     shutil.copytree(ROOT / "official" / "library" / "survey", pkg / "official" / "library" / "survey")
     # project overlay: src/spec_overlay.py checks local terms with the vendored prism-specification scripts
     # (the whole folder: the scripts load each other by path, term_proposal.py needs schema_patch.py and release_patch.py)
+    shutil.copy2(ROOT / "specification.lock.json", pkg)  # src/spec_fetch.py: the shipped release tag
     shutil.copytree(ROOT / "scripts" / "specification", pkg / "scripts" / "specification", ignore=shutil.ignore_patterns("__pycache__"))
     (pkg / "__init__.py").write_text("", encoding="utf-8")
     (pkg / "cli.py").write_text(CLI, encoding="utf-8")
