@@ -7,10 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-11
+
 ### Added
+- **New specification releases arrive without a Studio update.** New schema versions and terms of
+  prism-specification are downloaded at most once a day before a validation, or with `prism_tools.py spec update`.
+  A download never changes what a project uses. `PRISM_SPEC_AUTOFETCH=0` switches the automatic check off.
+- **A project pins its terms.** `project.json` holds `TermsVersion` next to `SchemaVersions`; a new project gets it
+  with its first save. `modality-version set <project> <modality|terms> <version>` switches to any available version.
+- **Versions on the Project page.** One pull-down per modality in use and one for the terms, with "Keep" where a
+  newer version exists. The Validate page can use another schema version for one run.
 - **References to files are checked.** A `bids::<path>` value in any table (for example the raw transcript of an
   interview in `sourcedata/`) is now a warning when nothing is there. A warning only: a shared copy without
   `sourcedata/` stays valid.
+
+### Changed
+- **Validation uses the project's pinned versions.** A newer version is one note; validation no longer stops to ask
+  you to choose first. The Validate page lists the versions in use and links to the Project page to change them.
 
 ### Fixed
 - **Term proposals keep your description.** A column description stored by language (`{"en": ...}`) was replaced by
