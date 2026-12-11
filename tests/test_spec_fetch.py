@@ -2,12 +2,13 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 import src.spec_fetch as spec_fetch
 from src.spec_fetch import (
-    NeedsNewerStudio, SpecFetchError, available_tags, cache_root, fetch_release, release_dirs,
+    NeedsNewerStudio, SpecFetchError, auto_fetch, available_tags, cache_root, fetch_release, release_dirs,
 )
 
 SHIPPED_SCHEMAS = Path(__file__).resolve().parents[1] / "app" / "schemas"
@@ -69,3 +70,54 @@ def test_release_that_needs_a_newer_studio_is_refused(fake_release):
 def test_only_release_tags_become_paths(tag):
     with pytest.raises(SpecFetchError):
         fetch_release(tag)
+
+
+def test_auto_fetch_offline_is_silent_but_a_forced_update_says_why(monkeypatch):
+    monkeypatch.setenv("PRISM_SPEC_AUTOFETCH", "1")
+
+    def offline(**_):
+        raise OSError("offline")
+
+    monkeypatch.setattr(spec_fetch, "list_tags", offline)
+    assert auto_fetch() == ""
+    with pytest.raises(SpecFetchError, match="offline"):
+        auto_fetch(force=True)
+
+
+def test_auto_fetch_runs_once_a_day_and_respects_the_off_switch(monkeypatch, fake_release):
+    fake_release()
+    calls = []
+    monkeypatch.setattr(spec_fetch, "list_tags", lambda **_: calls.append(1) or ["v9.0.0"])
+    assert auto_fetch() == "" and not calls  # conftest: PRISM_SPEC_AUTOFETCH=0
+    monkeypatch.setenv("PRISM_SPEC_AUTOFETCH", "1")
+    assert "v9.0.0" in auto_fetch()
+    assert auto_fetch() == "" and len(calls) == 1
+
+
+def test_a_release_for_a_newer_studio_is_reported_and_an_older_one_taken(monkeypatch, fake_release):
+    fake_release()
+    plain = spec_fetch.download
+
+    def download(tag, dest, timeout=60):
+        top = plain(tag, dest)
+        if tag == "v9.0.1":
+            (top / "compatibility.json").write_text(json.dumps({"MinimumStudioVersion": "99.0.0"}))
+        return top
+
+    monkeypatch.setattr(spec_fetch, "download", download)
+    monkeypatch.setattr(spec_fetch, "list_tags", lambda **_: ["v9.0.0", "v9.0.1"])
+    message = auto_fetch(force=True)
+    assert "v9.0.0" in message and "99.0.0" in message
+    assert available_tags()[-1] == "v9.0.0"
+
+
+def test_validation_names_a_downloaded_release_and_spec_update_runs_it(monkeypatch, tmp_path, capsys):
+    from src.cli.commands.spec import cmd_spec_update
+    from src.runner import validate_dataset
+
+    monkeypatch.setattr(spec_fetch, "auto_fetch", lambda force=False: "Specification v9.0.0 downloaded.")
+    issues, _ = validate_dataset(str(tmp_path))
+    assert ("INFO", "Specification v9.0.0 downloaded.") in issues
+
+    cmd_spec_update(SimpleNamespace(json=True))
+    assert json.loads(capsys.readouterr().out) == {"success": True, "message": "Specification v9.0.0 downloaded."}

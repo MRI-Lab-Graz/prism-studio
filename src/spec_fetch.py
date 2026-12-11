@@ -14,6 +14,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -22,6 +23,8 @@ _TAG = re.compile(r"v\d+\.\d+\.\d+")
 _VERSION_FILE = re.compile(r"\d+\.\d+\.\d+\.schema\.json")
 _MAX_ARCHIVE = 64 * 1024 * 1024
 _MAX_UNPACKED = 64 * 1024 * 1024
+_CHECK_EVERY = 24 * 60 * 60  # seconds
+_TIMEOUT = 5  # seconds; an automatic check must not hold a validation up
 _REPO = Path(__file__).resolve().parents[1]
 
 
@@ -182,3 +185,45 @@ def fetch_release(tag: str, timeout: float = 60) -> Path:
     except (OSError, ValueError, tarfile.TarError) as exc:
         raise SpecFetchError(f"cannot fetch specification {tag}: {exc}") from exc
     return target
+
+
+def list_tags(timeout: float = _TIMEOUT) -> list[str]:
+    url = f"https://api.github.com/repos/{REPOSITORY}/git/matching-refs/tags/v"
+    with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310 - fixed https github.com URL
+        refs = json.loads(response.read(_MAX_ARCHIVE))
+    names = (ref["ref"].removeprefix("refs/tags/") for ref in refs)
+    return sorted((n for n in names if _TAG.fullmatch(n)), key=_version)
+
+
+def auto_fetch(force: bool = False) -> str:
+    """Download the newest release this Studio can use, if there is a newer one; return one line about it.
+
+    Automatic calls look at most once a day, can be switched off with PRISM_SPEC_AUTOFETCH=0, return "" when
+    there is nothing to say and never raise. `force` (the `spec update` command) always looks and reports errors.
+    """
+    try:
+        stamp = cache_root() / "last_check"
+        if not force:
+            if os.environ.get("PRISM_SPEC_AUTOFETCH") == "0":
+                return ""
+            if stamp.is_file() and time.time() - stamp.stat().st_mtime < _CHECK_EVERY:
+                return ""
+        stamp.touch()  # before the network: offline must not cost a timeout on every run
+        have = newest_tag()
+        newer = [t for t in list_tags(timeout=_TIMEOUT) if _version(t) > _version(have)]
+        notes = []
+        for tag in reversed(newer[-5:]):
+            try:
+                fetch_release(tag, timeout=60 if force else _TIMEOUT)
+            except NeedsNewerStudio as exc:
+                notes.append(f"Update PRISM Studio: {exc}.")
+                continue
+            notes.insert(0, f"Specification {tag} downloaded.")
+            break
+        if force and not notes:
+            notes = [f"Specification {have} is the newest."]
+        return " ".join(notes)
+    except Exception as exc:  # noqa: BLE001 - an automatic check never stops what the user is doing
+        if force:
+            raise SpecFetchError(f"cannot check for a new specification: {exc}") from exc
+        return ""

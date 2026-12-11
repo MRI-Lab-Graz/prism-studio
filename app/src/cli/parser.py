@@ -2401,6 +2401,10 @@ def build_prism_tools_parsers(
     spec_subparsers.add_parser(
         "catalog", help="List what can be proposed (kinds of data, lists, known measurements)"
     ).add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+    parser_spec_update = spec_subparsers.add_parser(
+        "update", help="Download the newest specification (schemas and terms); no project changes version"
+    )
+    parser_spec_update.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     parser_spec_example = spec_subparsers.add_parser(
         "example", help="Show what a kind of data accepts, with the example of a library template"
     )
