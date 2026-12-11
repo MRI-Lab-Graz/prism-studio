@@ -214,6 +214,16 @@ def test_list_versions_includes_the_downloaded_ones(fetched, capsys, monkeypatch
     assert "9.9.9" in capsys.readouterr().out
 
 
+def test_a_new_project_is_pinned_with_its_first_save(tmp_path, fetched):
+    from src.project_manager import ProjectManager
+
+    root = tmp_path / "study"
+    result = ProjectManager().create_project(str(root), {"name": "study"})
+    assert result["success"], result
+
+    assert _read(root)["TermsVersion"] == "v9.0.0"
+
+
 def test_cli_names_terms(tmp_path, fetched, capsys):
     cmds.cmd_modality_version_list(SimpleNamespace(name="terms", project=None, json=True))
     assert json.loads(capsys.readouterr().out)["versions"]["terms"] == [SHIPPED_TAG, "v9.0.0"]

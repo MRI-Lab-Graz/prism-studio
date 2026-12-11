@@ -43,6 +43,8 @@ release whose terms and mappings the project reads. When a newer version exists,
 one and adds one note. A dataset without `project.json` is always validated with the versions shipped with Studio.
 A pinned version that cannot be found (offline on a new computer) gives a warning, and the shipped one is used.
 
+A new project gets `TermsVersion` with its first save; each modality's schema version is pinned by its first import.
+
 Decide with the command line:
 
 ```bash

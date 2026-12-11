@@ -72,6 +72,7 @@ from src.schema_manager import load_schema
 from src.readme_generator import ReadmeGenerator
 from src.prism_marker import mark_project, new_marker
 from src.project_icons import choose_random_project_icon, normalize_project_icon
+from src.modality_versions import new_project_pins
 from src.system_files import filter_system_files
 from src.citation_cff import (
     load_citation_cff_schema as _load_citation_cff_schema,
@@ -6623,6 +6624,7 @@ participants/sociodemographics import step, not at project creation.
             "Preregistration": config.get("Preregistration", {}),
             "TaskDefinitions": {},
             "PRISM": new_marker(),
+            **new_project_pins(),
         }
 
     @staticmethod

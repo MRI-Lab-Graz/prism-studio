@@ -182,6 +182,12 @@ def read_terms_pin(project_root) -> str | None:
     return tag if isinstance(tag, str) and TAG_RE.fullmatch(tag) else None
 
 
+def new_project_pins() -> dict[str, str]:
+    """What a new project.json starts with: the newest terms. Schemas are pinned by the first import."""
+    newest = _newest_tag()
+    return {"TermsVersion": newest} if newest else {}
+
+
 def pinned_release(project_root) -> tuple[str | None, str]:
     """(tag, problem) of the terms and mappings a project reads; tag None means the shipped ones."""
     data = _read_project(project_root)
