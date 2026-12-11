@@ -1,5 +1,16 @@
 // Project page: the schema and term versions of the project. Every action is the CLI's
 // `modality-version set|freeze`, through /api/projects/versions; this file only shows rows and sends the choice.
+// The answer of `request` for the project it was asked for; null once another project is open.
+export async function ifStillOpen(path, openPath, request) {
+    try {
+        const answer = await request();
+        return openPath() === path ? answer : null;
+    } catch (error) {
+        if (openPath() === path) throw error;
+        return null;
+    }
+}
+
 export function initVersionsCard({ fetchWithApiFallback }) {
     const card = document.getElementById('versionsCard');
     if (!card) return;
@@ -15,22 +26,30 @@ export function initVersionsCard({ fetchWithApiFallback }) {
             return row;
         }));
     };
-    const load = async () => {
-        const response = await fetchWithApiFallback(`/api/projects/versions?project_path=${encodeURIComponent(projectPath)}`);
+    const rowsOf = async (url, options, failure) => {
+        const response = await fetchWithApiFallback(url, options);
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Could not read the versions.');
-        render(data.rows);
+        if (!response.ok) throw new Error(data.error || failure);
+        return data.rows;
+    };
+    const load = async () => {
+        const path = projectPath;
+        const rows = await ifStillOpen(path, () => projectPath, () =>
+            rowsOf(`/api/projects/versions?project_path=${encodeURIComponent(path)}`, undefined, 'Could not read the versions.'));
+        if (rows) render(rows);
     };
     const send = async (body, done) => {
+        const path = projectPath;
+        // one change at a time: each one rewrites project.json
+        card.querySelectorAll('select, button').forEach((control) => { control.disabled = true; });
         try {
-            const response = await fetchWithApiFallback('/api/projects/versions', {
+            const rows = await ifStillOpen(path, () => projectPath, () => rowsOf('/api/projects/versions', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ project_path: projectPath, ...body }),
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'Could not switch.');
-            render(data.rows);
+                body: JSON.stringify({ project_path: path, ...body }),
+            }, 'Could not switch.'));
+            if (!rows) return;
+            render(rows);
             show(true, done);
         } catch (error) {
             await load().catch(() => {}); // the pull-down goes back to what the project really uses

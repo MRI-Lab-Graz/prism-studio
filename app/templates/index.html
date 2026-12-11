@@ -215,7 +215,7 @@
                                         <label class="col-sm-3 small mb-0" for="run_version_{{ row.name }}">{{ row.name }}</label>
                                         <div class="col-sm-5">
                                             <select class="form-select form-select-sm border-success advanced-option run-version" id="run_version_{{ row.name }}" name="modality_version" disabled>
-                                                <option value="">project: {{ row.selected }}</option>
+                                                <option value="">no override (this project: {{ row.selected }})</option>
                                                 {% for version in row.versions | reverse %}
                                                 <option value="{{ row.name }}={{ version }}">{{ version }}</option>
                                                 {% endfor %}
