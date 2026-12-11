@@ -233,6 +233,7 @@ def run_validation(
     project_path: Optional[str] = None,
     progress_callback: Optional[Callable[[int, str], None]] = None,
     check_nifti_headers: bool = False,
+    modality_versions: Optional[dict] = None,
 ) -> Tuple[List, Any]:
     """
     Run dataset validation using core validator or subprocess fallback.
@@ -304,6 +305,7 @@ def run_validation(
                 project_path=project_path,
                 progress_callback=wrapped_callback,
                 check_nifti_headers=check_nifti_headers,
+                modality_versions=modality_versions,
             )
 
             # Convert issues to web format if needed
@@ -331,6 +333,7 @@ def run_validation(
         run_bids=run_bids,
         run_prism=run_prism,
         check_nifti_headers=check_nifti_headers,
+        modality_versions=modality_versions,
     )
     return issues, stats
 
@@ -342,6 +345,7 @@ def _run_validator_subprocess(
     run_bids: bool = False,
     run_prism: bool = True,
     check_nifti_headers: bool = False,
+    modality_versions: Optional[dict] = None,
 ) -> Tuple[List, SimpleStats]:
     """Run validation via subprocess (fallback method)."""
 
@@ -358,6 +362,8 @@ def _run_validator_subprocess(
             cmd.append("--check-nifti-headers")
         if not run_prism:
             cmd.append("--no-prism")
+        for name, version in (modality_versions or {}).items():
+            cmd.extend(["--modality-version", f"{name}={version}"])
 
         # Get script directory
         script_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))

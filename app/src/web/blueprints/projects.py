@@ -64,6 +64,7 @@ from .projects_methods_handlers import (
     handle_generate_methods_section,
 )
 from .projects_helpers import _load_recent_projects
+from .tools_helpers import _resolve_requested_or_current_project_root
 from .projects_lifecycle_handlers import (
     handle_create_project,
     handle_datalad_doctor,
@@ -813,6 +814,29 @@ def get_participants_templates():
 # =============================================================================
 # Session & Procedure Tracking Endpoints
 # =============================================================================
+
+
+@projects_bp.route("/api/projects/versions", methods=["GET", "POST"])
+def api_project_versions():
+    """The Versions card: `prism_tools modality-version status|set|freeze` on the project."""
+    from src.modality_versions import ModalityVersionError, freeze_modality, project_versions, set_version
+
+    payload = request.args if request.method == "GET" else request.get_json(silent=True) or {}
+    root = _resolve_requested_or_current_project_root(payload.get("project_path"))
+    if root is None:
+        return jsonify({"error": "No project selected"}), 400
+    try:
+        if request.method == "POST":
+            name, version = str(payload.get("name") or ""), str(payload.get("version") or "")
+            if payload.get("action") == "keep":
+                freeze_modality(root, name)
+            elif version:
+                set_version(root, name, version)
+            else:
+                return jsonify({"error": "version is required"}), 400
+        return jsonify({"ok": True, "rows": project_versions(root)})
+    except (ModalityVersionError, OSError) as exc:
+        return jsonify({"error": str(exc)}), 400
 
 
 @projects_bp.route("/api/projects/sessions", methods=["GET"])

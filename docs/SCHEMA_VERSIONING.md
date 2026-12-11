@@ -66,9 +66,9 @@ Every `prism_tools.py` command given `--project` does the same before it runs (t
 a project with closed rawdata is not written to. The standalone validator (`prism.py`) only reads: it uses the pin
 if there is one, else the latest.
 Either choice is remembered in `SchemaVersionsAcknowledged`; freezing keeps the
-pin and only silences the hint until a still newer version is released. The
-Studio notice with "Update" and "Keep current version" buttons is coming; today
-the stderr hint is the notice. `status` shows the pins and pending updates,
+pin and only silences the hint until a still newer version is released. In Studio,
+the **Versions** section on the Project page has one pull-down per modality in use and one for the terms, and a
+"Keep" button where a newer version exists; the Validate page lists the versions in use. `status` shows the pins and pending updates,
 `list` shows the available versions, and `pin` pins projects created before this
 feature (it pins the modalities that have data in the project, or the ones you
 name):
@@ -93,6 +93,9 @@ project, so they always use the latest version. The editor's schema-version sele
 shows `stable`. `modality-version list <modality> --project <folder>` names the version a project uses.
 
 ### Overriding for one run
+
+In Studio: Validate page, Advanced Options, "Other schema versions, for this run only". `project.json` is not changed.
+On the command line:
 
 ```bash
 python prism.py <dataset> --modality-version survey=<version> --modality-version biometrics=<version>

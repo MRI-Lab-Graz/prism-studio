@@ -144,6 +144,11 @@ def test_the_409_body_says_success_false_like_the_other_error_responses(client):
     assert c.post("/api/tool").get_json()["success"] is False
 
 
+def test_switching_a_version_is_gated_like_modality_version_set():
+    assert is_gate_exempt("/api/projects/versions", "GET")  # `modality-version status`
+    assert not is_gate_exempt("/api/projects/versions", "POST")
+
+
 def test_reading_the_rawdata_state_stays_open_like_rawdata_status():
     assert is_gate_exempt("/api/rawdata", "GET")
     assert not is_gate_exempt("/api/rawdata/close", "POST")

@@ -1,13 +1,7 @@
-"""A modality in use that has no pinned version is flagged on the Validate page, with the Update button
-(`modality-version update`: checks the templates, then pins an explicit number)."""
+"""The schema summary of the Validate page says which modality in use has no pinned version."""
 import json
-import re
-from pathlib import Path
 
 from src.modality_versions import current_version, project_schema_summary
-
-ROOT = Path(__file__).resolve().parent.parent
-INDEX = (ROOT / "app/templates/index.html").read_text(encoding="utf-8")
 
 
 def test_the_summary_marks_a_modality_in_use_without_a_pin_as_unpinned(tmp_path):
@@ -19,12 +13,3 @@ def test_the_summary_marks_a_modality_in_use_without_a_pin_as_unpinned(tmp_path)
     schemas = project_schema_summary(tmp_path)["schemas"]
 
     assert schemas == [{"name": "survey", "version": current_version("survey"), "pinned": False}]
-
-
-def test_the_page_offers_update_for_a_modality_without_a_pin():
-    block = INDEX[INDEX.index("{% for schema in project_schemas.schemas %}"):]
-    block = block[: block.index("{% endfor %}")]
-
-    unpinned = re.search(r"\{% if not schema\.pinned %\}(.*?)\{% endif %\}", block, re.S)
-    assert unpinned and 'value="update {{ schema.name }}"' in unpinned.group(1)
-    assert "no version pinned" in unpinned.group(1)

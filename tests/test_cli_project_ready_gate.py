@@ -27,6 +27,17 @@ def test_tool_command_blocked_on_incomplete_project(tmp_path, capsys):
     h["survey_convert"].assert_not_called()
 
 
+def test_modality_version_status_reads_an_incomplete_project_but_set_is_blocked(tmp_path):
+    project = _incomplete(tmp_path)
+    h = {"modality_version_status": MagicMock(), "modality_version_set": MagicMock()}
+    parsers = {"root": MagicMock(), "modality-version": MagicMock()}
+    dispatch_prism_tools(Namespace(command="modality-version", action="status", project=project), parsers=parsers, handlers=h)
+    h["modality_version_status"].assert_called_once()
+    with pytest.raises(SystemExit):
+        dispatch_prism_tools(Namespace(command="modality-version", action="set", project=project), parsers=parsers, handlers=h)
+    h["modality_version_set"].assert_not_called()
+
+
 def test_session_map_is_exempt(tmp_path):
     h = {"session_map_show": MagicMock()}
     args = Namespace(command="session-map", action="show", project=_incomplete(tmp_path))

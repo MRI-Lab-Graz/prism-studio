@@ -131,7 +131,7 @@ def dispatch_prism_tools(
     root_parser = parsers["root"]
 
     diagnostic = args.command == "datalad" and getattr(args, "action", None) == "doctor"
-    read_only = args.command == "rawdata" and getattr(args, "action", None) == "status"
+    read_only = args.command in ("rawdata", "modality-version") and getattr(args, "action", None) == "status"
     marking = args.command == "project" and getattr(args, "action", None) == "mark"  # for unfinished projects too
     if args.command not in GATE_EXEMPT_COMMANDS and not (diagnostic or read_only or marking):
         project = project_path_from_args(args)

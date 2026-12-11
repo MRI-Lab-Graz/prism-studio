@@ -209,6 +209,13 @@ def _resolve_requested_validation_library_path(
     return _get_default_validation_library_path(project_path)
 
 
+def _requested_modality_versions() -> dict:
+    """The one-run `--modality-version NAME=X.Y.Z` choices of the form; an empty pull-down means no override."""
+    from src.modality_versions import parse_overrides
+
+    return parse_overrides([v for v in request.form.getlist("modality_version") if v])
+
+
 def _validation_error_response(message: str, status_code: int = 400):
     """Return JSON for AJAX callers and redirect+flash otherwise."""
     if _request_wants_json_response():
@@ -426,6 +433,7 @@ def _execute_validation_job(
     revalidation: bool = False,
     previous_errors: int | None = None,
     check_nifti_headers: bool = False,
+    modality_versions: dict | None = None,
 ) -> str:
     """Run one validation job end-to-end and store its result."""
 
@@ -490,6 +498,7 @@ def _execute_validation_job(
             project_path=project_path,
             progress_callback=progress_callback,
             check_nifti_headers=check_nifti_headers,
+            modality_versions=modality_versions,
         )
 
     _raise_if_cancelled()
@@ -511,6 +520,7 @@ def _execute_validation_job(
         previous_errors=previous_errors,
         project_path=project_path,
     )
+    results["modality_versions"] = modality_versions or {}  # a re-run uses the same ones
 
     result_id = _store_validation_result(results, dataset_path, temp_dir, filename)
     with app_obj.test_request_context():
@@ -599,38 +609,23 @@ def validate_dataset():
     project_path = session.get("current_project_path")
     default_library_path = _get_default_validation_library_path(project_path)
 
-    project_schemas = None
+    project_schemas, version_rows = None, []
     if project_path:
         try:
-            from src.modality_versions import project_schema_summary
+            from src.modality_versions import project_schema_summary, project_versions
 
             project_schemas = project_schema_summary(project_path, schema_dir)
+            version_rows = [row for row in project_versions(project_path) if row["name"] != "terms"]
         except Exception as e:  # the summary is decoration; never block the page
             print(f"Warning: Could not summarize project schemas: {e}")
 
     return render_template(
         "index.html",
         project_schemas=project_schemas,
+        version_rows=version_rows,
         schema_versions=available_versions,
         default_library_path=default_library_path,
     )
-
-
-@validation_bp.route("/validate/schema-version", methods=["POST"])
-def decide_schema_version():
-    """The Update / Keep buttons: `prism_tools modality-version update|freeze` on the current project."""
-    from src.modality_versions import freeze_modality, update_modality
-
-    action, _, name = request.form.get("choice", "").partition(" ")
-    command = {"update": update_modality, "freeze": freeze_modality}.get(action)
-    project_path = session.get("current_project_path")
-    if command and project_path:
-        try:
-            version = command(project_path, name)
-            flash(f"{'Updated' if action == 'update' else 'Kept'} {name}: now {version}", "success")
-        except (ValueError, OSError) as exc:
-            flash(str(exc), "error")
-    return redirect(url_for("validation.validate_dataset"))
 
 
 def _cleanup_old_validation_reports():
@@ -713,6 +708,7 @@ def upload_dataset():
                 request.form.get("library_path"),
                 project_path=dataset_path,
             )
+            modality_versions = _requested_modality_versions()
         except ValueError as exc:
             shutil.rmtree(temp_dir, ignore_errors=True)
             return _validation_error_response(str(exc))
@@ -730,6 +726,7 @@ def upload_dataset():
             "library_path": library_path,
             "show_bids_warnings": show_bids_warnings,
             "check_nifti_headers": check_nifti_headers,
+            "modality_versions": modality_versions,
             "project_path": dataset_path,
             "upload_type": "structure_only",
             "manifest_path": manifest_path,
@@ -779,6 +776,7 @@ def validate_folder():
             request.form.get("library_path"),
             project_path=folder_path,
         )
+        modality_versions = _requested_modality_versions()
     except ValueError as exc:
         return _validation_error_response(str(exc))
 
@@ -795,6 +793,7 @@ def validate_folder():
             "library_path": library_path,
             "show_bids_warnings": show_bids_warnings,
             "check_nifti_headers": check_nifti_headers,
+            "modality_versions": modality_versions,
             "project_path": folder_path,
             "upload_type": None,
             "manifest_path": None,
@@ -979,6 +978,7 @@ def revalidate(result_id):
             "library_path": library_path,
             "show_bids_warnings": show_bids_warnings,
             "check_nifti_headers": check_nifti_headers,
+            "modality_versions": original_results.get("modality_versions") or None,
             "project_path": dataset_path,
             "upload_type": data.get("results", {}).get("upload_type"),
             "manifest_path": os.path.join(dataset_path, ".upload_manifest.json"),

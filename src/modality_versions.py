@@ -443,7 +443,7 @@ def pin_unpinned_in_use(project_root, schema_dir=None) -> dict:
             "SchemaVersion is required in project.json; no version was set, so the latest was pinned: "
             + ", ".join(f"{n} {v}" for n, v in pinned.items())
             + '. Change it with: python prism_tools.py modality-version update "<project>" <modality> '
-            "(Studio: Validate page)."
+            "(Studio: Versions on the Project page)."
         )
     lines += [f"{n} has no SchemaVersion and could not be pinned:\n{m}" for n, m in blocked.items()]
     terms = None
@@ -472,6 +472,28 @@ def freeze_modality(project_root, name: str, schema_dir=None) -> str:
     return pins[name]
 
 
+def project_versions(project_root) -> list[dict]:
+    """What a user can switch: one row per modality the project uses (data, templates or a pin), then "terms".
+    ``selected`` is the pin, else what validation uses (the newest); ``newer`` is an update not yet decided."""
+    data = _read_project(project_root)
+    if data is None:
+        raise ModalityVersionError(f"no readable project.json in {project_root}")
+    _fetch_pinned(project_root)
+    pins, _ = read_pins(project_root)
+    names = modality_names()
+    in_use = set(present_modalities(project_root)) | (set(pins) & set(names))
+    in_use |= {n for n in names if _template_files(project_root, n)}
+    newer = {name for name, _, _ in pending_updates(project_root)}
+
+    def row(name, versions, newest, pin):
+        return {"name": name, "selected": newest if pin is None else str(pin), "newest": newest,
+                "versions": versions, "newer": name in newer, "pinned": pin is not None}
+
+    rows = [row(n, available_versions(n), current_version(n), pins.get(n)) for n in sorted(in_use)]
+    tags = terms_versions()
+    return [*rows, row("terms", tags, tags[-1], data.get("TermsVersion"))]
+
+
 def pin_after_import(output_root) -> None:
     """Pin modalities a conversion just wrote; a problem here must never fail the conversion."""
     try:
@@ -493,7 +515,7 @@ def format_pending_hint(project_root, pending) -> list[str]:
     return [
         f"Newer versions are available: {newer}. You decide: "
         f'{command} update "{project_root}" {name} switches; {command} freeze "{project_root}" {name} keeps '
-        "yours and ends this note. In Studio, schemas have Update and Keep on the Validate page."
+        "yours and ends this note. In Studio: Versions on the Project page."
     ]
 
 

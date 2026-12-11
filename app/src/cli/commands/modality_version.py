@@ -18,6 +18,7 @@ from src.modality_versions import (
     pending_updates,
     pin_modalities,
     pin_unpinned_in_use,
+    project_versions,
     read_pins,
     read_terms_pin,
     set_version,
@@ -48,6 +49,11 @@ def cmd_modality_version_status(args) -> None:
     _require_project(args)
     pins, _ = read_pins(args.project)
     pending = pending_updates(args.project)
+    try:
+        rows = project_versions(args.project)
+    except (ModalityVersionError, OSError) as exc:
+        _fail(args, str(exc))
+        return
     lines = [f"{n}: pinned {v}" for n, v in sorted(pins.items())] or ["No modality versions pinned."]
     terms = read_terms_pin(args.project)
     if terms:
@@ -55,7 +61,7 @@ def cmd_modality_version_status(args) -> None:
     lines += [f"{n}: {latest} is available (pinned {pinned})" for n, pinned, latest in pending]
     _emit(
         args,
-        {"success": True, "pins": pins, "terms": terms, "pending": [
+        {"success": True, "pins": pins, "terms": terms, "rows": rows, "pending": [
             {"modality": n, "pinned": p, "latest": latest} for n, p, latest in pending]},
         "\n".join(lines),
     )

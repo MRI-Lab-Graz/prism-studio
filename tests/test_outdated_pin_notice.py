@@ -2,18 +2,14 @@
 
 import json
 
-import pytest
-from flask import Flask
 
 from src.modality_versions import (
     _write_pins,
     current_version,
     freeze_modality,
     project_schema_summary,
-    update_modality,
 )
 from src.runner import validate_dataset
-from src.web.blueprints.validation import validation_bp
 
 
 def _project(root):
@@ -53,20 +49,3 @@ def test_the_summary_names_the_newer_version_until_decided(tmp_path):
     freeze_modality(tmp_path, "survey")
     (entry,) = project_schema_summary(tmp_path)["schemas"]
     assert "newer" not in entry
-
-
-@pytest.mark.parametrize("choice, command", [("update", update_modality), ("freeze", freeze_modality)])
-def test_studio_buttons_write_what_the_command_writes(tmp_path, choice, command):
-    studio, cli = _project(tmp_path / "studio"), _project(tmp_path / "cli")
-    app = Flask(__name__)
-    app.secret_key = "test"  # pragma: allowlist secret
-    app.register_blueprint(validation_bp)
-    client = app.test_client()
-    with client.session_transaction() as session:
-        session["current_project_path"] = str(studio)
-
-    response = client.post("/validate/schema-version", data={"choice": f"{choice} survey"})
-    command(cli, "survey")
-
-    assert response.status_code == 302
-    assert (studio / "project.json").read_bytes() == (cli / "project.json").read_bytes()

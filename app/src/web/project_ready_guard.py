@@ -35,8 +35,8 @@ _GATED_PROJECT_PREFIXES = (
 def is_gate_exempt(path: str, method: str) -> bool:
     if path in _GATED_PROJECT_PATHS or path.startswith(_GATED_PROJECT_PREFIXES):
         return False
-    if path == "/api/projects/participants" and method not in ("GET", "HEAD"):
-        return False  # saving the participants schema is the CLI's `participants save-schema`
+    if path in ("/api/projects/participants", "/api/projects/versions") and method not in ("GET", "HEAD"):
+        return False  # writing them is the CLI's `participants save-schema` / `modality-version set|freeze`
     if path == "/api/rawdata" and method in ("GET", "HEAD"):
         return True  # the CLI's `rawdata status`: the project page reads it for unfinished projects too
     if path in _EXEMPT_PATHS or path.startswith(_EXEMPT_PREFIXES):
