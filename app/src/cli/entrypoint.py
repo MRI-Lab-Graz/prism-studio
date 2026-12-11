@@ -199,6 +199,7 @@ from src.cli.commands.terms import cmd_terms_check_links, cmd_terms_coverage, cm
 from src.cli.commands.modality_version import (
     cmd_modality_version_ensure,
     cmd_modality_version_freeze,
+    cmd_modality_version_set,
     cmd_modality_version_list,
     cmd_modality_version_pin,
     cmd_modality_version_status,
@@ -273,6 +274,7 @@ def main() -> None:
             "modality_version_ensure": cmd_modality_version_ensure,
             "modality_version_update": cmd_modality_version_update,
             "modality_version_freeze": cmd_modality_version_freeze,
+            "modality_version_set": cmd_modality_version_set,
             "convert_physio": cmd_convert_physio,
             "wide_to_long": cmd_convert_wide_to_long,
             "demo_create": cmd_demo_create,

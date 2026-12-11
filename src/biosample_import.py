@@ -17,7 +17,7 @@ from src.participant_ids import normalize_participant_id
 from src.run_map import ImportRuns, RunMapError
 from src.session_map import SessionMapError, resolve_import_session
 from src.subject_id_matching import load_existing_participant_ids
-from src.term_registry import load_registry, resolve_column
+from src.term_registry import load_registry, project_terms, resolve_column
 
 _LABEL = re.compile(r"[A-Za-z0-9]+")
 _BAD = object()  # a session label that could not be resolved
@@ -131,7 +131,8 @@ def import_biosample(input_path: Path, project: Path, specimen: str | None = Non
 
     schema = load_biosample_schema()
     schema_tech = schema["properties"]["Technical"]["properties"]
-    registry = load_registry("biosample")
+    with project_terms(project):
+        registry = load_registry("biosample")
     known = load_existing_participant_ids(project)
     sessions: dict[str, str | None] = {}
 

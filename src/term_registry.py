@@ -6,6 +6,9 @@ docs/superpowers/specs/2026-10-22-biosample-term-registry-design.md (removed aft
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
+import functools
 import json
 import re
 import sys
@@ -30,13 +33,57 @@ def terms_root() -> Path:
 
 
 
+# (terms, mappings) of the project a run or command works on; None: the shipped ones
+_project_dirs: contextvars.ContextVar[tuple[Path, Path] | None] = contextvars.ContextVar("prism_terms", default=None)
+
+
+@contextlib.contextmanager
+def project_terms(project_root):
+    """Inside it, `load_registry` and `load_mappings` read the version `project_root` is pinned to
+    (None: the shipped one, whatever surrounds the call)."""
+    dirs = None
+    if project_root is not None:
+        from src import spec_fetch  # lazy: spec_fetch reads terms_root() from here
+        from src.modality_versions import pinned_release
+
+        tag = pinned_release(project_root)[0]
+        if tag and tag != spec_fetch.shipped_tag():
+            dirs = spec_fetch.release_dirs(tag)[1:]
+    token = _project_dirs.set(dirs)
+    try:
+        yield
+    finally:
+        _project_dirs.reset(token)
+
+
+def pinned_terms(function):
+    """For functions whose first argument is the project they work on."""
+
+    @functools.wraps(function)
+    def wrapper(project_root, *args, **kwargs):
+        with project_terms(project_root):
+            return function(project_root, *args, **kwargs)
+
+    return wrapper
+
+
+def _read_terms_root() -> Path:
+    dirs = _project_dirs.get()
+    return dirs[0] if dirs else terms_root()
+
+
+def read_mappings_root() -> Path:
+    dirs = _project_dirs.get()
+    return dirs[1] if dirs else mappings_root()
+
+
 def load_registry(modality: str = "biosample", root: Path | None = None) -> dict[str, dict]:
     """Map each term file's stem (the local part of its TermID) to the parsed term.
 
     A missing folder gives an empty registry; unreadable files are skipped
     (scripts/specification/check_terms.py is the place that reports problems).
     """
-    folder = Path(root or terms_root()) / modality
+    folder = Path(root or _read_terms_root()) / modality
     registry: dict[str, dict] = {}
     for path in sorted(folder.glob("*.json")):
         try:
@@ -102,7 +149,7 @@ def load_mappings(modality: str = "biosample", root: Path | None = None) -> dict
     """
     if not isinstance(modality, str) or not re.fullmatch(r"[a-z0-9_-]+", modality):
         return {}
-    folder = Path(root or mappings_root()) / modality
+    folder = Path(root or read_mappings_root()) / modality
     found: dict[str, dict] = {}
     for path in sorted(folder.glob("*.json")):
         try:

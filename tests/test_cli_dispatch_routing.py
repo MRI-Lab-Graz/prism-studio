@@ -47,6 +47,7 @@ DISPATCH_CASES = [
     (dict(command="modality-version", action="pin"), "modality_version_pin"),
     (dict(command="modality-version", action="update"), "modality_version_update"),
     (dict(command="modality-version", action="freeze"), "modality_version_freeze"),
+    (dict(command="modality-version", action="set"), "modality_version_set"),
     (dict(command="convert", modality="physio"), "convert_physio"),
     (dict(command="wide-to-long"), "wide_to_long"),
     (dict(command="participants", action="detect-id"), "participants_detect_id"),

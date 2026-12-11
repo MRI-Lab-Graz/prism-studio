@@ -17,7 +17,10 @@ from jsonschema import validate, ValidationError
 
 from schema_manager import load_all_schemas
 import src.spec_fetch as spec_fetch
-from src.modality_versions import ModalityVersionError, format_pending_hint, pending_updates
+from src.modality_versions import (
+    ModalityVersionError, format_pending_hint, pending_updates, read_terms_pin, unavailable_pins,
+)
+from src.term_registry import project_terms
 from src.specification import Specification, current_specification, load_specification, use_specification
 from schema_manager import validate_schema_version
 from validator import DatasetValidator, group_unofficial_columns
@@ -109,10 +112,14 @@ def _load_schemas(root_dir, schema_version, modality_versions, schema_dir=None):
     Project pins apply on the stable base only; an explicit legacy
     --schema-version ignores them, --modality-version applies on any base.
     """
-    from src.modality_versions import read_pins, resolve_modality_versions
+    from src.modality_versions import current_version, read_pins, resolve_modality_versions, schema_dir_for
 
     schema_dir = schema_dir or _default_schema_dir()
     pins = read_pins(root_dir)[0] if schema_version in (None, "stable") else {}
+    gone = unavailable_pins(root_dir, schema_dir) if pins else {}
+    shipped, schema_dir = schema_dir, str(schema_dir_for(root_dir, schema_dir))
+    # validate with the shipped version rather than not at all; validate_dataset says so
+    pins = {n: (current_version(n, shipped) if n in gone else v) for n, v in pins.items()}
     versions, sources = resolve_modality_versions(pins, modality_versions, schema_dir)
     explicit = {n: v for n, v in versions.items() if sources[n] != "latest"}
     schemas = load_all_schemas(schema_dir, version=schema_version, modality_versions=explicit or None)
@@ -142,8 +149,15 @@ def validate_dataset(
     """
     schema_sources: dict = {}
     fetched = ""
+    pin_notes: list = []
     if specification is None:
         fetched = spec_fetch.auto_fetch()  # downloads only; what this run uses is unchanged
+        pinned_tag = read_terms_pin(root_dir)
+        if pinned_tag:
+            spec_fetch.fetch_if_missing(pinned_tag)
+        if schema_version in (None, "stable"):
+            gone = unavailable_pins(os.path.abspath(root_dir), _default_schema_dir())
+            pin_notes = [note for name, note in gone.items() if name not in (modality_versions or {})]
         if progress_callback:
             progress_callback(0, 100, "Loading schemas...", None)
         try:
@@ -151,12 +165,13 @@ def validate_dataset(
         except ModalityVersionError as exc:
             return [("ERROR", f"Schema version problem: {exc}")], DatasetStats()
         specification = load_specification(schemas=schemas, project_root=os.path.abspath(root_dir))
-    with use_specification(specification):
+    with project_terms(os.path.abspath(root_dir)), use_specification(specification):
         issues, stats = _validate_dataset(
             root_dir, verbose, schema_version, run_bids, run_prism, library_path, project_path,
             progress_callback, check_nifti_headers,
             schemas=specification.schemas, schema_sources=schema_sources,
         )
+    issues.extend(("WARNING", note) for note in (*specification.pin_problems, *pin_notes))
     if fetched:
         issues.append(("INFO", fetched))
     return issues, stats
@@ -206,7 +221,10 @@ def _validate_dataset(
         for term_id in spec.ignored_local
     )
     # only for pins this run really uses (not overridden by --schema-version / --modality-version)
-    in_use = [u for u in pending_updates(root_dir) if (schema_sources or {}).get(u[0]) == "project.json"]
+    in_use = [
+        u for u in pending_updates(root_dir)
+        if (u[0] == "terms" and not spec.pin_problems) or (schema_sources or {}).get(u[0]) == "project.json"
+    ]
     issues.extend(("INFO", note) for note in format_pending_hint(os.path.abspath(root_dir), in_use))
     project_arg = f'--project "{os.path.abspath(root_dir)}"'
     issues.extend(
@@ -975,7 +993,7 @@ def validate_subject_only(
     if specification is None:
         schemas, _ = _load_schemas(root_dir, schema_version, modality_versions)
         specification = load_specification(schemas=schemas, project_root=root_dir)
-    with use_specification(specification):
+    with project_terms(root_dir), use_specification(specification):
         validator = DatasetValidator(specification.schemas, library_path=library_path)
         stats = DatasetStats()
         issues = _validate_subject(

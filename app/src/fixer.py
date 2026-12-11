@@ -22,6 +22,7 @@ from datetime import date
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass, field
 from src.constants import DEFAULT_BIDS_VERSION
+from src.schema_manager import DEFAULT_SCHEMA_DIR
 from src.modality_versions import ModalityVersionError, current_survey_schema_version, current_version
 from src.specification import current_specification
 from src.validator import resolve_inherited_sidecar
@@ -489,7 +490,7 @@ class DatasetFixer:
         """Create a stub sidecar JSON for a given modality"""
         today = date.today().isoformat()
         try:
-            version = current_version(modality)
+            version = current_version(modality, DEFAULT_SCHEMA_DIR)
         except ModalityVersionError:  # a stub for no known modality
             version = current_survey_schema_version()
 

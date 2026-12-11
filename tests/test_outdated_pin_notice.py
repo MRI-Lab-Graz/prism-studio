@@ -28,7 +28,7 @@ def _project(root):
 
 def _notices(root, **kwargs):
     issues, _stats = validate_dataset(str(root), run_bids=False, **kwargs)
-    return [(i[0], i[1]) for i in issues if "newer survey schema" in str(i[1])]
+    return [(i[0], i[1]) for i in issues if "Newer versions are available" in str(i[1])]
 
 
 def test_validation_says_a_newer_schema_exists_and_how_to_decide(tmp_path):

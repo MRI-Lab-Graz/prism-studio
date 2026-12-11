@@ -38,7 +38,7 @@ def test_a_rejected_template_blocks_the_pin_and_is_named(tmp_path):
 
 def test_nothing_in_use_or_already_pinned_is_silent(tmp_path):
     (tmp_path / "project.json").write_text("{}", encoding="utf-8")
-    assert pin_unpinned_in_use(tmp_path) == {"pinned": {}, "blocked": {}, "notice": ""}
+    assert pin_unpinned_in_use(tmp_path) == {"pinned": {}, "blocked": {}, "terms": None, "notice": ""}
     (tmp_path / "p").mkdir()
     project = _project(tmp_path / "p", pins={"survey": "2.1.7"})
     assert pin_unpinned_in_use(project)["pinned"] == {}

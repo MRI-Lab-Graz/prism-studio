@@ -455,20 +455,13 @@ Examples:
         )
         sys.exit(2)
 
-    from src.modality_versions import ModalityVersionError, choice_required, parse_overrides
+    from src.modality_versions import ModalityVersionError, parse_overrides
 
     try:
         modality_versions = parse_overrides(args.modality_version)
     except ModalityVersionError as exc:
         print(f"❌ {exc}", file=sys.stderr)
         sys.exit(2)
-
-    # A person at a terminal decides first; a script (no terminal, or machine output) must not stop.
-    if not machine_output and sys.stdout.isatty():
-        undecided = choice_required(args.dataset, schema_version, modality_versions)
-        if undecided:
-            print(f"❌ {undecided}")
-            sys.exit(2)
 
     if not machine_output:
         print(f"🔍 Validating dataset: {args.dataset}")

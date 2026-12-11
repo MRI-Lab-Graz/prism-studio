@@ -1,4 +1,4 @@
-"""A newer schema must be decided before a person validates; unofficial columns give one note, not one each."""
+"""A newer schema is a note, never a stop; unofficial columns give one note, not one each."""
 
 import json
 import sys
@@ -43,31 +43,22 @@ def _load_prism(monkeypatch):
     monkeypatch.setitem(sys.modules, spec.name, module)
 
 
-def test_in_a_terminal_an_undecided_newer_schema_stops_the_validation(tmp_path, monkeypatch, capsys):
-    code, out = _prism(monkeypatch, capsys, str(_project(tmp_path)))
+def test_an_undecided_newer_schema_does_not_stop_the_validation(tmp_path, monkeypatch, capsys):
+    _code, out = _prism(monkeypatch, capsys, str(_project(tmp_path)))
 
-    assert code == 2
-    assert "Choose before validating" in out and "modality-version freeze" in out
-    assert "Validating dataset" not in out
+    assert "Validating dataset" in out and "Newer versions are available: survey" in out
 
 
-def test_after_keep_the_validation_runs(tmp_path, monkeypatch, capsys):
+def test_after_keep_the_note_is_gone(tmp_path, monkeypatch, capsys):
     project = _project(tmp_path)
     mv.freeze_modality(project, "survey")
 
     _code, out = _prism(monkeypatch, capsys, str(project))
 
-    assert "Validating dataset" in out and "newer survey schema" not in out
+    assert "Validating dataset" in out and "Newer versions are available" not in out
 
 
-@pytest.mark.parametrize("args,terminal", [((), False), (("--json",), True), (("--modality-version", "survey=1.1.1"), True)])
-def test_scripts_and_an_explicit_version_are_not_stopped(tmp_path, monkeypatch, capsys, args, terminal):
-    _code, out = _prism(monkeypatch, capsys, str(_project(tmp_path)), *args, terminal=terminal)
-
-    assert "Choose before validating" not in out
-
-
-def test_studio_refuses_to_validate_until_the_choice_is_made(tmp_path):
+def test_studio_validates_without_a_choice(tmp_path):
     project = _project(tmp_path)
     app = Flask(__name__)
     app.secret_key = "test"  # pragma: allowlist secret
@@ -77,8 +68,8 @@ def test_studio_refuses_to_validate_until_the_choice_is_made(tmp_path):
         "/validate_folder", data={"folder_path": str(project)}, headers={"X-Requested-With": "XMLHttpRequest"}
     )
 
-    assert reply.status_code == 400
-    assert "Choose before validating" in reply.get_json()["error"]
+    assert "Choose before validating" not in reply.get_data(as_text=True)
+    assert reply.status_code != 400
 
 
 def test_unofficial_columns_of_all_files_give_one_note(tmp_path):
@@ -95,10 +86,3 @@ def test_unofficial_columns_of_all_files_give_one_note(tmp_path):
     assert note.startswith("3 columns are not official terms:")
     assert all(name in note for name in ("zorbleness", "quuxity", "flurb_left"))
     assert note.count("terms propose") == 1 and note.count("spec local add-term") == 1
-
-
-def test_a_pinned_modality_without_data_asks_for_no_choice(tmp_path):
-    """The Validate page has Update/Keep only for modalities with data: never block without a button."""
-    (tmp_path / "project.json").write_text(json.dumps({"SchemaVersions": {"survey": "1.1.1"}}))
-
-    assert mv.choice_required(tmp_path) == ""

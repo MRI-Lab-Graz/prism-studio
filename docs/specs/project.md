@@ -17,6 +17,7 @@ and drives the methods text, the eligibility checks and the procedure checks.
 | `PRISM` | Says that the folder is a PRISM project, with the PRISM version that added the statement. Written by PRISM, never by hand |
 | `RawData` | Whether the rawdata is open or closed (all data in, work continues in derivatives), with the declared dropouts, exclusions and deviations. Written by `prism_tools rawdata close` and `reopen`, never by hand |
 | `SchemaVersions`, `SchemaVersionsAcknowledged` | The schema version each modality is validated against in this project (see [Schema versioning](../SCHEMA_VERSIONING.md)) |
+| `TermsVersion`, `TermsVersionAcknowledged` | The prism-specification release whose terms and mappings this project uses |
 
 Session labels are free-form strings: `pre`, `1` and `01` are three different sessions.
 PRISM never normalizes them.
@@ -32,6 +33,8 @@ Generated from [`app/schemas/stable/project.schema.json`](../../app/schemas/stab
 | `SchemaVersions` | object | no | Schema version each modality is validated against in this project (written when the modality is first imported). |
 | `SchemaVersions.<^[a-z][a-z0-9]*$>` | string | no |  |
 | `SchemaVersions.<^[a-z][a-z0-9]*$>` | string | no |  |
+| `TermsVersion` | string | no | Release tag of prism-specification whose terms and mappings this project uses. |
+| `TermsVersionAcknowledged` | string | no | Newest term release the user has seen and declined. |
 | `SchemaVersionsAcknowledged` | object | no | Latest schema version per modality the user has already been told about (so a newer version is announced once). |
 | `SchemaVersionsAcknowledged.<^[a-z][a-z0-9]*$>` | string | no |  |
 | `SchemaVersionsAcknowledged.<^[a-z][a-z0-9]*$>` | string | no |  |

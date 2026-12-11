@@ -69,7 +69,7 @@ def extract(archive: Path, dest: Path) -> Path:
                 target.mkdir(parents=True, exist_ok=True)
             else:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(tar.extractfile(m).read())
+                target.write_bytes(tar.extractfile(m).read())  # type: ignore[union-attr]  # a regular member
     return top
 
 
@@ -159,7 +159,11 @@ def _assemble(release: Path, out: Path) -> None:
     for name in rules.get("modalities", {}):  # only modalities this Studio knows
         stable = release / "schemas" / "stable" / f"{name}.schema.json"
         if stable.is_file():
-            _copy_json(stable, out / "schemas" / "stable" / stable.name)
+            ours = out / "schemas" / "stable" / stable.name
+            if ours.is_file():  # a project pinned to the shipped version must keep it
+                version = json.loads(ours.read_text(encoding="utf-8")).get("version", "1.0.0")
+                _copy_json(ours, out / "schemas" / "archive" / name / f"{version}.schema.json")
+            _copy_json(stable, ours)
         for old in sorted((release / "schemas" / "archive" / name).glob("*.schema.json")):
             if _VERSION_FILE.fullmatch(old.name):
                 _copy_json(old, out / "schemas" / "archive" / name / old.name)
@@ -203,6 +207,17 @@ def list_tags(timeout: float = _TIMEOUT) -> list[str]:
         refs = json.loads(response.read(_MAX_ARCHIVE))
     names = (ref["ref"].removeprefix("refs/tags/") for ref in refs)
     return sorted((n for n in names if _TAG.fullmatch(n)), key=_version)
+
+
+def fetch_if_missing(tag: str) -> None:
+    """Get a release a project is pinned to (shared project, new machine); offline the run says it is missing."""
+    if os.environ.get("PRISM_SPEC_AUTOFETCH") == "0":
+        return
+    try:
+        if tag not in available_tags():
+            fetch_release(tag, timeout=_TIMEOUT)
+    except (SpecFetchError, OSError):
+        return
 
 
 def auto_fetch(force: bool = False) -> str:

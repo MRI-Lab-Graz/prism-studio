@@ -74,19 +74,16 @@ def test_broken_or_missing_project_json_means_latest(tmp_path, schema_dir):
     assert schemas["survey"]["_validator_info"]["schema_version"] == current
 
 
-def test_unavailable_pinned_version_is_an_error(tmp_path, schema_dir):
-    sdir, _ = schema_dir
-    with pytest.raises(ModalityVersionError, match="0.9.0"):
-        runner._load_schemas(_project(tmp_path, {"survey": "7.7.7"}), None, None, sdir)
+def test_unavailable_pinned_version_falls_back_to_the_shipped_one(tmp_path, schema_dir):
+    sdir, current = schema_dir
+    schemas, _ = runner._load_schemas(_project(tmp_path, {"survey": "7.7.7"}), None, None, sdir)
+    assert schemas["survey"]["_validator_info"]["schema_version"] == current
 
 
-def test_validate_dataset_reports_an_unavailable_pin_as_one_error(tmp_path, monkeypatch, schema_dir):
-    sdir, _ = schema_dir
-    monkeypatch.setattr(runner, "_default_schema_dir", lambda: sdir)
-    root = _project(tmp_path, {"survey": "7.7.7"})
-    issues, _ = runner.validate_dataset(str(root), run_bids=False)
-    assert [i for i in issues if i[0] == "ERROR" and "7.7.7" in i[1]]
-
+def test_validate_dataset_warns_about_an_unavailable_pin_and_runs(tmp_path):
+    issues, _ = runner.validate_dataset(str(_project(tmp_path, {"survey": "7.7.7"})), run_bids=False)
+    assert [i for i in issues if i[0] == "WARNING" and "7.7.7" in i[1]]
+    assert not [i for i in issues if "Schema version problem" in i[1]]
 
 def test_validator_info_records_where_each_version_came_from(tmp_path, monkeypatch, schema_dir):
     sdir, _ = schema_dir

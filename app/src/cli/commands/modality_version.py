@@ -19,6 +19,9 @@ from src.modality_versions import (
     pin_modalities,
     pin_unpinned_in_use,
     read_pins,
+    read_terms_pin,
+    set_version,
+    terms_versions,
     update_modality,
 )
 
@@ -46,10 +49,13 @@ def cmd_modality_version_status(args) -> None:
     pins, _ = read_pins(args.project)
     pending = pending_updates(args.project)
     lines = [f"{n}: pinned {v}" for n, v in sorted(pins.items())] or ["No modality versions pinned."]
+    terms = read_terms_pin(args.project)
+    if terms:
+        lines.append(f"terms: pinned {terms}")
     lines += [f"{n}: {latest} is available (pinned {pinned})" for n, pinned, latest in pending]
     _emit(
         args,
-        {"success": True, "pins": pins, "pending": [
+        {"success": True, "pins": pins, "terms": terms, "pending": [
             {"modality": n, "pinned": p, "latest": latest} for n, p, latest in pending]},
         "\n".join(lines),
     )
@@ -57,16 +63,19 @@ def cmd_modality_version_status(args) -> None:
 
 def cmd_modality_version_list(args) -> None:
     try:
-        names = [args.name] if args.name else modality_names()
-        versions = {n: available_versions(n) for n in names}
+        names = [args.name] if args.name else [*modality_names(), "terms"]
+        versions = {n: terms_versions() if n == "terms" else available_versions(n) for n in names}
         project = getattr(args, "project", None)
-        editor = {n: editor_versions(n, project) for n in names} if project else {}
+        editor = {n: editor_versions(n, project) for n in names if n != "terms"} if project else {}
+        if project and "terms" in names:
+            tags = versions["terms"]
+            editor["terms"] = {"versions": tags[::-1], "selected": read_terms_pin(project) or tags[-1]}
     except (ModalityVersionError, OSError) as exc:
         _fail(args, str(exc))
         return
     used = {n: f", this project uses {e['selected']}" for n, e in editor.items()}
     _emit(args, {"success": True, "versions": versions, **({"editor": editor} if editor else {})},
-          "\n".join(f"{n}: {', '.join(v)} (latest {current_version(n)}{used.get(n, '')})" for n, v in versions.items()))
+          "\n".join(f"{n}: {', '.join(v)} (latest {v[-1] if n == 'terms' else current_version(n)}{used.get(n, '')})" for n, v in versions.items()))
 
 
 def cmd_modality_version_pin(args) -> None:
@@ -120,6 +129,10 @@ def cmd_modality_version_update(args) -> None:
     _emit(args, {"success": True, **report}, format_update_report(report) + ("" if report["ok"] else "\nNothing was changed."))
     if not report["ok"]:
         sys.exit(1)
+
+
+def cmd_modality_version_set(args) -> None:
+    _change(args, lambda project, name: set_version(project, name, args.version), "Set")
 
 
 def cmd_modality_version_freeze(args) -> None:
