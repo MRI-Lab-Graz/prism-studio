@@ -37,7 +37,7 @@ class NeedsNewerStudio(SpecFetchError):
 
 
 def archive_url(tag: str) -> str:
-    if not _TAG.fullmatch(tag):
+    if not re.fullmatch(_TAG.pattern + r"(-[0-9A-Za-z.]+)?", tag):  # candidates: the sync script only
         raise ValueError(f"not a release tag like v1.0.0: {tag!r}")
     return f"https://github.com/{REPOSITORY}/archive/refs/tags/{tag}.tar.gz"
 
@@ -86,7 +86,11 @@ def download(tag: str, dest: Path, timeout: float = 60) -> Path:
 
 
 def cache_root() -> Path:
-    path = Path(os.environ.get("PRISM_SPEC_CACHE") or Path.home() / ".prism-studio" / "specification")
+    """One folder per Studio version: a cached release carries a copy of the schemas shipped with Studio."""
+    from src import __version__
+
+    base = Path(os.environ.get("PRISM_SPEC_CACHE") or Path.home() / ".prism-studio" / "specification")
+    path = base / __version__
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -172,6 +176,9 @@ def fetch_release(tag: str, timeout: float = 60) -> Path:
     target = cache_root() / tag
     if target.is_dir():
         return target
+    refused = cache_root() / f"{tag}.needs-newer"
+    if refused.is_file():
+        raise NeedsNewerStudio(refused.read_text(encoding="utf-8"))
     try:
         with tempfile.TemporaryDirectory(dir=cache_root(), prefix=".fetch-") as tmp:
             release = download(tag, Path(tmp), timeout=timeout)
@@ -182,7 +189,10 @@ def fetch_release(tag: str, timeout: float = 60) -> Path:
             except OSError:
                 if not target.is_dir():  # otherwise another process was faster
                     raise
-    except (OSError, ValueError, tarfile.TarError) as exc:
+    except NeedsNewerStudio as exc:
+        refused.write_text(str(exc), encoding="utf-8")
+        raise
+    except (OSError, ValueError, TypeError, AttributeError, tarfile.TarError) as exc:  # the last two: odd JSON
         raise SpecFetchError(f"cannot fetch specification {tag}: {exc}") from exc
     return target
 
@@ -210,16 +220,21 @@ def auto_fetch(force: bool = False) -> str:
         stamp.touch()  # before the network: offline must not cost a timeout on every run
         have = newest_tag()
         newer = [t for t in list_tags(timeout=_TIMEOUT) if _version(t) > _version(have)]
-        notes = []
+        notes, failed = [], None
         for tag in reversed(newer[-5:]):
             try:
                 fetch_release(tag, timeout=60 if force else _TIMEOUT)
             except NeedsNewerStudio as exc:
                 notes.append(f"Update PRISM Studio: {exc}.")
                 continue
+            except SpecFetchError as exc:  # a broken release must not hide the one before it
+                failed = exc
+                continue
             notes.insert(0, f"Specification {tag} downloaded.")
             break
         if force and not notes:
+            if failed:
+                raise failed  # nothing usable at all: say why
             notes = [f"Specification {have} is the newest."]
         return " ".join(notes)
     except Exception as exc:  # noqa: BLE001 - an automatic check never stops what the user is doing

@@ -122,3 +122,37 @@ def test_validation_names_a_downloaded_release_and_spec_update_runs_it(monkeypat
 
     cmd_spec_update(SimpleNamespace(json=True))
     assert json.loads(capsys.readouterr().out) == {"success": True, "message": "Specification v9.0.0 downloaded."}
+
+
+def test_a_studio_update_does_not_reuse_releases_built_on_the_old_schemas(monkeypatch, fake_release):
+    import src
+
+    fake_release()
+    fetch_release("v9.0.0")
+    monkeypatch.setattr(src, "__version__", "98.0.0")
+    assert "v9.0.0" not in available_tags()
+
+
+def test_a_refused_release_is_not_downloaded_again(monkeypatch, fake_release):
+    fake_release(minimum_studio="99.0.0")
+    plain, calls = spec_fetch.download, []
+    monkeypatch.setattr(spec_fetch, "download", lambda *a, **k: calls.append(1) or plain(*a, **k))
+    for _ in range(2):
+        with pytest.raises(NeedsNewerStudio, match="99.0.0"):
+            fetch_release("v9.0.0")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("broken", [{"broken_term": "{not json"}, {"minimum_studio": 5}])
+def test_a_broken_newest_release_does_not_hide_the_one_before(monkeypatch, fake_release, broken):
+    fake_release(**broken)
+    bad = spec_fetch.download
+    fake_release()
+    good = spec_fetch.download
+    monkeypatch.setattr(spec_fetch, "download", lambda tag, *a, **k: (bad if tag == "v9.0.1" else good)(tag, *a, **k))
+    monkeypatch.setattr(spec_fetch, "list_tags", lambda **_: ["v9.0.0", "v9.0.1"])
+    assert "v9.0.0" in auto_fetch(force=True)
+
+
+def test_the_sync_script_still_takes_a_release_candidate_tag():
+    assert spec_fetch.archive_url("v1.6.0-rc.1").endswith("/v1.6.0-rc.1.tar.gz")
