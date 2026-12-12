@@ -66,10 +66,9 @@ never a pass or fail.
 
 ### Projects already pinned by v1.27.0
 
-v1.27.0 wrote `TermsVersion` into every project it opened (one day in the field). Those pins cannot be told
-apart from a deliberate one. **Open question:** leave them (the user unpins with `set ... terms latest`) or
-remove a pin whose project has no `TermsVersionAcknowledged` and whose tag is older than the newest. Leaning
-towards leaving them and naming the unpin command once in the validation report for a pinned project.
+**Decided 2026-12-12: leave the existing pins.** v1.27.0 wrote `TermsVersion` into the projects it opened; they
+stay as they are, and the validation report names the unpin command (`set ... terms latest`) once for a pinned
+project.
 
 ## Failure would be
 
