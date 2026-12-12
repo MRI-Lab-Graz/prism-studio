@@ -118,12 +118,12 @@ def test_a_pinned_release_that_is_not_cached_is_fetched(tmp_path, monkeypatch, f
     assert not [i for i in issues if "TermsVersion" in i[1]]
 
 
-def test_opening_a_project_pins_the_terms_once_and_says_so(tmp_path, fetched):
+def test_opening_a_project_leaves_the_terms_unpinned(tmp_path, fetched):
     project = _project(tmp_path)
 
-    assert "TermsVersion" in mv.pin_unpinned_in_use(project)["notice"]
-    assert _read(project)["TermsVersion"] == "v9.0.0"
     assert "TermsVersion" not in mv.pin_unpinned_in_use(project)["notice"]
+    assert "TermsVersion" not in _read(project)
+    assert _new_term(project)  # the newest terms are what an unpinned project reads
 
 
 def test_set_switches_down_and_up(tmp_path, fetched, capsys):
@@ -140,6 +140,9 @@ def test_set_switches_down_and_up(tmp_path, fetched, capsys):
     assert _read(project)["SchemaVersions"]["survey"] == "9.9.9"
     assert _read(project)["TermsVersion"] == "v9.0.0"
 
+    cmds.cmd_modality_version_set(args("terms", "latest"))  # back to following the specification
+    assert "TermsVersion" not in _read(project)
+
 
 @pytest.mark.parametrize("name,version", [("survey", "7.7.7"), ("terms", "v8.8.8")])
 def test_set_refuses_an_unavailable_version_and_lists_the_available(tmp_path, fetched, name, version):
@@ -152,16 +155,20 @@ def test_set_refuses_an_unavailable_version_and_lists_the_available(tmp_path, fe
     assert (project / "project.json").read_bytes() == before
 
 
-def test_newer_terms_and_schemas_give_one_note_until_kept(tmp_path, fetched):
+def test_a_newer_schema_gives_one_note_until_kept_and_newer_terms_none(tmp_path, fetched):
     project = _project(tmp_path, SchemaVersions={"survey": SHIPPED}, TermsVersion=SHIPPED_TAG)
 
     issues, _ = validate_dataset(str(project), run_bids=False)
     (note,) = [i[1] for i in issues if "modality-version" in i[1] and "available" in i[1]]
-    assert "survey 9.9.9" in note and "terms v9.0.0" in note and SHIPPED_TAG in note
+    assert "survey 9.9.9" in note and "terms" not in note
+    (pinned,) = [i[1] for i in issues if "terms latest" in i[1]]  # a pinned project is told how to follow again
+    assert SHIPPED_TAG in pinned
 
     mv.freeze_modality(project, "survey")
-    mv.freeze_modality(project, "terms")
     assert mv.pending_updates(project) == []
+
+    (tmp_path / "newest").mkdir()
+    assert mv.terms_pin_note(_project(tmp_path / "newest", TermsVersion="v9.0.0")) == []  # nothing newer to miss
 
 
 def test_an_overridden_unavailable_pin_is_not_reported_as_replaced(tmp_path):
@@ -228,14 +235,14 @@ def test_list_versions_includes_the_downloaded_ones(fetched, capsys, monkeypatch
     assert "9.9.9" in capsys.readouterr().out
 
 
-def test_a_new_project_is_pinned_with_its_first_save(tmp_path, fetched):
+def test_a_new_project_leaves_the_terms_unpinned(tmp_path, fetched):
     from src.project_manager import ProjectManager
 
     root = tmp_path / "study"
     result = ProjectManager().create_project(str(root), {"name": "study"})
     assert result["success"], result
 
-    assert _read(root)["TermsVersion"] == "v9.0.0"
+    assert "TermsVersion" not in _read(root)
 
 
 def test_cli_names_terms(tmp_path, fetched, capsys):

@@ -12,8 +12,8 @@
       "patternProperties": {"^[a-z][a-z0-9]*$": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"}},
       "additionalProperties": false
     },
-    "TermsVersion": {"type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "Release tag of prism-specification whose terms and mappings this project uses."},
-    "TermsVersionAcknowledged": {"type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "Newest term release the user has seen and declined."},
+    "TermsVersionAcknowledged": {"type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "Obsolete, no longer written or read; accepted so older project.json files stay valid."},
+    "TermsVersion": {"type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "Release tag of prism-specification whose terms and mappings this project uses. Absent: the project follows the newest."},
     "SchemaVersionsAcknowledged": {
       "type": "object",
       "description": "Latest schema version per modality the user has already been told about (so a newer version is announced once).",

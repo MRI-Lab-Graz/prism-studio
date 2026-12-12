@@ -1117,8 +1117,10 @@ These need no project and send nothing unless you add `--open`; they are what *S
 
 ## modality-version
 
-Validation always runs with the pinned versions. When a newer schema or term release exists, the report has one note:
-`modality-version update` takes it, `freeze` keeps yours. `<name>` is a modality or `terms`.
+Validation always runs with the pinned schema versions. When a newer schema version exists, the report has one note:
+`modality-version update` takes it, `freeze` keeps yours. Terms are not pinned unless you ask: they follow the
+newest release. `modality-version set <project> terms <tag>` freezes them, `set <project> terms latest` follows the
+newest again. `<name>` is a modality, or `terms` for `set` and `update`.
 
 Per-modality schema versions and the pins in a project's `project.json`
 (see [Schema versioning](SCHEMA_VERSIONING.md)).
