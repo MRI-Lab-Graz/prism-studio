@@ -1,0 +1,12 @@
+{
+  "TermID": "prism:y-balance-posteromedial.right",
+  "Level": "variable",
+  "Parent": "prism:y-balance-posteromedial",
+  "Label": "Y-Balance posteromedial reach, right stance leg",
+  "Aliases": [
+    "y_balance_posteromedial_right"
+  ],
+  "Description": "Maximum posteromedial reach distance in the lower quarter Y-Balance Test, standing on the right leg.",
+  "Units": "cm",
+  "Status": "official"
+}

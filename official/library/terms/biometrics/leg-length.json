@@ -1,0 +1,11 @@
+{
+  "TermID": "prism:leg-length",
+  "Level": "variable",
+  "Label": "leg length",
+  "Aliases": [
+    "leg_length"
+  ],
+  "Description": "Length of the leg from the hip (anterior superior iliac spine) to the medial malleolus.",
+  "Units": "cm",
+  "Status": "official"
+}

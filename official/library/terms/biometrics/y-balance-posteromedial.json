@@ -1,0 +1,11 @@
+{
+  "TermID": "prism:y-balance-posteromedial",
+  "Level": "variable",
+  "Label": "Y-Balance posteromedial reach",
+  "Aliases": [
+    "y_balance_posteromedial"
+  ],
+  "Description": "Maximum posteromedial reach distance in the lower quarter Y-Balance Test.",
+  "Units": "cm",
+  "Status": "official"
+}

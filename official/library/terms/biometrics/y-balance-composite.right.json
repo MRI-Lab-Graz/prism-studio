@@ -1,0 +1,12 @@
+{
+  "TermID": "prism:y-balance-composite.right",
+  "Level": "variable",
+  "Parent": "prism:y-balance-composite",
+  "Label": "Y-Balance composite score, right stance leg",
+  "Aliases": [
+    "y_balance_composite_right"
+  ],
+  "Description": "Y-Balance composite score (summed maximum reach / (3 x leg length) x 100), standing on the right leg.",
+  "Units": "%",
+  "Status": "official"
+}
