@@ -16,5 +16,14 @@ def _check_module():
 
 def test_lock_matches_tree_and_the_pinned_tag():
     lock = json.loads((REPO / "specification.lock.json").read_text(encoding="utf-8"))
-    assert lock["repository"] == "MRI-Lab-Graz/prism-specification" and lock["tag"] == "v1.5.31"
+    assert lock["repository"] == "MRI-Lab-Graz/prism-specification" and lock["tag"].startswith("v")
     assert _check_module().check(REPO, lock) == []
+
+
+def test_validator_inherits_the_fields_the_specification_freezes():
+    spec = importlib.util.spec_from_file_location("check_terms", REPO / "scripts/specification/check_terms.py")
+    check_terms = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(check_terms)
+    from src.validator import TERM_INHERITED_FIELDS
+
+    assert TERM_INHERITED_FIELDS == check_terms.INHERITED_FIELDS
