@@ -1,0 +1,11 @@
+{
+  "TermID": "prism:y-balance-composite",
+  "Level": "variable",
+  "Label": "Y-Balance composite score",
+  "Aliases": [
+    "y_balance_composite"
+  ],
+  "Description": "Sum of the maximum anterior, posteromedial and posterolateral reach distances in the lower quarter Y-Balance Test, divided by three times the leg length, times 100.",
+  "Units": "%",
+  "Status": "official"
+}

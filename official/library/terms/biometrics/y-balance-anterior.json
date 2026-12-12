@@ -1,0 +1,11 @@
+{
+  "TermID": "prism:y-balance-anterior",
+  "Level": "variable",
+  "Label": "Y-Balance anterior reach",
+  "Aliases": [
+    "y_balance_anterior"
+  ],
+  "Description": "Maximum anterior reach distance in the lower quarter Y-Balance Test.",
+  "Units": "cm",
+  "Status": "official"
+}

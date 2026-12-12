@@ -1,0 +1,12 @@
+{
+  "TermID": "prism:y-balance-anterior.left",
+  "Level": "variable",
+  "Parent": "prism:y-balance-anterior",
+  "Label": "Y-Balance anterior reach, left stance leg",
+  "Aliases": [
+    "y_balance_anterior_left"
+  ],
+  "Description": "Maximum anterior reach distance in the lower quarter Y-Balance Test, standing on the left leg.",
+  "Units": "cm",
+  "Status": "official"
+}

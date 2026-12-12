@@ -1,0 +1,11 @@
+{
+  "TermID": "prism:y-balance-posterolateral",
+  "Level": "variable",
+  "Label": "Y-Balance posterolateral reach",
+  "Aliases": [
+    "y_balance_posterolateral"
+  ],
+  "Description": "Maximum posterolateral reach distance in the lower quarter Y-Balance Test.",
+  "Units": "cm",
+  "Status": "official"
+}
