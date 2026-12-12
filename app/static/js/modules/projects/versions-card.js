@@ -74,7 +74,7 @@ export function initVersionsCard({ fetchWithApiFallback }) {
             select.value = row.pinned ? row.selected : '';
             select.addEventListener('change', () => {
                 // unpinned terms follow the specification: the command's word for that is "latest"
-                const version = select.value || (row.name === 'terms' && row.pinned ? 'latest' : '');
+                const version = select.value || (row.name === 'terms' ? 'latest' : '');
                 if (version) send({ name: row.name, version }, `${row.name}: now ${version}`);
             });
             const picker = document.createElement('div');

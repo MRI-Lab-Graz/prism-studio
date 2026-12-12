@@ -167,6 +167,9 @@ def test_a_newer_schema_gives_one_note_until_kept_and_newer_terms_none(tmp_path,
     mv.freeze_modality(project, "survey")
     assert mv.pending_updates(project) == []
 
+    (tmp_path / "newest").mkdir()
+    assert mv.terms_pin_note(_project(tmp_path / "newest", TermsVersion="v9.0.0")) == []  # nothing newer to miss
+
 
 def test_an_overridden_unavailable_pin_is_not_reported_as_replaced(tmp_path):
     project = _project(tmp_path, SchemaVersions={"survey": "7.7.7"})

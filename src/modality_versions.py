@@ -300,12 +300,16 @@ def pending_updates(project_root, schema_dir=None) -> list[tuple[str, str, str]]
 
 
 def terms_pin_note(project_root) -> list[str]:
-    """One note for a project whose terms are frozen to a release, saying how to follow the specification again."""
+    """One note for a project whose terms are frozen below the newest release, saying how to follow it again."""
     pinned = read_terms_pin(project_root)
-    if not pinned:
+    try:
+        newest = spec_fetch.newest_tag()
+    except (spec_fetch.SpecFetchError, OSError):
+        return []
+    if not pinned or spec_fetch._version(newest) <= spec_fetch._version(pinned):
         return []
     return [
-        f"The terms of this project are pinned to {pinned} (project.json), so newer terms are not used. "
+        f"The terms of this project are pinned to {pinned} (project.json), so the terms of {newest} are not used. "
         f'To follow the specification again: python prism_tools.py modality-version set "{project_root}" terms latest '
         "(Studio: Versions on the Project page)."
     ]
