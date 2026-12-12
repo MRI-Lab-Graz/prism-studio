@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from src import spec_fetch
 from src.modality_versions import (
     ModalityVersionError,
     available_versions,
@@ -19,6 +20,7 @@ from src.modality_versions import (
     pin_modalities,
     pin_unpinned_in_use,
     project_versions,
+    pinned_release,
     read_pins,
     read_terms_pin,
     set_version,
@@ -75,7 +77,7 @@ def cmd_modality_version_list(args) -> None:
         editor = {n: editor_versions(n, project) for n in names if n != "terms"} if project else {}
         if project and "terms" in names:
             tags = versions["terms"]
-            editor["terms"] = {"versions": tags[::-1], "selected": read_terms_pin(project) or tags[-1]}
+            editor["terms"] = {"versions": tags[::-1], "selected": pinned_release(project)[0] or spec_fetch.shipped_tag()}
     except (ModalityVersionError, OSError) as exc:
         _fail(args, str(exc))
         return

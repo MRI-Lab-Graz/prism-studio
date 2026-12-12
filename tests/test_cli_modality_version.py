@@ -110,3 +110,13 @@ def test_read_only_project_exits_1_not_traceback(project, capsys, monkeypatch, f
         getattr(cmds, f"cmd_modality_version_{fn}")(args)
     assert exc.value.code == 1
     assert json.loads(capsys.readouterr().out)["success"] is False
+
+
+def test_list_terms_of_a_malformed_pin_names_the_shipped_terms(project, monkeypatch, capsys):
+    from src import spec_fetch
+
+    monkeypatch.setattr(spec_fetch, "available_tags", lambda: ["v1.5.30", "v1.5.32"])
+    monkeypatch.setattr(spec_fetch, "shipped_tag", lambda: "v1.5.30")
+    (project / "project.json").write_text(json.dumps({"TermsVersion": "garbage"}))
+    cmds.cmd_modality_version_list(_args(project, name="terms", json=True))
+    assert json.loads(capsys.readouterr().out)["editor"]["terms"]["selected"] == "v1.5.30"
