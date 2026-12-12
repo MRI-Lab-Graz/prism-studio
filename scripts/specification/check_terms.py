@@ -26,6 +26,9 @@ _SLUG = re.compile(r"^[a-z][a-z0-9-]{0,62}$")  # at most 63 characters per segme
 _CF_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _LOCAL_ID = re.compile(r"[a-z][a-z0-9-]{0,62}(\.[a-z][a-z0-9-]{0,62})?")  # <analyte>[.<specimen>]
 _STATUSES = ("official", "deprecated")
+# Column fields a resolved term supplies when the column does not set them. The one list: the
+# frozen-terms check and PRISM Studio's validator both read it.
+INHERITED_FIELDS = ("Units", "DataType", "MinValue", "MaxValue", "WarnMinValue", "WarnMaxValue", "Levels")
 
 
 _STRINGS = ("Level", "Label", "Description", "Parent", "SpecimenType", "Units", "CFStandardName", "Group")

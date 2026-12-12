@@ -81,7 +81,8 @@ BIOSAMPLE_RECOMMENDED_TECHNICAL = (
     "AssayKit",
 )
 
-# Column fields a resolved term supplies when the column does not set them.
+# Column fields a resolved term supplies when the column does not set them. The specification's
+# frozen-terms check reads the same list (check_terms.INHERITED_FIELDS); a test keeps both equal.
 TERM_INHERITED_FIELDS = (
     "Units", "DataType", "MinValue", "MaxValue", "WarnMinValue", "WarnMaxValue", "Levels",
 )

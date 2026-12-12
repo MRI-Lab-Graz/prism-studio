@@ -324,7 +324,8 @@
     "scripts/specification/check_mappings.py": "c75c01814eede82c5cb665f10f057ed70587989b0975e4abedf1f306f7c2b936",
     "scripts/specification/check_modalities.py": "801e4f35b9d9790f70f94b3e5bbf514ea3fd6df0a7b7e419584db2b635748bd6",
     "scripts/specification/check_schema_versions.py": "8d7c1611fb4403043a26d7d0191f9c488a695401e465d2c1b439b9559a43e843",
-    "scripts/specification/check_terms.py": "3bc2078fc8bdcc643f1f75ce9782f192d6610d697f95b31ad9a9101c30dd2660",
+    "scripts/specification/check_terms.py": "7893498d808fddf96f06bca75624a5ee2b9cc8d787474f055bfd6e6ac77814d7",
+    "scripts/specification/check_terms_frozen.py": "06e68b306d8a0cd355513b406894bab947bf90e495e1f57b485745a15838a777",
     "scripts/specification/entities_entry.schema.json": "644e8c4c85a3edd5189f9fec2e2c9402d6ff9fa5c263916b72e5f869cc1c396a",
     "scripts/specification/fingerprint.py": "fbb7e797ee1a369796df32a9610cfa07bbcf1926a60c0e72f6010398aae3680f",
     "scripts/specification/generate_schema_reference.py": "a303670cc17e222fa8a7c9c0a5310fe552cf98a85f1ecb784a800cb71d93a006",
@@ -335,5 +336,5 @@
     "scripts/specification/term_proposal.py": "809acebf280f7a57ed1e124c4a5cc2d97e614a7e82fbc4eba24eb95aa1fcd5d2"
   },
   "repository": "MRI-Lab-Graz/prism-specification",
-  "tag": "v1.5.31"
+  "tag": "v1.5.32"
 }
