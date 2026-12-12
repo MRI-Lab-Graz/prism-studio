@@ -6,7 +6,7 @@ ruff
 detect-secrets
 bandit
 mypy
-semgrep>=1.187.0
+semgrep>=1.188.0
 PyJWT>=2.13.0
 codespell
 pip-audit
