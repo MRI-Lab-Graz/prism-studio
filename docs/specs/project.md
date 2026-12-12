@@ -33,6 +33,7 @@ Generated from [`app/schemas/stable/project.schema.json`](../../app/schemas/stab
 | `SchemaVersions` | object | no | Schema version each modality is validated against in this project (written when the modality is first imported). |
 | `SchemaVersions.<^[a-z][a-z0-9]*$>` | string | no |  |
 | `SchemaVersions.<^[a-z][a-z0-9]*$>` | string | no |  |
+| `TermsVersionAcknowledged` | string | no | Obsolete, no longer written or read; accepted so older project.json files stay valid. |
 | `TermsVersion` | string | no | Release tag of prism-specification whose terms and mappings this project uses. Absent: the project follows the newest. |
 | `SchemaVersionsAcknowledged` | object | no | Latest schema version per modality the user has already been told about (so a newer version is announced once). |
 | `SchemaVersionsAcknowledged.<^[a-z][a-z0-9]*$>` | string | no |  |
