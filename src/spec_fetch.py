@@ -76,7 +76,7 @@ def extract(archive: Path, dest: Path) -> Path:
 def download(tag: str, dest: Path, timeout: float = 60) -> Path:
     """Download the tagged archive (https://github.com only) and return the extracted folder."""
     url = archive_url(tag)
-    with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310 - fixed https github.com URL
+    with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310  # nosec B310 - fixed https github.com URL
         data = response.read(_MAX_ARCHIVE + 1)
     if len(data) > _MAX_ARCHIVE:
         raise ValueError("archive is larger than 64 MB")
@@ -203,7 +203,7 @@ def fetch_release(tag: str, timeout: float = 60) -> Path:
 
 def list_tags(timeout: float = _TIMEOUT) -> list[str]:
     url = f"https://api.github.com/repos/{REPOSITORY}/git/matching-refs/tags/v"
-    with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310 - fixed https github.com URL
+    with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310  # nosec B310 - fixed https github.com URL
         refs = json.loads(response.read(_MAX_ARCHIVE))
     names = (ref["ref"].removeprefix("refs/tags/") for ref in refs)
     return sorted((n for n in names if _TAG.fullmatch(n)), key=_version)
