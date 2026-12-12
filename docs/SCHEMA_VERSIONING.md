@@ -38,12 +38,17 @@ converters), PRISM pins the then-current version in the project's
 
 New schema versions and terms of prism-specification are downloaded without a Studio release (at most once a day
 before a validation, or with `prism_tools.py spec update`). A download never changes what a project uses: the
-project keeps its pins until you switch. Besides the schema versions, `project.json` holds `TermsVersion`, the
-release whose terms and mappings the project reads. When a newer version exists, validation runs with the pinned
+project keeps its schema pins until you switch. When a newer schema version exists, validation runs with the pinned
 one and adds one note. A dataset without `project.json` is always validated with the versions shipped with Studio.
 A pinned version that cannot be found (offline on a new computer) gives a warning, and the shipped one is used.
 
-A new project gets `TermsVersion` with its first save; each modality's schema version is pinned by its first import.
+Terms are different: an official term only grows (its units, type, ranges and levels never change, it is never
+removed; a wrong one is deprecated and replaced), so a project follows the newest terms and mappings without a pin
+and without a note. To freeze them (a publication, a preregistration) pin a release with
+`modality-version set <project> terms <tag>`; `project.json` then holds `TermsVersion`, and the validation report
+says how to follow the specification again: `modality-version set <project> terms latest`.
+
+Each modality's schema version is pinned by its first import.
 
 Decide with the command line:
 

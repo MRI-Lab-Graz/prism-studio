@@ -68,12 +68,14 @@ export function initVersionsCard({ fetchWithApiFallback }) {
             const select = document.createElement('select');
             select.className = 'form-select form-select-sm';
             select.id = id;
-            if (!row.pinned) select.add(new Option(`not pinned (uses ${row.newest})`, ''));
+            if (!row.pinned || row.name === 'terms') select.add(new Option(`not pinned (uses ${row.newest})`, ''));
             else if (!row.versions.includes(row.selected)) select.add(new Option(`${row.selected} (not available)`, row.selected));
             [...row.versions].reverse().forEach((version) => select.add(new Option(version, version)));
             select.value = row.pinned ? row.selected : '';
             select.addEventListener('change', () => {
-                if (select.value) send({ name: row.name, version: select.value }, `${row.name}: now ${select.value}`);
+                // unpinned terms follow the specification: the command's word for that is "latest"
+                const version = select.value || (row.name === 'terms' && row.pinned ? 'latest' : '');
+                if (version) send({ name: row.name, version }, `${row.name}: now ${version}`);
             });
             const picker = document.createElement('div');
             picker.className = 'col-sm-4';

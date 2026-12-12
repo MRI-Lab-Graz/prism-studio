@@ -2512,9 +2512,9 @@ def build_prism_tools_parsers(
         "status": "Show pinned versions and available updates",
         "list": "List the available versions of one or all modalities",
         "pin": "Pin modalities (default: those present in the project)",
-        "update": "Move one modality to the latest version (pins it if it has no pin); refuses while a template fails it",
+        "update": "Move one modality to the latest version (pins it if it has no pin; for 'terms': follow the newest again); refuses while a template fails it",
         "ensure": "Pin the latest version of every modality in use that has no pin (what Studio does on project open)",
-        "freeze": "Keep one modality at its pinned version",
+        "freeze": "Keep one modality at its pinned version (not for terms: they are not announced)",
         "set": "Switch one modality or 'terms' to any available version, older or newer",
     }
     for mv_name, mv_help in mv_actions.items():
@@ -2529,7 +2529,7 @@ def build_prism_tools_parsers(
         if mv_name in ("update", "freeze", "set"):
             mv_parser.add_argument("name", help="Modality name, or 'terms'")
         if mv_name == "set":
-            mv_parser.add_argument("version", help="X.Y.Z, or a release tag vX.Y.Z for terms")
+            mv_parser.add_argument("version", help="X.Y.Z, or for terms a release tag vX.Y.Z or 'latest' (follow the newest, no pin)")
         if mv_name == "update":
             mv_parser.add_argument(
                 "--check", action="store_true",

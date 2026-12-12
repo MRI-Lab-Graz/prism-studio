@@ -182,12 +182,6 @@ def read_terms_pin(project_root) -> str | None:
     return tag if isinstance(tag, str) and TAG_RE.fullmatch(tag) else None
 
 
-def new_project_pins() -> dict[str, str]:
-    """What a new project.json starts with: the newest terms. Schemas are pinned by the first import."""
-    newest = _newest_tag()
-    return {"TermsVersion": newest} if newest else {}
-
-
 def pinned_release(project_root) -> tuple[str | None, str]:
     """(tag, problem) of the terms and mappings a project reads; tag None means the shipped ones."""
     data = _read_project(project_root)
@@ -232,11 +226,13 @@ def _write_pins(project_root, pins: dict[str, str], acknowledged: dict[str, str]
     _write_project(project_root, change)
 
 
-def _write_terms_pin(project_root, tag: str, acknowledged: str | None = None) -> None:
+def _write_terms_pin(project_root, tag: str | None) -> None:
+    """Pin the terms to a release tag; None removes the pin (the project follows the newest terms)."""
     def change(data):
-        data["TermsVersion"] = tag
-        if acknowledged:
-            data["TermsVersionAcknowledged"] = acknowledged
+        if tag:
+            data["TermsVersion"] = tag
+        else:
+            data.pop("TermsVersion", None)
 
     _write_project(project_root, change)
 
@@ -300,18 +296,19 @@ def pending_updates(project_root, schema_dir=None) -> list[tuple[str, str, str]]
             continue
         if parse_version(latest) > parse_version(pinned) and acknowledged.get(name) != latest:
             out.append((name, pinned, latest))
-    terms, newest = read_terms_pin(project_root), _newest_tag()
-    if terms and newest and spec_fetch._version(newest) > spec_fetch._version(terms):
-        if (_read_project(project_root) or {}).get("TermsVersionAcknowledged") != newest:
-            out.append(("terms", terms, newest))
-    return out
+    return out  # terms only grow (see the terms design note): a newer term release is never a decision
 
 
-def _newest_tag() -> str | None:
-    try:
-        return spec_fetch.newest_tag()
-    except (spec_fetch.SpecFetchError, OSError):
-        return None
+def terms_pin_note(project_root) -> list[str]:
+    """One note for a project whose terms are frozen to a release, saying how to follow the specification again."""
+    pinned = read_terms_pin(project_root)
+    if not pinned:
+        return []
+    return [
+        f"The terms of this project are pinned to {pinned} (project.json), so newer terms are not used. "
+        f'To follow the specification again: python prism_tools.py modality-version set "{project_root}" terms latest '
+        "(Studio: Versions on the Project page)."
+    ]
 
 
 def terms_versions() -> list[str]:
@@ -341,10 +338,10 @@ def check_update(project_root, name: str, schema_dir=None, target: str | None = 
     from src.constants import SUPPORTED_MODALITIES
     from src.template_validate import validate_template_document
 
-    if name == "terms":  # no template depends on the term version
+    if name == "terms":  # no template depends on the term version; "latest" is no pin at all
         tags = terms_versions()
-        target = target or tags[-1]
-        if target not in tags:
+        target = target or "latest"
+        if target != "latest" and target not in tags:
             raise ModalityVersionError(f"terms has no version {target}; available: {', '.join(tags)}")
         return {"modality": name, "pinned": read_terms_pin(project_root), "target": target, "templates": [], "ok": True}
     versions = available_versions(name, schema_dir)  # also validates the name
@@ -397,7 +394,7 @@ def update_modality(project_root, name: str, schema_dir=None, target: str | None
 
     report = check_update(project_root, name, schema_dir, target)
     if name == "terms":
-        _write_terms_pin(project_root, report["target"])
+        _write_terms_pin(project_root, None if report["target"] == "latest" else report["target"])
         return report["target"]
     if not report["ok"]:
         raise ModalityVersionError(
@@ -446,25 +443,12 @@ def pin_unpinned_in_use(project_root, schema_dir=None) -> dict:
             "(Studio: Versions on the Project page)."
         )
     lines += [f"{n} has no SchemaVersion and could not be pinned:\n{m}" for n, m in blocked.items()]
-    terms = None
-    newest = _newest_tag()
-    if (in_use or pins) and newest and "TermsVersion" not in (_read_project(project_root) or {}):
-        try:
-            _write_terms_pin(project_root, newest)
-            terms = newest
-            lines.append(f"TermsVersion was not set in project.json, so the newest was pinned: {newest}.")
-        except (ModalityVersionError, OSError) as exc:
-            lines.append(f"TermsVersion could not be pinned: {exc}")
-    return {"pinned": pinned, "blocked": blocked, "terms": terms, "notice": "\n".join(lines)}
+    return {"pinned": pinned, "blocked": blocked, "notice": "\n".join(lines)}
 
 
 def freeze_modality(project_root, name: str, schema_dir=None) -> str:
     if name == "terms":
-        pinned = read_terms_pin(project_root)
-        if not pinned:
-            raise ModalityVersionError("terms are not pinned in this project; pin them: modality-version set <project> terms <tag>")
-        _write_terms_pin(project_root, pinned, acknowledged=terms_versions()[-1])
-        return pinned
+        raise ModalityVersionError("terms have no newer-version note to end; pin a release with: modality-version set <project> terms <tag>")
     pins, acknowledged = read_pins(project_root)
     _require_pinned(name, pins)
     acknowledged[name] = current_version(name, schema_dir)

@@ -18,7 +18,7 @@ from jsonschema import validate, ValidationError
 from schema_manager import load_all_schemas
 import src.spec_fetch as spec_fetch
 from src.modality_versions import (
-    ModalityVersionError, format_pending_hint, pending_updates, unavailable_pins,
+    ModalityVersionError, format_pending_hint, pending_updates, terms_pin_note, unavailable_pins,
 )
 from src.term_registry import project_terms
 from src.specification import Specification, current_specification, load_specification, use_specification
@@ -218,11 +218,10 @@ def _validate_dataset(
         for term_id in spec.ignored_local
     )
     # only for pins this run really uses (not overridden by --schema-version / --modality-version)
-    in_use = [
-        u for u in pending_updates(root_dir)
-        if (u[0] == "terms" and not spec.pin_problems) or (schema_sources or {}).get(u[0]) == "project.json"
-    ]
+    in_use = [u for u in pending_updates(root_dir) if (schema_sources or {}).get(u[0]) == "project.json"]
     issues.extend(("INFO", note) for note in format_pending_hint(os.path.abspath(root_dir), in_use))
+    if not spec.pin_problems:
+        issues.extend(("INFO", note) for note in terms_pin_note(os.path.abspath(root_dir)))
     project_arg = f'--project "{os.path.abspath(root_dir)}"'
     issues.extend(
         (
