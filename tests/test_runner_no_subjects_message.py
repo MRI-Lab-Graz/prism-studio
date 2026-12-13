@@ -123,3 +123,24 @@ def test_flat_study_with_only_bids_owned_data_has_its_subject(tmp_path, monkeypa
 
     assert not [i for i in issues if "No subjects found" in i[1]]
     assert stats.subjects == {"sub-01"}
+
+
+@pytest.mark.parametrize("folder, annexed", [("pet", False), ("anat", True)])
+def test_any_file_or_annex_link_in_a_subject_folder_is_subject_data(tmp_path, folder, annexed):
+    """pet/, meg/ ... are not counted in the statistics, nor are links without content."""
+    root = _dataset(tmp_path, participants=["participants.tsv"])
+    data = root / "sub-01" / folder
+    data.mkdir(parents=True)
+    (data / ".DS_Store").write_text("")
+    assert len(_no_subject_errors(root)) == 1
+
+    file = data / f"sub-01_{folder}.nii.gz"
+    if annexed:
+        try:
+            file.symlink_to(tmp_path / "not-fetched")
+        except OSError:
+            pytest.skip("symlinks not available")
+    else:
+        file.write_bytes(b"")
+
+    assert _no_subject_errors(root) == []
