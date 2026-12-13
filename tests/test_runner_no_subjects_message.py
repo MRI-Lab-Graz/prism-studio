@@ -109,3 +109,17 @@ def test_rows_without_folder_are_prescreening_and_raise_no_warning(tmp_path):
     (tmp_path / "sub-01").mkdir()
 
     assert _check_participants_subject_alignment(str(tmp_path)) == []
+
+
+@pytest.mark.parametrize("folder", ["beh", "anat"])
+def test_flat_study_with_only_bids_owned_data_has_its_subject(tmp_path, monkeypatch, folder):
+    monkeypatch.setattr("src.runner._run_bids_validator", lambda *a, **k: [])
+    root = _dataset(tmp_path, participants=["participants.tsv"])
+    data = root / "sub-01" / folder
+    data.mkdir(parents=True)
+    (data / "sub-01_task-stroop_beh.tsv").write_text("response_time\n0.54\n")
+
+    issues, stats = validate_dataset(str(root), run_bids=True, run_prism=True)
+
+    assert not [i for i in issues if "No subjects found" in i[1]]
+    assert stats.subjects == {"sub-01"}

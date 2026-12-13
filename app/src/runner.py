@@ -915,6 +915,12 @@ def _validate_subject(
                 # standalone procedure scan this replaces.
                 stats.disk_sessions.add(item)
             elif run_bids and item in spec.bids_modalities and item != "func":
+                # BIDS checks these files; still count them, as _validate_session does.
+                child_entries = _scan_dir(item_path, validator._dir_cache)
+                _count_modality_files(
+                    filter_system_files(list(child_entries)),
+                    child_entries, subject_id, None, item, stats,
+                )
                 continue
 
             # The retired-folder hint wins over "Empty directory" (even if empty).
