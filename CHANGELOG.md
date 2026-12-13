@@ -7,12 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.27.1] - 2026-12-13
+
+### Changed
+- **Terms follow the newest specification release; they are no longer pinned by default.** An official term only
+  grows, so new and opened projects get no `TermsVersion` and there is no note about newer terms. To freeze them, use
+  `modality-version set <project> terms <tag>`; `... terms latest` removes the pin. Existing pins stay, and a pinned
+  project gets one note when a newer release exists.
+
+### Added
+- **Specification v1.5.32** with 15 new biometrics terms: leg length and the Y-Balance test (anterior,
+  posteromedial, posterolateral, composite), each also for the left and right side.
+
 ### Fixed
-- **A study without session folders no longer fails with "No subjects found"** when its subjects only have data
-  that the BIDS validator checks. Any file in a data folder now counts as subject data, also in `pet/`, `meg/`,
-  ... and a DataLad file whose content has not been downloaded. Without session folders, files in `anat/`, `beh/`,
-  `dwi/`, `fmap/` and `eeg/` are now counted in the statistics too, so consistency warnings (for example "Missing
-  task") can appear there, as in studies with sessions.
+- **A dataset is no longer rejected with "No subjects found" although its subjects have data.** This hit studies
+  without session folders that only hold `anat/`, `beh/` or other data the BIDS validator checks, studies with only
+  `pet/`, `meg/`, `perf/`, ... and DataLad datasets whose files have not been downloaded. Misplaced files and empty
+  subject folders are still reported, now saying that the `sub-*` folders hold no data.
+- **Flat studies count their `anat/`, `beh/`, `dwi/`, `fmap/` and `eeg/` files in the statistics.** Consistency
+  warnings (for example "Missing task") can therefore appear there, as in studies with sessions.
+- `modality-version list` no longer names the newest terms for a project with a malformed `TermsVersion`.
 
 ## [1.27.0] - 2026-12-11
 
