@@ -125,7 +125,10 @@ def test_flat_study_with_only_bids_owned_data_has_its_subject(tmp_path, monkeypa
     assert stats.subjects == {"sub-01"}
 
 
-@pytest.mark.parametrize("folder, annexed", [("pet", False), ("anat", True)])
+@pytest.mark.parametrize(
+    "folder, annexed",
+    [("pet", False), ("perf", False), ("mrs", False), ("emg", False), ("anat", True)],
+)
 def test_any_file_or_annex_link_in_a_subject_folder_is_subject_data(tmp_path, folder, annexed):
     """pet/, meg/ ... are not counted in the statistics, nor are links without content."""
     root = _dataset(tmp_path, participants=["participants.tsv"])
@@ -142,5 +145,37 @@ def test_any_file_or_annex_link_in_a_subject_folder_is_subject_data(tmp_path, fo
             pytest.skip("symlinks not available")
     else:
         file.write_bytes(b"")
+
+    assert _no_subject_errors(root) == []
+
+
+@pytest.mark.parametrize(
+    "file",
+    ["surveys/sub-01_task-x_survey.tsv", ".git/HEAD", ".datalad/config", ".gitattributes"],
+)
+def test_files_outside_data_folders_are_not_subject_data(tmp_path, file):
+    """A misspelled folder or DataLad bookkeeping must not hide that nothing is validated."""
+    root = _dataset(tmp_path, participants=["participants.tsv"])
+    target = root / "sub-01" / file
+    target.parent.mkdir(parents=True)
+    target.write_text("a\n1\n")
+
+    errors = _no_subject_errors(root)
+
+    assert len(errors) == 1
+    assert "no sub-* folders" not in errors[0]  # the folder is there, it just holds no data
+
+
+@pytest.mark.parametrize("link", ["sub-01/pet", "sub-01/ses-01/pet"])
+def test_data_in_a_linked_data_folder_is_subject_data(tmp_path, link):
+    store = tmp_path / "store"
+    (store / "run.ds").mkdir(parents=True)  # directory-format data counts too
+    (store / "run.ds" / "data").write_text("x")
+    root = _dataset(tmp_path, participants=["participants.tsv"])
+    (root / link).parent.mkdir(parents=True)
+    try:
+        (root / link).symlink_to(store, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks not available")
 
     assert _no_subject_errors(root) == []

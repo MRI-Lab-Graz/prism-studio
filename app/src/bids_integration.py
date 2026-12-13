@@ -8,13 +8,16 @@ import os
 from src.specification import current_specification
 
 # Standard BIDS modalities (folders)
-# Based on BIDS Specification v1.9.0
+# Based on BIDS Specification v1.11
 STANDARD_BIDS_FOLDERS = {
     "anat",
     "func",
     "dwi",
     "fmap",  # MRI
+    "perf",
+    "mrs",
     "beh",  # Behavior
+    "emg",
     "eeg",
     "ieeg",
     "meg",  # Electrophysiology

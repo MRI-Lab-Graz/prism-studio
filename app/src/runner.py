@@ -28,7 +28,7 @@ from citation_cff import validate_citation_cff_file
 from cross_platform import normalize_path
 from stats import DatasetStats
 from system_files import filter_system_files
-from bids_integration import check_and_update_bidsignore
+from bids_integration import STANDARD_BIDS_FOLDERS, check_and_update_bidsignore
 from bids_validator import run_bids_validator as _run_bids_validator_cli
 
 # Add current directory to path for imports
@@ -505,16 +505,15 @@ def _validate_dataset(
 
         issues.extend(check_bids_uris(root_dir, lambda folder: _scan_dir(folder, validator._dir_cache)))
 
-    # If no sub-* folder holds anything, this usually means the user pointed
+    # If no sub-* folder holds data, this usually means the user pointed
     # the validator at the wrong directory (or the dataset is empty).
     # Treat this as an error so users get a non-zero exit status.
     # A metadata-only project (dataset_description.json, no participants.*) is valid.
-    # Asked of the disk, not of the statistics: those hold neither pet/, meg/ ... nor
-    # git-annex links without content.
-    if run_prism and not stats.subjects and _subjects_expected(root_dir) and not any(
-        filter_system_files(files)
-        for _, path in subject_dirs
-        for _, _, files in os.walk(path)
+    if (
+        run_prism
+        and not stats.subjects
+        and _subjects_expected(root_dir)
+        and not _has_subject_data(subject_dirs)
     ):
         issues.append(("ERROR", _no_subjects_message(root_dir), root_dir))
 
@@ -657,6 +656,24 @@ def _has_subject_dirs(root_dir: str) -> bool:
     )
 
 
+def _has_subject_data(subject_dirs) -> bool:
+    """True when a data folder of any subject, with or without ses-*, holds a file or link.
+
+    Asked of the disk: the statistics hold neither pet/, meg/ ... nor git-annex links
+    without content. Other folders (.git, .datalad, a misspelled one) are not data.
+    """
+    spec = current_specification()
+    names = set(spec.modality_patterns) | set(spec.bids_modalities) | STANDARD_BIDS_FOLDERS
+    return any(
+        filter_system_files(files)
+        for _, subject_dir in subject_dirs
+        for pattern in ("*", "ses-*/*")
+        for folder in Path(subject_dir).glob(pattern)
+        if folder.name in names
+        for _, _, files in os.walk(folder)
+    )
+
+
 def _subjects_expected(root_dir: str) -> bool:
     """False only for a metadata-only project: dataset_description.json and no participants.*.
 
@@ -668,13 +685,18 @@ def _subjects_expected(root_dir: str) -> bool:
 
 
 def _no_subjects_message(root_dir: str) -> str:
-    """Message for a dataset without any sub-* folders.
+    """Message for a dataset without any subject data.
 
     Keeps the "No subjects found in dataset" prefix (matched by issue-code
     inference). If participants.tsv already lists people, say so: the real
     situation is "participants registered, no data imported yet", not a
     mismatch between the two.
     """
+    if _has_subject_dirs(root_dir):
+        return (
+            "No subjects found in dataset: the sub-* folders hold no files in a data "
+            "folder such as anat/, beh/ or survey/."
+        )
     message = "No subjects found in dataset (no sub-* folders)."
     participants_path = Path(root_dir) / "participants.tsv"
     try:

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A study without session folders no longer fails with "No subjects found"** when its subjects only have data
-  that the BIDS validator checks. Any file in a `sub-*` folder now counts as subject data, also in `pet/`, `meg/`,
+  that the BIDS validator checks. Any file in a data folder now counts as subject data, also in `pet/`, `meg/`,
   ... and a DataLad file whose content has not been downloaded. Without session folders, files in `anat/`, `beh/`,
   `dwi/`, `fmap/` and `eeg/` are now counted in the statistics too, so consistency warnings (for example "Missing
   task") can appear there, as in studies with sessions.
