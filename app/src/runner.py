@@ -505,11 +505,17 @@ def _validate_dataset(
 
         issues.extend(check_bids_uris(root_dir, lambda folder: _scan_dir(folder, validator._dir_cache)))
 
-    # If no subjects were discovered, this usually means the user pointed
+    # If no sub-* folder holds anything, this usually means the user pointed
     # the validator at the wrong directory (or the dataset is empty).
     # Treat this as an error so users get a non-zero exit status.
     # A metadata-only project (dataset_description.json, no participants.*) is valid.
-    if run_prism and len(stats.subjects) == 0 and _subjects_expected(root_dir):
+    # Asked of the disk, not of the statistics: those hold neither pet/, meg/ ... nor
+    # git-annex links without content.
+    if run_prism and not stats.subjects and _subjects_expected(root_dir) and not any(
+        filter_system_files(files)
+        for _, path in subject_dirs
+        for _, _, files in os.walk(path)
+    ):
         issues.append(("ERROR", _no_subjects_message(root_dir), root_dir))
 
     # PRISM707 is a PRISM code: report it in every mode, not only next to the BIDS run
