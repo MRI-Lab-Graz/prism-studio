@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A study without session folders no longer fails with "No subjects found"** when its subjects only have data
+  that the BIDS validator checks (`anat/`, `beh/`, `dwi/`, ...). These files are now counted in the statistics too.
+
 ## [1.27.0] - 2026-12-11
 
 ### Added
