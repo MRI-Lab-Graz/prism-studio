@@ -1,6 +1,6 @@
 # Winter project: from raw survey export to an anonymized SPSS file
 
-**Hand-in deadline:** [date]  
+**Hand-in deadline:** Thursday, 7 January 2027, 23:59  
 **Time needed:** about 6 hours. Spread it over the break. The tasks build on each other, so do them in order.
 
 You will take a study through the whole PRISM workflow:
@@ -17,7 +17,7 @@ You will take a study through the whole PRISM workflow:
 
 Everyone works with the same invented study, so results can be compared. You work with your own data later in the class.
 
-All files are in the attached folder:
+All files are in the folder [`examples/winter_course/raw_data/`](raw_data/), which is also in the source ZIP you download below:
 
 - `winter_study.csv`: the raw survey export (200 students, 3 timepoints)
 - `survey_import_template.xlsx`: the empty Excel template
