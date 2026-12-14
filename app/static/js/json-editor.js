@@ -13,7 +13,11 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     const sharedApiModuleUrl = new URL('./shared/api.js', jsonEditorScriptUrl).href;
     const pathPickerModuleUrl = new URL('./shared/path-picker.js', jsonEditorScriptUrl).href;
-    const { findDuplicateKey } = await import(new URL('./shared/json-duplicates.js', jsonEditorScriptUrl).href);
+    // Not awaited here: nothing may be awaited before the listeners below are attached,
+    // or a file chosen or a button clicked in that gap is silently lost.
+    let findDuplicateKey;
+    const duplicatesReady = import(new URL('./shared/json-duplicates.js', jsonEditorScriptUrl).href)
+        .then(module => { findDuplicateKey = module.findDuplicateKey; });
     // JSON.parse keeps the last of two equal keys without a word: refuse instead.
     const parseJsonText = text => {
         const dup = findDuplicateKey(text);
@@ -78,13 +82,6 @@ document.addEventListener('DOMContentLoaded', async function() {
         return browseSaveFileWithFallbackPromise;
     }
 
-    if (fromProject && autoloadFile) {
-        fileOpenCard.style.display = 'none';
-        editorSection.style.display = 'block';
-        editorFileName.textContent = autoloadFile + '.json';
-        await loadFileFromProject(autoloadFile);
-    }
-
     // Open file button: use the native/in-app file picker (starting in the current
     // project's folder). No custom `fallback` here -- omitting it lets the shared
     // picker fall back to its own in-app directory browser (which still honors
@@ -145,6 +142,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     async function openJsonFile(file) {
         try {
             const content = await file.text();
+            await duplicatesReady;
             const jsonData = parseJsonText(content);
             await showJsonEditor(jsonData, file.name);
         } catch (e) {
@@ -345,6 +343,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     // Render the JSON data as an editable form
     async function renderJSONForm(jsonData, filePath) {
+        await duplicatesReady; // saving what is rendered here parses it again
         const formContainer = document.getElementById('formContainer');
         try {
             window.currentFilePath = filePath;
@@ -553,5 +552,12 @@ document.addEventListener('DOMContentLoaded', async function() {
         alert.querySelector('.alert-message').textContent = message;
         alertContainer.appendChild(alert);
         if (type !== 'danger') setTimeout(() => { if (alert.parentNode) alert.remove(); }, 5000);
+    }
+
+    if (fromProject && autoloadFile) {
+        fileOpenCard.style.display = 'none';
+        editorSection.style.display = 'block';
+        editorFileName.textContent = autoloadFile + '.json';
+        await loadFileFromProject(autoloadFile);
     }
 });
