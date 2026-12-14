@@ -210,3 +210,16 @@ def test_a_key_twice_in_one_object_is_refused_and_the_file_stays_as_it_was(app_p
 
     expect(app_page.locator("#alertContainer .alert-danger")).to_contain_text('"Timepoint" appears twice')
     assert (project / "dataset_description.json").read_text(encoding="utf-8") == before
+
+
+def test_a_file_chosen_before_the_page_finished_loading_is_still_opened(app_page, studio_url, tmp_path):
+    other = tmp_path / "task-rest_beh.json"
+    other.write_text(json.dumps({"TaskName": "rest"}))
+    held = []
+    app_page.route("**/json-duplicates.js*", lambda route: held.append(route))
+    app_page.goto(f"{studio_url}/editor/")
+
+    app_page.locator("#jsonFileInput").set_input_files(other)
+    held[0].continue_()
+
+    expect(app_page.locator("#editorFileName")).to_have_text("task-rest_beh.json")
