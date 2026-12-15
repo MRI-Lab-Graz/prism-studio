@@ -125,6 +125,8 @@ DATALAD_EXPORT_STEP_TIMEOUT_SECONDS = 60 * 60
 DATALAD_DOCS_URL = "https://www.datalad.org/"
 DATALAD_INSTALL_HINT = install_hint()
 DATALAD_TEXT_POLICY_REQUIRED_LINES = (
+    "*.bval annex.largefiles=nothing",
+    "*.bvec annex.largefiles=nothing",
     "*.cfg annex.largefiles=nothing",
     "*.csv annex.largefiles=nothing",
     "*.ini annex.largefiles=nothing",
@@ -3977,7 +3979,7 @@ git push -u origin main
 
         try:
             process = subprocess.run(
-                [datalad_executable, "create", "--force"],
+                [datalad_executable, "create", "-c", "text2git", "--force"],
                 cwd=str(project_path),
                 capture_output=True,
                 text=True,
@@ -5032,6 +5034,8 @@ git push -u origin main
         create_command = [
             datalad_executable,
             "create",
+            "-c",
+            "text2git",
             "-d",
             ".",
             "--force",
@@ -5176,6 +5180,8 @@ git push -u origin main
         create_command = [
             datalad_executable,
             "create",
+            "-c",
+            "text2git",
             "-d",
             ".",
             "--force",
@@ -6275,7 +6281,7 @@ git push -u origin main
         for dataset_root in self._iter_datalad_dataset_roots(project_path):
             try:
                 find_process = subprocess.run(
-                    [git_executable, "-C", str(dataset_root), "annex", "find", "--anything"],
+                    [git_executable, "-C", str(dataset_root), "annex", "find"],  # downloaded files only
                     capture_output=True,
                     text=True,
                     check=False,
@@ -6316,6 +6322,21 @@ git push -u origin main
             if unannex_process.returncode != 0:
                 detail = (unannex_process.stderr or unannex_process.stdout or "").strip()
                 result["errors"].append(f"{dataset_root}: {detail or 'git annex unannex failed'}")
+                continue
+
+            # git-annex recognises a file it knows (inode, size, time) and puts it back into the
+            # annex on the next `git add`, whatever .gitattributes says. A rewritten file is new to it.
+            try:
+                for rel in matched_paths:
+                    path = dataset_root / rel
+                    # A random, new name: a fixed one could be a link planted in the dataset.
+                    handle, fresh = tempfile.mkstemp(dir=path.parent, suffix=".prism-tmp")
+                    os.close(handle)
+                    shutil.copyfile(path, fresh)
+                    shutil.copymode(path, fresh)
+                    os.replace(fresh, path)
+            except OSError as exc:
+                result["errors"].append(f"{dataset_root}: rewriting failed ({exc})")
                 continue
 
             for rel in matched_paths:

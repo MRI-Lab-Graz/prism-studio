@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`.bval` and `.bvec` files are kept in Git, not git-annex**, so DWI gradient tables can be read in every clone.
+  New DataLad datasets, subject datasets included, also keep all other text files in Git (`text2git`). For an
+  existing dataset, use *Save DataLad Snapshot* on a computer that has the files: it moves them into Git
+  (before, DataLad could put them straight back into git-annex). Files that are not downloaded are left as they are.
+
 ## [1.27.1] - 2026-12-13
 
 ### Changed

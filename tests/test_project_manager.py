@@ -348,9 +348,9 @@ class TestProjectManager(unittest.TestCase):
             self.assertTrue(result.get("datalad", {}).get("initialized"))
             self.assertTrue(result.get("datalad", {}).get("saved"))
             commands = [call.args[0] for call in mock_run.call_args_list]
-            self.assertIn(["/usr/bin/datalad", "create", "--force"], commands)
+            self.assertIn(["/usr/bin/datalad", "create", "-c", "text2git", "--force"], commands)
             self.assertIn(
-                ["/usr/bin/datalad", "create", "-d", ".", "--force", "derivatives"],
+                ["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "derivatives"],
                 commands,
             )
             self.assertIn(
@@ -427,10 +427,10 @@ class TestProjectManager(unittest.TestCase):
         self.assertEqual(result.get("subdataset_failures"), [])
         self.assertEqual(
             mock_run.call_args_list[0].args[0],
-            ["/usr/bin/datalad", "create", "--force"],
+            ["/usr/bin/datalad", "create", "-c", "text2git", "--force"],
         )
         commands = [call.args[0] for call in mock_run.call_args_list]
-        self.assertIn(["/usr/bin/datalad", "create", "-d", ".", "--force", "derivatives"], commands)
+        self.assertIn(["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "derivatives"], commands)
         self.assertIn(
             [
                 "/usr/bin/datalad",
@@ -439,7 +439,7 @@ class TestProjectManager(unittest.TestCase):
             ],
             commands,
         )
-        self.assertIn(["/usr/bin/datalad", "create", "-d", ".", "--force", "sub-001"], commands)
+        self.assertIn(["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "sub-001"], commands)
         self.assertIn(
             [
                 "/usr/bin/datalad",
@@ -448,7 +448,7 @@ class TestProjectManager(unittest.TestCase):
             ],
             commands,
         )
-        self.assertIn(["/usr/bin/datalad", "create", "-d", ".", "--force", "sub-002"], commands)
+        self.assertIn(["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "sub-002"], commands)
         self.assertIn(
             [
                 "/usr/bin/datalad",
@@ -499,7 +499,7 @@ class TestProjectManager(unittest.TestCase):
         self.assertEqual(result.get("subdataset_failures"), [])
         self.assertEqual(result.get("subdatasets_remaining_count"), 0)
         commands = [call.args[0] for call in mock_run.call_args_list]
-        self.assertIn(["/usr/bin/datalad", "create", "-d", ".", "--force", "sub-172"], commands)
+        self.assertIn(["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "sub-172"], commands)
 
     @patch("src.project_manager.subprocess.run")
     @patch("src.project_manager.shutil.which")
@@ -650,7 +650,7 @@ class TestProjectManager(unittest.TestCase):
             ],
             popen_commands,
         )
-        self.assertNotIn(["/usr/bin/datalad", "create", "--force"], commands)
+        self.assertNotIn(["/usr/bin/datalad", "create", "-c", "text2git", "--force"], commands)
 
     @patch("src.project_manager.ProjectManager._run_datalad_save")
     @patch("src.project_manager.ProjectManager._create_nested_subdatasets")
@@ -1163,7 +1163,7 @@ class TestProjectManager(unittest.TestCase):
         self.assertEqual(result.get("subdatasets_remaining_count"), 1)
         self.assertEqual(
             mock_run.call_args_list[0].args[0],
-            ["/usr/bin/datalad", "create", "-d", ".", "--force", "sub-001"],
+            ["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "sub-001"],
         )
         self.assertEqual(len(mock_run.call_args_list), 2)
 
@@ -1204,7 +1204,7 @@ class TestProjectManager(unittest.TestCase):
         self.assertEqual(result.get("subdatasets_created"), ["sub-001"])
         commands = [call.args[0] for call in mock_run.call_args_list]
         self.assertIn(
-            ["/usr/bin/datalad", "create", "-d", ".", "--force", "sub-001"],
+            ["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "sub-001"],
             commands,
         )
 
@@ -1266,7 +1266,7 @@ class TestProjectManager(unittest.TestCase):
         self.assertEqual(result.get("subdataset_failures"), [])
         self.assertEqual(
             mock_run.call_args_list[0].args[0],
-            ["/usr/bin/datalad", "create", "-d", ".", "--force", "sub-053"],
+            ["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "sub-053"],
         )
 
     def test_iter_nested_dataset_paths_includes_rawdata_subjects_for_parent_project(self):
@@ -1701,7 +1701,7 @@ class TestProjectManager(unittest.TestCase):
 
         self.assertTrue(result.get("success"), result)
         commands = [call.args[0] for call in mock_run.call_args_list]
-        self.assertIn(["/usr/bin/datalad", "create", "--force"], commands)
+        self.assertIn(["/usr/bin/datalad", "create", "-c", "text2git", "--force"], commands)
         self.assertIn(
             ["/usr/bin/datalad", "save", "--message=Enable DataLad for PRISM project"],
             commands,
@@ -1999,7 +1999,7 @@ class TestProjectManager(unittest.TestCase):
             1,
         )
         commands = [call.args[0] for call in mock_run.call_args_list]
-        self.assertIn(["/usr/bin/datalad", "create", "-d", ".", "--force", "sub-172"], commands)
+        self.assertIn(["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "sub-172"], commands)
         self.assertIn(
             [
                 "/usr/bin/datalad",
@@ -2054,7 +2054,7 @@ class TestProjectManager(unittest.TestCase):
             ["derivatives"],
         )
         commands = [call.args[0] for call in mock_run.call_args_list]
-        self.assertIn(["/usr/bin/datalad", "create", "-d", ".", "--force", "derivatives"], commands)
+        self.assertIn(["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "derivatives"], commands)
         self.assertIn(
             [
                 "/usr/bin/datalad",
@@ -2479,7 +2479,7 @@ class TestProjectManager(unittest.TestCase):
             commands,
         )
         self.assertIn(
-            ["/usr/bin/datalad", "create", "-d", ".", "--force", "derivatives"],
+            ["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "derivatives"],
             commands,
         )
 
@@ -2537,7 +2537,7 @@ class TestProjectManager(unittest.TestCase):
             commands,
         )
         self.assertIn(
-            ["/usr/bin/datalad", "create", "-d", ".", "--force", "sub-020"],
+            ["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "sub-020"],
             commands,
         )
 
@@ -2644,7 +2644,7 @@ class TestProjectManager(unittest.TestCase):
             commands,
         )
         self.assertIn(
-            ["/usr/bin/datalad", "create", "-d", ".", "--force", "sub-013"],
+            ["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "sub-013"],
             commands,
         )
 
@@ -2695,7 +2695,7 @@ class TestProjectManager(unittest.TestCase):
             commands,
         )
         self.assertNotIn(
-            ["/usr/bin/datalad", "create", "-d", ".", "--force", "sub-035"],
+            ["/usr/bin/datalad", "create", "-c", "text2git", "-d", ".", "--force", "sub-035"],
             commands,
         )
 

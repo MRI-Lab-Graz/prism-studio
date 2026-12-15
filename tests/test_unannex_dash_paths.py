@@ -14,6 +14,9 @@ import src.project_manager as pm
 def test_unannex_command_puts_paths_after_double_dash(tmp_path, monkeypatch):
     manager = pm.ProjectManager()
     calls = []
+    (tmp_path / "sub-01").mkdir()  # what unannex leaves behind: real files
+    for name in ("-f.tsv", "sub-01/a.tsv"):
+        (tmp_path / name).write_text("a\n")
 
     def fake_run(cmd, **kwargs):
         calls.append(cmd)
