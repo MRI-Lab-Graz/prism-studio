@@ -136,3 +136,13 @@ def test_panel_without_level_terms_removes_the_old_ones():
     merged, _ = merge_neurobagel_schema_for_columns(base, new, ["education"])
 
     assert "Levels" not in merged["education"]["Annotations"]
+
+
+def test_panel_without_a_levels_key_keeps_the_old_terms():
+    levels = {"2": {"TermURL": "ncit:C17781", "Label": "x"}}
+    base = {"education": {"Annotations": {"Levels": levels}}}
+    new = {"education": {"Annotations": {"VariableType": "Categorical"}}}
+
+    merged, _ = merge_neurobagel_schema_for_columns(base, new, ["education"])
+
+    assert merged["education"]["Annotations"]["Levels"] == levels
