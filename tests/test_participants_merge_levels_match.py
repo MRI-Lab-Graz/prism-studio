@@ -123,3 +123,16 @@ def test_survey_selected_fills_unlabelled_curated_levels():
     )
 
     assert merged["sex"]["Levels"] == {"M": "Male", "F": "Woman"}
+
+
+def test_panel_without_level_terms_removes_the_old_ones():
+    base = {
+        "education": {
+            "Annotations": {"Levels": {"2": {"TermURL": "ncit:C17781", "Label": "x"}}}
+        }
+    }
+    new = {"education": {"Annotations": {"VariableType": "Categorical", "Levels": {}}}}
+
+    merged, _ = merge_neurobagel_schema_for_columns(base, new, ["education"])
+
+    assert "Levels" not in merged["education"]["Annotations"]

@@ -3488,9 +3488,8 @@ export function initParticipants() {
                             };
                         }
                     }
-                    if (Object.keys(annotationLevels).length > 0) {
-                        annotations.Levels = annotationLevels;
-                    }
+                    // Always sent, also empty: levels without a term replace the old terms.
+                    annotations.Levels = annotationLevels;
                 }
     
                 if (Object.keys(annotations).length > 0) {

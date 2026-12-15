@@ -204,6 +204,9 @@ def merge_neurobagel_schema_for_columns(
             annotations = schema_def["Annotations"]
             if isinstance(annotations, dict):
                 base_schema[col]["Annotations"].update(annotations)
+                # The panel sent no term for any level: the old ones go.
+                if annotations.get("Levels") == {}:
+                    del base_schema[col]["Annotations"]["Levels"]
 
         if isinstance(schema_def, dict):
             for key, value in schema_def.items():
