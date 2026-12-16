@@ -254,11 +254,8 @@ def _remaining(root: Path, entries: list) -> set[str]:
         for e in entries
         if isinstance(e, dict) and e.get("Category") in EXCLUDING_REASONS and not e.get("Modality")
     ]
-    out = {
-        e.get("Participant")
-        for e in dropouts.rows
-        if all(dropouts.session_covered(e.get("Participant"), s) for s in sessions.get(e.get("Participant"), ()))
-    }
+    names = {str(e.get("Participant", "")) for e in dropouts.rows}
+    out = {p for p in names if all(dropouts.session_covered(p, s) for s in sessions.get(p, ()))}
     return set(sessions) - out
 
 
