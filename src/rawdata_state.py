@@ -11,21 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-# Missing Files reasons (the project page's table) that take a participant out of the sample.
-EXCLUDING_REASONS = {"participant_withdrew", "excluded_criteria", "excluded_quality"}
-_ROW_FIELDS = ("Participant", "Session", "Modality", "Category", "Reason")  # subject | session | modality | reason | detail
-
-
-def parse_missing_files(text) -> list[dict]:
-    """The rows of MissingData.MissingFiles ("subject | session | modality | reason | detail" per line); empty parts are left out."""
-    rows = []
-    for line in str(text or "").splitlines():
-        if not line.strip():
-            continue
-        parts = [p.strip() for p in line.split("|", len(_ROW_FIELDS) - 1)]
-        parts += [""] * (len(_ROW_FIELDS) - len(parts))
-        rows.append({key: value for key, value in zip(_ROW_FIELDS, parts) if value or key == "Participant"})
-    return rows
+from src.dropouts import EXCLUDING_REASONS, load_dropouts, parse_missing_files
 
 
 class RawDataClosedError(ValueError):
@@ -244,8 +230,6 @@ def _remaining(root: Path, entries: list) -> set[str]:
 
     A row with a modality is about one file and takes nobody out.
     """
-    from src.dropouts import load_dropouts  # lazy: it imports this module
-
     sessions = {p: {s.name for s in (root / p).glob("ses-*") if s.is_dir()} for p in _participants(root)}
     dropouts = load_dropouts(root, set().union(*sessions.values()))
     # the entries of the marker (not today's table), and only those that take someone out

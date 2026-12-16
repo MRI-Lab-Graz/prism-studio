@@ -10,7 +10,34 @@ import json
 import re
 from pathlib import Path
 
-from src.rawdata_state import EXCLUDING_REASONS, parse_missing_files
+# Missing Files reasons (the project page's table) that take a participant out of the sample.
+EXCLUDING_REASONS = {"participant_withdrew", "excluded_criteria", "excluded_quality"}
+_ROW_FIELDS = (
+    "Participant",
+    "Session",
+    "Modality",
+    "Category",
+    "Reason",
+)  # subject | session | modality | reason | detail
+
+
+def parse_missing_files(text) -> list[dict]:
+    """The rows of MissingData.MissingFiles ("subject | session | modality | reason | detail" per line); empty parts are left out."""
+    rows = []
+    for line in str(text or "").splitlines():
+        if not line.strip():
+            continue
+        parts = [p.strip() for p in line.split("|", len(_ROW_FIELDS) - 1)]
+        parts += [""] * (len(_ROW_FIELDS) - len(parts))
+        rows.append(
+            {
+                key: value
+                for key, value in zip(_ROW_FIELDS, parts)
+                if value or key == "Participant"
+            }
+        )
+    return rows
+
 
 _NUMBERED = re.compile(r"ses-(\d+)")
 
