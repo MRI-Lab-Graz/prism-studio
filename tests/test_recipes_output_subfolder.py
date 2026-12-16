@@ -509,6 +509,44 @@ class TestMergeAllWideLayout:
         assert "Total" not in fieldnames
         assert "panas_Total" in fieldnames
 
+    @pytest.mark.parametrize("layout", ["wide", "long"])
+    def test_merge_all_prefixes_item_that_looks_like_the_recipe_id(
+        self, tmp_path: Path, layout: str
+    ) -> None:
+        """PSS10 (item 10 of pss10) is an item, not an already prefixed column."""
+        project_root = tmp_path / "project"
+        recipe_dir = tmp_path / "recipes"
+        survey_dir = project_root / "sub-001" / "ses-1" / "survey"
+        survey_dir.mkdir(parents=True, exist_ok=True)
+        (survey_dir / "sub-001_ses-1_task-pss10_survey.tsv").write_text(
+            "PSS09\tPSS10\n1\t2\n", encoding="utf-8"
+        )
+        recipe_dir.mkdir(parents=True, exist_ok=True)
+        (recipe_dir / "recipe-pss10.json").write_text(
+            '{"Kind": "survey", "RecipeVersion": "1.0", "Survey": {"TaskName": "pss10"},'
+            ' "Scores": [{"Name": "Total", "Method": "sum", "Items": ["PSS09", "PSS10"]}]}',
+            encoding="utf-8",
+        )
+
+        result = compute_survey_recipes(
+            prism_root=project_root,
+            repo_root=tmp_path,
+            recipe_dir=recipe_dir,
+            modality="survey",
+            out_format="csv",
+            layout=layout,
+            include_raw=True,
+            merge_all=True,
+            include_recipe_prefix=True,
+            lang="en",
+        )
+
+        out_csv = result.out_root / "combined_survey.csv"
+        with out_csv.open("r", encoding="utf-8", newline="") as f:
+            fieldnames = csv.DictReader(f).fieldnames or []
+
+        assert {"pss10_PSS09", "pss10_PSS10", "pss10_Total"} <= set(fieldnames)
+
     def test_merge_all_long_single_run_keeps_run_column_without_name_suffixes(
         self, tmp_path: Path
     ) -> None:

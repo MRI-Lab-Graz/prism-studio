@@ -520,7 +520,13 @@ def _distinct_export_context_values(values: Any) -> list[str]:
 
 def _prefixed_recipe_column_name(recipe_id: str, column: str) -> str:
     column_text = str(column)
-    if column_text.lower().startswith(recipe_id.lower()):
+    # "ADS01" already carries "ads". But "PSS10" is item 10 of pss10, not a
+    # prefixed column, and "WHO501" is item 01 of who5: after an id that ends
+    # in a digit only "_" marks a prefix.
+    head, rest = column_text[: len(recipe_id)], column_text[len(recipe_id) :]
+    if head.lower() == recipe_id.lower() and (
+        rest.startswith("_") or (rest and not recipe_id[-1:].isdigit())
+    ):
         return column_text
     return f"{recipe_id}_{column_text}"
 
@@ -1980,7 +1986,6 @@ def _export_recipe_legacy(
             break
 
         if out_format == "flat":
-            prefix_lower = recipe_id.lower()
             for row_index, score_row in enumerate(out_rows):
                 key = (sub_id, ses_id, run_id, recipe_id, row_index)
                 if key in flat_key_to_idx:
@@ -1997,13 +2002,7 @@ def _export_recipe_legacy(
                     flat_rows.append(merged)
 
                 for col in out_header:
-                    # Only add prefix if column doesn't already start with recipe_id
-                    # (e.g., avoid "ads_ADS01" when "ADS01" already has the prefix)
-                    col_lower = col.lower()
-                    if col_lower.startswith(prefix_lower):
-                        prefixed_col = col  # Already has prefix
-                    else:
-                        prefixed_col = f"{recipe_id}_{col}"
+                    prefixed_col = _prefixed_recipe_column_name(recipe_id, col)
                     merged[prefixed_col] = score_row.get(col, "n/a")
             written_count += 1
         else:
