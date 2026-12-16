@@ -309,3 +309,16 @@ def test_a_later_dropout_keeps_the_earlier_sessions_in_the_sample(project):
     _close(project, write_methods=True, no_missing_data=False)
     text = (project / "code" / "methods.md").read_text(encoding="utf-8")
     assert "1 participants remain" in text  # sub-001 has ses-1; all of sub-002 is from the excluded session on
+
+
+def test_an_excluded_participant_is_out_when_the_session_order_is_unknown(project):
+    for session in ("sub-001/ses-pre", "sub-001/ses-post", "sub-002/ses-pre", "sub-002/ses-post"):
+        (project / session).mkdir()
+    # excluded data stays, so ses-post may be later; a withdrawn participant's other data is from before
+    _write_project(
+        project,
+        "sub-001 | ses-pre | | excluded_criteria\nsub-002 | ses-post | | participant_withdrew",
+    )
+    _close(project, write_methods=True, no_missing_data=False)
+    text = (project / "code" / "methods.md").read_text(encoding="utf-8")
+    assert "1 participants remain" in text

@@ -19,7 +19,7 @@ def _findings(tmp_path, subjects, rows, sessions_declared=None):
                 if session
                 else tmp_path / subject / modality
             )
-            folder.mkdir(parents=True)
+            folder.mkdir(parents=True, exist_ok=True)
             stem = "_".join(p for p in (subject, session, f"task-{modality}") if p)
             (folder / f"{stem}_{modality}.tsv").write_text("a\n1\n")
     project = {"MissingData": {"MissingFiles": rows}}
@@ -119,3 +119,29 @@ def test_without_sessions_withdrawal_and_modality_rows_silence_missing_data(tmp_
     )
     assert not [f for f in found if "sub-02" in f or "sub-03" in f]
     assert any("Missing biometrics" in f and "sub-04" in f for f in found)
+
+
+def test_a_stray_session_does_not_break_the_declared_order(tmp_path):
+    names = ["ses-pre", "ses-post", "ses-followup"]
+    found = _findings(
+        tmp_path,
+        {"sub-01": names, "sub-02": ["ses-pre"], "sub-03": [*names, "ses-boseline"]},
+        "sub-02 | ses-post | | participant_withdrew",
+        sessions_declared=names,
+    )
+    assert not [f for f in found if "PRISM605" in f]
+    assert not [
+        f for f in found if ("ses-post" in f or "ses-followup" in f) and "sub-02" in f
+    ]
+
+
+def test_a_modality_row_silences_its_tasks_when_other_files_of_it_exist(tmp_path):
+    second = tmp_path / "sub-01" / "survey"
+    second.mkdir(parents=True)
+    (second / "sub-01_task-other_survey.tsv").write_text("a\n1\n")
+    found = _findings(
+        tmp_path,
+        {"sub-01": ["survey"], "sub-02": ["survey"]},
+        "sub-02 | | survey | equipment_failure",
+    )
+    assert not [f for f in found if "sub-02" in f]

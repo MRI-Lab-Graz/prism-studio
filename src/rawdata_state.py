@@ -256,6 +256,12 @@ def _remaining(root: Path, entries: list) -> set[str]:
     ]
     names = {str(e.get("Participant", "")) for e in dropouts.rows}
     out = {p for p in names if all(dropouts.session_covered(p, s) for s in sessions.get(p, ()))}
+    # Excluded data stays in the rawdata, so without a session order it may be from after the exclusion.
+    out |= {
+        str(e.get("Participant", ""))
+        for e in dropouts.rows
+        if e["Category"] != "participant_withdrew" and e.get("Session") and dropouts.order(e["Session"]) is None
+    }
     return set(sessions) - out
 
 

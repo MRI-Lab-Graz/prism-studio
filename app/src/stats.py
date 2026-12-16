@@ -368,19 +368,16 @@ class DatasetStats:
             missing_modalities = all_modalities - data["modalities"]
             missing_tasks = all_tasks - data["tasks"]
             if dropouts:
-                gone = {m for m in missing_modalities if dropouts.modality_missing(subject_id, m)}
-                missing_modalities -= gone
+                missing_modalities = {m for m in missing_modalities if not dropouts.modality_missing(subject_id, m)}
                 # a task is expected in the modalities the others have it in
                 missing_tasks = {
                     task
                     for task in missing_tasks
-                    if not {
-                        m
+                    if not all(
+                        dropouts.modality_missing(subject_id, m)
                         for other in subjects_without_sessions.values()
-                        if task in other["tasks"]
-                        for m in other["task_modalities"][task]
-                    }
-                    <= gone
+                        for m in other["task_modalities"].get(task, ())
+                    )
                 }
 
             for modality in missing_modalities:

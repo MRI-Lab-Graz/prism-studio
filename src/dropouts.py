@@ -25,14 +25,16 @@ class Dropouts:
     def _of(self, subject):
         return [r for r in self.rows if r["Participant"] == subject]
 
-    def _order(self, start) -> list[str] | None:
+    def order(self, start) -> list[str] | None:
         """All sessions in study order, or None: names are never guessed."""
         labels = self.data_sessions | {start}
         if labels <= set(self.declared):
             return self.declared
         if all(_NUMBERED.fullmatch(s) for s in labels):
             return sorted(labels, key=lambda s: (int(s[4:]), s))
-        return None
+        return (
+            self.declared if start in self.declared else None
+        )  # an undeclared session is in no order
 
     def session_covered(self, subject: str, session: str) -> bool:
         """Is no data expected from this participant in this session?"""
@@ -42,7 +44,7 @@ class Dropouts:
             start, leaves = row.get("Session"), row.get("Category") in EXCLUDING_REASONS
             if start == session or (leaves and not start):
                 return True
-            order = self._order(start) if leaves else None
+            order = self.order(start) if leaves else None
             if (
                 order
                 and session in order
@@ -75,7 +77,7 @@ class Dropouts:
                 or row.get("Category") not in EXCLUDING_REASONS
             ):
                 continue
-            order = self._order(start)
+            order = self.order(start)
             if order is None:
                 unordered.add(start)
             # excluded data stays in the rawdata by design; a withdrawn participant has none to give
