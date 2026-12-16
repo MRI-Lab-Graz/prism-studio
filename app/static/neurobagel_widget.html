@@ -1438,6 +1438,7 @@ window.renderNeurobagelEditor = function(colName, colData) {
       ? Object.entries(mapping.levels).map(([canonicalKey, mappingLevel]) => ({
           key: canonicalKey,
           label: mappingLevel && mappingLevel.label ? mappingLevel.label : canonicalKey,
+          uri: mappingLevel && mappingLevel.uri ? mappingLevel.uri : null,
         }))
       : [];
 
@@ -1468,9 +1469,13 @@ window.renderNeurobagelEditor = function(colName, colData) {
       const uniqueId = `nb-cat-${colName}-${levelKey}`;
       // Only pre-select if the user explicitly set a mapping via the dropdown.
       // Do not auto-select via alias resolution (that would imply recoding).
-      const selectedCanonicalKey = (colData.level_key_mappings && colData.level_key_mappings[levelKey])
-        ? String(colData.level_key_mappings[levelKey] || '').trim()
-        : '';
+      // A level that already carries the term of a listed option shows that option
+      // (the same term, so nothing is recoded).
+      // "Keep dataset code" is stored as '' so that this fallback does not undo the choice.
+      const chosen = colData.level_key_mappings && colData.level_key_mappings[levelKey];
+      const selectedCanonicalKey = chosen !== undefined
+        ? String(chosen || '').trim()
+        : ((canonicalOptions.find(o => o.uri && o.uri === levelData.uri) || {}).key || '');
       const canonicalSelector = canonicalOptions.length > 0
         ? `
           <div style="display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: center; margin-top: 8px;">
@@ -1628,9 +1633,10 @@ window.renderNeurobagelEditor = function(colName, colData) {
         }
 
         if (!canonicalKey) {
-          if (targetColData.level_key_mappings && typeof targetColData.level_key_mappings === 'object') {
-            delete targetColData.level_key_mappings[sourceLevel];
+          if (!targetColData.level_key_mappings || typeof targetColData.level_key_mappings !== 'object') {
+            targetColData.level_key_mappings = {};
           }
+          targetColData.level_key_mappings[sourceLevel] = '';
           window.renderNeurobagelEditor(targetCol, targetColData);
           window.renderNeurobagelSidebar();
           return;

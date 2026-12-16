@@ -3488,7 +3488,9 @@ export function initParticipants() {
                             };
                         }
                     }
-                    if (Object.keys(annotationLevels).length > 0) {
+                    // Empty Levels replace the old terms, so send them only after an explicit Harmonize To choice.
+                    const harmonized = Object.values(colData.level_key_mappings || {}).some(Boolean);
+                    if (harmonized || Object.keys(annotationLevels).length > 0) {
                         annotations.Levels = annotationLevels;
                     }
                 }

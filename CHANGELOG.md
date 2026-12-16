@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Re-annotating levels with NeuroBagel replaces their old term codes, and a level that already carries the term of a
+  listed option shows that option.** Before, saving a column whose new levels have no term (e.g. education) left the old
+  `TermURL`s in `participants.json`, and "Keep dataset code" was shown next to a level that had a term.
 - **`.bval` and `.bvec` files are kept in Git, not git-annex**, so DWI gradient tables can be read in every clone.
   New DataLad datasets, subject datasets included, also keep all other text files in Git (`text2git`). For an
   existing dataset, use *Save DataLad Snapshot* on a computer that has the files: it moves them into Git
