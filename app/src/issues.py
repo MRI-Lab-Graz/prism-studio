@@ -221,6 +221,14 @@ ERROR_CODES: Dict[str, Dict[str, str]] = {
         "message": "Eligibility criterion cannot be checked",
         "fix_hint": "Link the criterion to a participants column in participants.json, or fix the criterion in project.json",
     },
+    "PRISM604": {
+        "message": "Data found after a participant withdrew",
+        "fix_hint": "Correct the session in Missing Files on the project page, or check why the data exists",
+    },
+    "PRISM605": {
+        "message": "Dropout cannot be applied to later sessions",
+        "fix_hint": "Declare the sessions in their order in project.json (Sessions)",
+    },
     # Procedure/Session errors (7xx)
     "PRISM701": {
         "message": "Session on disk not declared in project.json",

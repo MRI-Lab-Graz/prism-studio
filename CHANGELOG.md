@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The validator no longer reports declared dropouts and missing data as missing.** It reads *Missing Files* on the
+  project page: a participant who withdrew or was excluded is not expected from the named session on, other reasons
+  cover that session only. Data found after a withdrawal is reported (`PRISM604`). In `methods.md`, a participant who
+  dropped out later in the study now stays in the sample count.
+
 ### Fixed
 - **Re-annotating levels with NeuroBagel replaces their old term codes, and a level that already carries the term of a
   listed option shows that option.** Before, saving a column whose new levels have no term (e.g. education) left the old

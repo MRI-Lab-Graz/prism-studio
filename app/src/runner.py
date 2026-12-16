@@ -458,9 +458,13 @@ def _validate_dataset(
     if run_prism:
         report_progress(consistency_progress, 100, "Checking consistency...")
 
-        # Check cross-subject consistency
-        consistency_warnings = stats.check_consistency()
-        issues.extend(consistency_warnings)
+        # Check cross-subject consistency; declared dropouts are not missing data
+        from src.dropouts import load_dropouts
+
+        sessions_by_subject = {s: d["sessions"] for s, d in stats.subject_data.items()}
+        dropouts = load_dropouts(root_dir, set().union(*sessions_by_subject.values()))
+        issues.extend(stats.check_consistency(dropouts))
+        issues.extend(dropouts.issues(sessions_by_subject, os.path.join(root_dir, "project.json")))
 
     # Procedure validation: cross-check declared sessions/tasks vs. on-disk data
     if run_prism:

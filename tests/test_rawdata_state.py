@@ -297,3 +297,28 @@ def test_a_hand_edited_marker_does_not_crash_status_or_methods(project):
 def test_an_unreadable_project_json_does_not_crash_the_guard(tmp_path):
     (tmp_path / "project.json").write_text("{not json", encoding="utf-8")
     require_rawdata_open(tmp_path)  # unreadable counts as open, like rawdata_state
+
+
+def test_a_later_dropout_keeps_the_earlier_sessions_in_the_sample(project):
+    for session in ("sub-001/ses-1", "sub-001/ses-2", "sub-002/ses-1"):
+        (project / session).mkdir()
+    _write_project(
+        project,
+        "sub-001 | ses-2 | | participant_withdrew\nsub-002 | ses-1 | | excluded_quality",
+    )
+    _close(project, write_methods=True, no_missing_data=False)
+    text = (project / "code" / "methods.md").read_text(encoding="utf-8")
+    assert "1 participants remain" in text  # sub-001 has ses-1; all of sub-002 is from the excluded session on
+
+
+def test_an_excluded_participant_is_out_when_the_session_order_is_unknown(project):
+    for session in ("sub-001/ses-pre", "sub-001/ses-post", "sub-002/ses-pre", "sub-002/ses-post"):
+        (project / session).mkdir()
+    # excluded data stays, so ses-post may be later; a withdrawn participant's other data is from before
+    _write_project(
+        project,
+        "sub-001 | ses-pre | | excluded_criteria\nsub-002 | ses-post | | participant_withdrew",
+    )
+    _close(project, write_methods=True, no_missing_data=False)
+    text = (project / "code" / "methods.md").read_text(encoding="utf-8")
+    assert "1 participants remain" in text

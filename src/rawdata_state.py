@@ -11,21 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-# Missing Files reasons (the project page's table) that take a participant out of the sample.
-EXCLUDING_REASONS = {"participant_withdrew", "excluded_criteria", "excluded_quality"}
-_ROW_FIELDS = ("Participant", "Session", "Modality", "Category", "Reason")  # subject | session | modality | reason | detail
-
-
-def parse_missing_files(text) -> list[dict]:
-    """The rows of MissingData.MissingFiles ("subject | session | modality | reason | detail" per line); empty parts are left out."""
-    rows = []
-    for line in str(text or "").splitlines():
-        if not line.strip():
-            continue
-        parts = [p.strip() for p in line.split("|", len(_ROW_FIELDS) - 1)]
-        parts += [""] * (len(_ROW_FIELDS) - len(parts))
-        rows.append({key: value for key, value in zip(_ROW_FIELDS, parts) if value or key == "Participant"})
-    return rows
+from src.dropouts import EXCLUDING_REASONS, load_dropouts, parse_missing_files
 
 
 class RawDataClosedError(ValueError):
@@ -239,6 +225,30 @@ def close_rawdata(
     return result
 
 
+def _remaining(root: Path, entries: list) -> set[str]:
+    """Participants still in the sample: not withdrawn or excluded, or with data from before that.
+
+    A row with a modality is about one file and takes nobody out.
+    """
+    sessions = {p: {s.name for s in (root / p).glob("ses-*") if s.is_dir()} for p in _participants(root)}
+    dropouts = load_dropouts(root, set().union(*sessions.values()))
+    # the entries of the marker (not today's table), and only those that take someone out
+    dropouts.rows = [
+        e
+        for e in entries
+        if isinstance(e, dict) and e.get("Category") in EXCLUDING_REASONS and not e.get("Modality")
+    ]
+    names = {str(e.get("Participant", "")) for e in dropouts.rows}
+    out = {p for p in names if all(dropouts.session_covered(p, s) for s in sessions.get(p, ()))}
+    # Excluded data stays in the rawdata, so without a session order it may be from after the exclusion.
+    out |= {
+        str(e.get("Participant", ""))
+        for e in dropouts.rows
+        if e["Category"] != "participant_withdrew" and e.get("Session") and dropouts.order(e["Session"]) is None
+    }
+    return set(sessions) - out
+
+
 def write_methods_summary(project_path) -> Path:
     """Write code/methods.md: the generated methods text plus the declared exclusions. Overwritten on every run."""
     from src import __version__
@@ -259,13 +269,7 @@ def write_methods_summary(project_path) -> Path:
     if not entries:
         lines.append("Nothing is missing and no participant dropped out or was excluded.")
     else:
-        # a row with a modality is about one file; only a row for the participant as a whole takes them out
-        out_of_sample = {
-            e.get("Participant")
-            for e in entries
-            if isinstance(e, dict) and e.get("Category") in EXCLUDING_REASONS and not e.get("Modality")
-        }
-        lines += ["", f"{len(_participants(root) - out_of_sample)} participants remain after those who withdrew or were excluded."]
+        lines += ["", f"{len(_remaining(root, entries))} participants remain after those who withdrew or were excluded."]
     deviations = marker.get("Deviations")
     lines += ["", "## Deviations", "", deviations or "No deviations were reported.", ""]
     out = root / "code" / "methods.md"
