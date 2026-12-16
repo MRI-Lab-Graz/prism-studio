@@ -178,6 +178,7 @@ class DatasetStats:
                 "sessions": set(),
                 "modalities": set(),
                 "tasks": set(),
+                "task_modalities": {},  # task -> modalities it was seen in
                 "session_data": {},  # session_id -> {modalities: set(), tasks: set()}
             }
 
@@ -185,6 +186,7 @@ class DatasetStats:
         subject_info["modalities"].add(modality)
         if task:
             subject_info["tasks"].add(task)
+            subject_info["task_modalities"].setdefault(task, set()).add(modality)
 
         if session_id:
             subject_info["sessions"].add(session_id)
@@ -210,8 +212,11 @@ class DatasetStats:
         """Get stored description"""
         return self.descriptions.get(entity_type, {}).get(name)
 
-    def check_consistency(self):
-        """Check for consistency across subjects and return warnings"""
+    def check_consistency(self, dropouts=None):
+        """Check for consistency across subjects and return warnings.
+
+        `dropouts` (src.dropouts.Dropouts): data declared as missing is not reported.
+        """
         warnings = []
 
         if len(self.subjects) < 2:
@@ -229,12 +234,12 @@ class DatasetStats:
 
         # Check consistency within session-based subjects
         if len(subjects_with_sessions) > 1:
-            warnings.extend(self._check_session_consistency(subjects_with_sessions))
+            warnings.extend(self._check_session_consistency(subjects_with_sessions, dropouts))
 
         # Check consistency within non-session subjects
         if len(subjects_without_sessions) > 1:
             warnings.extend(
-                self._check_non_session_consistency(subjects_without_sessions)
+                self._check_non_session_consistency(subjects_without_sessions, dropouts)
             )
 
         # Warn if mixing session and non-session structures
@@ -249,7 +254,7 @@ class DatasetStats:
 
         return warnings
 
-    def _check_session_consistency(self, subjects_with_sessions):
+    def _check_session_consistency(self, subjects_with_sessions, dropouts=None):
         """Check consistency among subjects with sessions"""
         warnings = []
 
@@ -259,28 +264,30 @@ class DatasetStats:
             all_sessions.update(data["sessions"])
 
         # Summarize session prevalence to avoid huge "missing for subjects" lists
-        subject_ids = sorted(subjects_with_sessions.keys())
-        total_subjects = len(subject_ids)
         present_by_session = {s: 0 for s in all_sessions}
         for _subject_id, data in subjects_with_sessions.items():
             for ses in data["sessions"]:
                 if ses in present_by_session:
                     present_by_session[ses] += 1
 
-        # Heuristic: if a session exists in very few subjects, it's more likely a mislabeled session
-        # than "missing" for everyone else.
-        rare_threshold = max(
-            1, int(round(total_subjects * 0.05))
-        )  # 5% of subjects (min 1)
-
-        # Special case: if we have many subjects, and only 1 or 2 have a specific session,
-        # it's almost certainly a typo (e.g., 'boseline' vs 'baseline').
-        if total_subjects >= 10:
-            very_rare_threshold = 2
-        else:
-            very_rare_threshold = 1
-
         for session in sorted(all_sessions):
+            # Only those who are expected in this session count (dropouts are not).
+            expected = [
+                sid
+                for sid, data in subjects_with_sessions.items()
+                if session in data["sessions"]
+                or not (dropouts and dropouts.session_covered(sid, session))
+            ]
+            total_subjects = len(expected)
+            # Heuristic: if a session exists in very few subjects, it's more likely a mislabeled session
+            # than "missing" for everyone else.
+            rare_threshold = max(
+                1, int(round(total_subjects * 0.05))
+            )  # 5% of subjects (min 1)
+            # Special case: if we have many subjects, and only 1 or 2 have a specific session,
+            # it's almost certainly a typo (e.g., 'boseline' vs 'baseline').
+            very_rare_threshold = 2 if total_subjects >= 10 else 1
+
             present = present_by_session.get(session, 0)
             missing = total_subjects - present
             if present == 0:
@@ -317,8 +324,8 @@ class DatasetStats:
             # Otherwise, list missing subjects, but keep it bounded.
             missing_subjects = [
                 sid
-                for sid, data in subjects_with_sessions.items()
-                if session not in data["sessions"]
+                for sid in expected
+                if session not in subjects_with_sessions[sid]["sessions"]
             ]
             missing_subjects = sorted(missing_subjects)
             if not missing_subjects:
@@ -345,7 +352,7 @@ class DatasetStats:
 
         return warnings
 
-    def _check_non_session_consistency(self, subjects_without_sessions):
+    def _check_non_session_consistency(self, subjects_without_sessions, dropouts=None):
         """Check consistency among subjects without sessions"""
         warnings = []
 
@@ -360,6 +367,21 @@ class DatasetStats:
         for subject_id, data in subjects_without_sessions.items():
             missing_modalities = all_modalities - data["modalities"]
             missing_tasks = all_tasks - data["tasks"]
+            if dropouts:
+                gone = {m for m in missing_modalities if dropouts.modality_missing(subject_id, m)}
+                missing_modalities -= gone
+                # a task is expected in the modalities the others have it in
+                missing_tasks = {
+                    task
+                    for task in missing_tasks
+                    if not {
+                        m
+                        for other in subjects_without_sessions.values()
+                        if task in other["tasks"]
+                        for m in other["task_modalities"][task]
+                    }
+                    <= gone
+                }
 
             for modality in missing_modalities:
                 warnings.append(("WARNING", f"Missing {modality} data", subject_id))

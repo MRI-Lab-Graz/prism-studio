@@ -72,6 +72,22 @@ Rows follow the rule described under [Adding rows](#adding-rows-the-green-check-
 Accepted criteria count towards the Core fields: an *include* criterion satisfies
 **Inclusion Criteria**, an *exclude* criterion **Exclusion Criteria**.
 
+### Dropouts and missing data
+
+The validator reads **Missing Files** and does not report declared data as missing. For a
+dropout, pick the subject, the **first session they are missing** and the reason:
+
+| Entry | Not reported as missing |
+|---|---|
+| Withdrew, excluded (criteria or data quality), with a session | that session and all later ones |
+| The same without a session | every session |
+| Any other reason, with a session | that session only |
+| Any reason with a modality | only that modality (data without sessions) |
+
+If a participant who withdrew has data in such a session, you get a warning (`PRISM604`).
+Later sessions are found from the order of `Sessions` in `project.json`, or by number for
+`ses-1`, `ses-2`, ...; otherwise only the named session is covered (`PRISM605`).
+
 ### Adding rows: the green check and the red cross
 
 Everywhere on the Study Metadata form that you add a row (authors, funding, the

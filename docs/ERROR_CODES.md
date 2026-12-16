@@ -121,6 +121,8 @@ sub-01/survey/sub-01_task-demo_survey.json
 | `PRISM601` | Dataset consistency warning | Check for missing sessions/modalities across subjects |
 | `PRISM602` | Participants outside an eligibility criterion (warning only; one line per criterion with the number of participants) | Check the participants in participants.tsv, or correct the criterion in the project's Study Metadata |
 | `PRISM603` | Eligibility criterion cannot be checked (not linked to a participants column, unknown id, missing column, min above max, no value labels) | Fix the link in participants.json or the criterion in project.json |
+| `PRISM604` | A participant declared withdrawn from a session (Missing Files) has data in that session or a later one (warning) | Correct the session in Missing Files, or check why the data exists |
+| `PRISM605` | The order of the sessions is unknown, so a dropout only covers the named session (warning) | Declare the sessions in order in `project.json` (`Sessions`) |
 | `PRISM701` | Session on disk not declared in `project.json` | Add it to the `Sessions` array, or use the session picker in the Converter |
 | `PRISM702` | Deprecated | Session presence is now inferred from disk; no action needed, not emitted by current validation |
 | `PRISM703` | Task on disk not declared in session | Register it in the session's `tasks` array |

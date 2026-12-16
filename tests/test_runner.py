@@ -332,7 +332,7 @@ class TestValidateDataset:
         """BIDS-only runs must not include PRISM-only consistency/derivative checks."""
         (tmp_path / "derivatives" / "pipeline").mkdir(parents=True)
 
-        def fake_consistency(_self):
+        def fake_consistency(_self, _dropouts=None):
             return [
                 (
                     "WARNING",
@@ -363,7 +363,7 @@ class TestValidateDataset:
         """PRISM runs should continue to emit PRISM-only consistency/derivative checks."""
         (tmp_path / "derivatives" / "pipeline").mkdir(parents=True)
 
-        def fake_consistency(_self):
+        def fake_consistency(_self, _dropouts=None):
             return [
                 (
                     "WARNING",
