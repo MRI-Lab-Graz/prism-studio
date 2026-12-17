@@ -132,8 +132,12 @@ for both.
 
 Full documentation is on [ReadTheDocs](https://prism-studio.readthedocs.io).
 
-AI coding assistants help with development; the ideas, design and review are
-human work. See the [AI usage statement](docs/AI_USAGE.md).
+## AI usage
+
+Most of the code was written with AI coding assistants (mainly Claude Code);
+the ideas, design and decisions are human work, and correctness rests mainly on
+the automated test suite. AI-assisted commits carry a `Co-Authored-By`
+trailer. See the [AI usage statement](docs/AI_USAGE.md).
 
 ## Report an Issue
 
