@@ -27,14 +27,22 @@ def recent_project_paths() -> list[str]:
     return [str(p["path"]) for p in data if isinstance(p, dict) and p.get("path")]
 
 
-def _is_gone(path: str) -> bool:
-    """True only when the folder is surely deleted: its parent is there and holds other things.
+# Folders under which an absent drive leaves no trace (its mount point is missing too).
+_MOUNT_CONTAINERS = ("/Volumes", "/mnt", "/media", "/run/media")
 
-    An unmounted USB stick or network drive has no parent (or an empty mount point), so it stays in the list.
+
+def _is_gone(path: str) -> bool:
+    """True only when the folder is surely deleted: the nearest folder above it that exists holds other things.
+
+    An unmounted USB stick or network drive stays: it has no folder above it at all (a Windows drive letter),
+    sits in an empty mount point, or its mount point is missing from a mount container such as /Volumes.
     """
     try:
         folder = Path(path).expanduser()
-        return not folder.exists() and folder.parent.is_dir() and any(folder.parent.iterdir())
+        if folder.exists():
+            return False
+        above = next((p for p in folder.parents if p.is_dir()), None)
+        return above is not None and str(above) not in _MOUNT_CONTAINERS and any(above.iterdir())
     except (OSError, RuntimeError):
         return False
 

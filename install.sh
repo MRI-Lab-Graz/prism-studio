@@ -266,6 +266,11 @@ reset_unusable_venv() {
         rm -rf "$VENV_DIR"
     elif ! is_python_executable_usable "$VENV_PYTHON_UNIX"; then
         echo_info "Existing '$VENV_DIR' has an unusable Python interpreter; recreating it."
+        echo_info "(Usually Homebrew upgraded Python and removed the version the venv pointed to.)"
+        if [ -n "${VIRTUAL_ENV:-}" ]; then
+            echo_error "This shell has the old venv activated. Run 'deactivate', then 'bash install.sh' again."
+            exit 1
+        fi
         rm -rf "$VENV_DIR"
     elif ! "$VENV_PYTHON_UNIX" -c "import sys; raise SystemExit(sys.version_info[:2] != (3, 14))"; then
         echo_info "Existing '$VENV_DIR' uses another Python version; recreating it."

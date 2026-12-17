@@ -250,7 +250,8 @@ def test_start_up_forgets_recent_projects_whose_folder_is_gone(monkeypatch, tmp_
 def test_start_up_keeps_projects_on_a_drive_that_is_not_there(monkeypatch, tmp_path):
     import src.recent_projects as recent
 
-    usb = tmp_path / "usb"  # not mounted: no folder at all
+    monkeypatch.setattr(recent, "_MOUNT_CONTAINERS", (str(tmp_path),))
+    usb = tmp_path / "usb"  # not mounted: its mount point is missing from the mount container
     empty_mount = tmp_path / "mnt"  # a mount point without its drive: an empty folder
     empty_mount.mkdir()
     entries = [{"path": str(usb / "study")}, {"path": str(empty_mount / "study")}]
@@ -259,3 +260,12 @@ def test_start_up_keeps_projects_on_a_drive_that_is_not_there(monkeypatch, tmp_p
     monkeypatch.setattr(recent, "recent_projects_file", lambda: stored)
     assert recent.forget_missing_recent() == []
     assert json.loads(stored.read_text(encoding="utf-8")) == entries
+
+
+def test_start_up_forgets_a_project_whose_parent_folders_are_gone_too(monkeypatch, tmp_path):
+    import src.recent_projects as recent
+
+    stored = tmp_path / "recent.json"  # tmp_path holds this file; the pytest dirs below it are gone
+    stored.write_text(json.dumps([{"path": str(tmp_path / "test_x0" / "study")}]), encoding="utf-8")
+    monkeypatch.setattr(recent, "recent_projects_file", lambda: stored)
+    assert recent.forget_missing_recent() == [str(tmp_path / "test_x0" / "study")]
