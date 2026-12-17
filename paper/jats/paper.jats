@@ -321,13 +321,17 @@ a Creative Commons Attribution 4.0 International License (CC BY
 </sec>
 <sec id="ai-usage-disclosure">
   <title>AI usage disclosure</title>
-  <p>GPT-5.3 (OpenAI), Claude Sonnet 5 and Claude Opus 4.6 (Anthropic),
-  and GitHub Copilot were used to assist with code drafting and
-  refactoring, documentation, and manuscript drafting and editing. The
-  GitHub Copilot model and version were not recorded. The authors
-  reviewed all AI-assisted output, accept full responsibility for the
-  software and this paper, and made the substantive software-design and
-  framing decisions.</p>
+  <p>Code, tests, and documentation were developed with AI coding
+  assistants, mainly Claude Code with Anthropic’s Claude models (Sonnet
+  5.5 and earlier Sonnet and Opus versions) and occasionally GitHub
+  Copilot; the same tools helped draft this manuscript. AI-assisted
+  commits are marked with <monospace>Co-Authored-By</monospace> trailers
+  in the git history. The authors made every software-design and framing
+  decision and reviewed the manuscript. The software was not read line
+  by line by a person; its correctness rests mainly on a test-first
+  workflow with an automated test suite run in continuous integration.
+  The authors accept full responsibility for the software and this
+  paper. Details are in <monospace>docs/AI_USAGE.md</monospace>.</p>
 </sec>
 <sec id="acknowledgements">
   <title>Acknowledgements</title>

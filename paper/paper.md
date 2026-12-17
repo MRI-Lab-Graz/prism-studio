@@ -22,82 +22,59 @@ affiliations:
     name: MRI-Lab Graz, Department of Psychology, University of Graz, Graz, Austria
   - index: 2
     name: Institute of Psychology, University of Graz, Graz, Austria
-date: 17 September 2026
+date: 17 December 2026
 bibliography: paper.bib
 ---
 
 # Summary
 
-Studies of human behavior rarely produce a single kind of data: a single session can yield questionnaires, biometrics, physiological recordings, eye tracking, and brain imaging. Yet raw data files are rarely self-explanatory — a column of questionnaire responses is meaningless without knowing the item wording, each response option's label, which items are reverse-scored, or which version and language was administered.
+Research on human behavior is notoriously complex. A single testing session can generate survey responses, heart rate logs, eye-tracking records, and brain scans—all in different formats. On their own, raw data files rarely tell the whole story. A column of numbers from a questionnaire, for instance, is practically meaningless without knowing the exact question text, how response options were coded, which items were reverse-scored, or which language version was used.
 
-Neuroimaging addressed an equivalent problem with the Brain Imaging Data Structure (BIDS) [@gorgolewski2016bids], which pairs every data file with a JSON sidecar of the same name, organizes files under predictable directory paths, and provides an official validator, making datasets portable across analysis pipelines. Its vocabulary, however, is centrally governed, meaning measurements the specification does not anticipate remain undescribed.
+The neuroimaging field addressed a similar challenge with the Brain Imaging Data Structure (BIDS) [@gorgolewski2016bids], which pairs data files with metadata (JSON sidecars), sets predictable file paths, and includes an official validator. However, BIDS relies on a centrally controlled vocabulary; if your study includes a novel measurement that the specification hasn't anticipated, there is no standardized way to describe it.
 
-PRISM (Principled Research Information & Sidecar Model) — named for its commitment to the FAIR data principles [@wilkinson2016fair], applied at the level of the individual file rather than the repository as a whole — preserves that core principle while opening up the vocabulary. File-naming rules, modality definitions, and sidecar contracts are defined as JSON schemas that any lab can extend, so an instrument PRISM has never encountered can be fully described and validated without modifying the software itself. PRISM ships a validator, format converters, and PRISM Studio — a local graphical interface paired with a matching command-line interface. Its current modalities and template library are oriented toward psychological research, but the underlying mechanism is entirely domain-agnostic: psychology is PRISM’s first application, not its limit.
+PRISM (Principled Research Information & Sidecar Model) builds on the strengths of BIDS and the FAIR data principles [@wilkinson2016fair], but opens up the vocabulary. In PRISM, file-naming rules, data modalities, and metadata contracts are built on flexible JSON schemas that any lab can extend. If you are using an unfamiliar instrument, you can describe and validate it immediately using a local template. Adding support for a new data type is straightforward: you provide a spreadsheet and a sample file, which are checked automatically and rolled into the broader specification. PRISM comes with a standalone validator, format converters, and PRISM Studio—a local app featuring both a graphical interface and a command-line tool. While its initial templates focus on psychological research, the underlying framework works across any scientific discipline.
 
 # Statement of need
 
-In practice, behavioral data is still described by a codebook: a spreadsheet or PDF appendix listing item wordings, response options, and scoring rules beside the data rather than inside it. Written for human readers, nothing enforces that they are complete, that they stay synchronized with the file they describe, or that the recorded values are among the ones they declare; and their layout is idiosyncratic to each lab, so no tool can read one reliably. Mismatches surface late — when a second analyst opens the dataset and the responses no longer match the scale they were measured on.
+In practice, most behavioral data still relies on external codebooks—usually a stray spreadsheet or PDF listing question text, response options, and scoring rules. Because this documentation sits alongside the data rather than inside it, there’s no automated way to ensure it stays complete, up-to-date, or accurately reflects the recorded values. And since every lab uses its own custom layout, standard software tools can't reliably read them. Mismatches often pop up late, such as when a second analyst discovers that the recorded responses no longer match the original measurement scale.
 
-BIDS has expanded steadily across neuroimaging modalities, yet the community extension process through which new modalities are formally adopted can take years. Meanwhile, research data continues to outpace any central specification: new instruments, translations, short forms, and novel sensors generate measurements that remain undescribed. Capturing such data with imaging-grade rigor requires two things. First, the description contract must be open, so a lab can define a new instrument or modality itself and validate it immediately. Second, reaching a valid dataset must be achievable by the researchers who collected it, not only by those who can write code: the tooling has to meet data where it already is — an Excel, CSV, SPSS, or survey-platform export with a codebook — and lead to a validated dataset through a graphical interface as readily as a script.
+While BIDS has successfully expanded across neuroimaging, adding formal extensions can take years. In the meantime, labs are constantly deploying new instruments, translations, short forms, and sensors that produce unstandardized data. Bringing imaging-grade rigor to these measurements requires two things. First, the description process needs to be open and flexible: labs should be able to document and validate a new instrument immediately, or propose a new modality through a brief, automated check. Second, dataset curation must be accessible to the researchers who actually collect the data, not just programmers. The tooling should take standard exports from Excel, CSV, SPSS, or survey platforms and guide users to a validated dataset through a straightforward graphical interface just as easily as through a script.
 
-Beyond validation and portability, AI-assisted analysis, automated pipelines, and large-scale data harmonization all become more tractable when every file carries an unambiguous, schema-backed description — without waiting for a central specification to adopt it first.
-
-PRISM datasets remain valid BIDS datasets, with PRISM-specific files declared in `.bidsignore`. The intended users are researchers, data stewards, and tool developers who need richer, machine-checkable descriptions than a central standard can provide — without giving up compatibility with existing BIDS tooling.
+PRISM datasets remain fully valid BIDS datasets, simply declaring PRISM-specific metadata in `.bidsignore`. It is built for researchers, data stewards, and developers who need richer, machine-readable descriptions than a centralized standard can provide on its own.
 
 # State of the field
 
-Describing research data at scale requires a vocabulary that can grow where the data is produced. Any approach that enumerates measurements centrally — a specification’s modality list, a curated instrument database — supports what has already been encoded and stalls on what has not, because enumeration scales with maintainer effort, not the variety of measurements researchers produce.
+Centralized lists—whether built into a standard's modality list or a curated database—are inherently bottlenecked. They work well enough for measurements that are already defined, but stall the moment researchers try something new. The core problem is scaling: centralized enumeration depends on maintainer bandwidth, not the actual variety of data being produced in the lab.
 
-Even BIDS is not fully consistent with its own principle here: imaging files get the full data-plus-sidecar treatment, but its one home for this kind of data, `phenotype/`, falls back to a flat table, one row per participant, dropping the per-file sidecar the rest of the standard insists on. That fallback suits a score recorded once per participant, but has no place to keep session-, run-, or variant-level detail once the same instrument is administered more than once. PRISM applies the sidecar principle uniformly instead: every administration is its own sidecar-described file, with the flat `phenotype/` table available only as an optional export when matching the wider BIDS toolchain outweighs that detail.
+Even BIDS strays from its own design philosophy here. While imaging files get the full data-plus-sidecar treatment, the `phenotype/` directory falls back on a flat table with one row per participant. That layout quickly breaks down if an instrument is administered more than once across different sessions, runs, or variants. PRISM applies the sidecar model consistently: every single administration gets its own sidecar-described file, making the flat table an optional export rather than the bottleneck.
 
-The closest neighbor is Psych-DS [@psychds], a community standard pairing CSV files under a `data/` directory with dataset-level JSON-LD metadata; it targets dataset structure and file naming rather than a per-file, per-item contract, and defines its own layout rather than remaining a valid BIDS dataset. DataLad [@halchenko2021datalad] versions and distributes datasets without defining file contents; PRISM composes with it rather than competing, optionally recording provenance for dataset mutations and recipe scoring. Elsewhere, instrument-specific converters require a code contribution before an uncoded instrument can be described at all.
+The closest existing effort is Psych-DS [@psychds], which pairs CSV files under `data/` with dataset-level JSON-LD metadata. However, Psych-DS focuses on broad dataset structure and file naming rather than enforcing a strict per-file or per-item contract, and it introduces a custom layout instead of staying compatible with BIDS. Meanwhile, DataLad [@halchenko2021datalad] handles dataset versioning and distribution without dictating file contents. PRISM integrates cleanly with DataLad, optionally tracking provenance for dataset updates and scoring recipes.
 
-PRISM fixes the shape of a description and leaves its vocabulary open. An unsupported instrument becomes a data-authoring task rather than a feature request, resolvable locally and immediately without upstream approval.
+By standardizing the structure of a description while leaving its vocabulary open, PRISM eliminates unnecessary blockers. If you run into an unsupported instrument, a missing response option, or a novel measurement, you can fix it locally without waiting for upstream approval. True additions, like introducing an entirely new modality, simply follow a standard proposal path (outlined below).
 
 # Software design
 
-**Implementation.** PRISM is written in Python (3.10+). The validation engine
-needs only `jsonschema`, `defusedxml`, and the official `bids-validator` for the
-optional BIDS pass, so `prism-validator` runs on a machine carrying none of the
-Studio stack. PRISM Studio is a local Flask application served by `waitress` in a
-native window (pywebview on macOS, a Chromium application window elsewhere), with
-a plain-JavaScript frontend and no build step. Converters add `pandas`,
-`openpyxl`, `pyreadstat`, and `pyreadr` to read and write what researchers
-exchange: CSV, Excel, SPSS, R, and LimeSurvey archives. Command line and
-interface share one core. Figure 1 shows the shared engine: adapters and
-contracts create and validate sidecar-described datasets.
+**Implementation.** PRISM is written in Python. The validation engine is published on PyPI as `prism-validator` (Python 3.10+), as a Docker image, and as a GitHub Action. It needs only `jsonschema`, `defusedxml`, and, for the optional BIDS pass, the official `bids-validator`, so it runs without the Studio stack (Figure 1). PRISM Studio (Python 3.14) is a local Flask application with a plain-JavaScript frontend; converters add `pandas` and readers for CSV, Excel, SPSS, R, and LimeSurvey archives. Every Studio action is a command-line command that Studio only triggers, and a parity test runs both on identical project copies and compares the files written.
 
 ![PRISM combines research data and schemas in one engine, creating and validating BIDS-compatible datasets through Studio or the command line.](prism_workflow.pdf)
 
-**How validation works.** A run walks the dataset tree in four layers.
-*Structure*: each file path is matched against the entity grammar in
-`entities.schema.json` — which entities may appear, in which order, and which
-suffixes and extensions a modality permits — and subject and session labels are
-checked for consistency across the dataset. *Metadata*: every data file must have
-a JSON sidecar; sidecars are resolved through BIDS inheritance, merging the
-dataset- and subject-level files before validating the result against that
-modality's schema, written to the JSON Schema specification's draft-07
-dialect. *Content*: for tabular modalities
-each value is checked against the definition its sidecar gives for that column —
-membership in the declared `Levels`, data type, numeric range — with `n/a`
-marking missing data and instrument variants honoured, so items of a long form
-are not demanded of a short one. *Delegation*: with `--bids`, the official BIDS
-Validator runs over the same tree. All findings are tagged as errors or
-warnings, merged into one JSON report, with a non-zero exit status on errors.
+**Workflow.** Importers turn surveys, participant tables, biometrics, physiology, biosamples, and environment data into sidecar-described files; recipes compute scores; exporters write CSV, SPSS, anonymized, and repository-ready packages.
 
-**Rules live in data, not code.** Entity order, modality suffixes, file extensions, and sidecar contracts are JSON schemas — that rules file plus twelve versioned schemas, six of them modalities — so adding a modality or a site-specific check means adding data rather than changing the software: a new schema, a rules entry, or — for checks no schema can express — a Python module dropped into the dataset's `validators/` directory and picked up automatically as a plugin. The cost is weaker compile-time guarantees and site-specific vocabulary, traded for extension without forking.
+**How validation works.** A run walks the dataset in four layers. *Structure*: file paths are matched against an entity grammar (allowed entities, order, suffixes, and extensions per modality). *Metadata*: every data file needs a JSON sidecar; sidecars are resolved through BIDS inheritance and validated against the modality's draft-07 JSON schema. *Content*: each value in a tabular file is checked against the sidecar's definition of its column (declared `Levels`, data type, numeric range), with `n/a` for missing data and instrument variants honoured. *Delegation*: with `--bids`, the official BIDS Validator runs over the same tree. Findings are errors or warnings, merged into one JSON report, with a non-zero exit status on errors.
 
-**One schema, two strictness profiles.** Each schema carries an `x-prism` block — a vendor-extension keyword, ignored by generic JSON Schema validators and read only by PRISM's own — that marks fields required only of the curated library (`officialOnlyRequired`) or only of project data (`projectOnlyRequired`), so one schema can demand curation-grade completeness of bundled templates without rejecting a researcher's in-progress questionnaire for lacking a citation.
+**Rules live in data, not code.** Entity order, suffixes, extensions, and sidecar contracts are twelve versioned JSON schemas plus a rules file, six of them modalities, so adding a modality or a site-specific check means adding data: a new schema, a rules entry, or, for checks no schema can express, a Python module in the dataset's `validators/` directory, loaded as a plugin.
 
-**Versions coexist so validation stays reproducible.** Three schema versions (`stable`, `v0.1`, `v0.2`) ship side by side, selectable per run, so a dataset can still be validated against the rules it was authored under.
+**Versions are pinned.** Each modality schema has its own version; `project.json` records the versions a project was authored under (`SchemaVersions`) and the term release (`TermsVersion`). New specification releases are downloaded without a Studio update (at most daily before a validation, or via `spec update`) but never change what a project uses: moving to a newer version is an explicit step that first re-validates the project's templates.
 
-**Nothing is written without a preview.** `--fix` auto-repairs common issues (a missing sidecar, a missing `.bidsignore`, and the like); paired with `--dry-run` it reports what it would change without writing anything, so a run with `--fix --dry-run` is expected before the same command without `--dry-run` applies it. Converters likewise preview what they will produce before writing, and an operation that would overwrite existing output reports the conflict instead of resolving it silently. Participant data stays on the local machine; the single network call, environmental enrichment, is opt-in.
+**The specification is a separate repository.** Schemas, the term registry, and the specification pages live in prism-specification (<https://github.com/MRI-Lab-Graz/prism-specification>) and are vendored into Studio as a hash-locked copy of a tagged release. A project's own additions (local terms and patches to an existing schema) stay in `code/specification/`, apply to that project's validation run only, and are treated as untrusted project data.
 
-**The current library.** The bundled library is the psychology instance of the model, not the model itself: a demonstration questionnaire template and the DASS templates, each with its licensing recorded, plus one biometrics template. A project or a user points PRISM at its own library of further instruments (`globalLibraryRoot`, `personalLibraryPath`).
+**Proposing a new modality.** Three routes cover three sizes of gap. A missing choice or measurement is a local term, valid immediately (`spec propose` shares it upstream). An instrument is a template in the project's library. A new kind of data, for example blood samples drawn alongside MRI, is proposed with `modality propose` or Studio's Propose page from a one-sheet workbook (name, suffix, extensions, columns) and a sample file. The check confirms that name and suffix are free in PRISM and BIDS; the tool writes the schema, an example sidecar, a test dataset, documentation, and registration instructions for a maintainer, and continuous integration fails when a registered modality lacks its documentation.
 
-**Testing.** 3,730 automated tests across 268 files, plus browser-side tests for the Studio interface, run in continuous integration on every push alongside static analysis (`ruff`, `mypy`), secret scanning, and architectural-invariant checks. Data-handling paths are additionally exercised against adversarial input: a seeded generator builds a synthetic dataset of 59 deliberately hostile cases — among them session labels that must stay distinct (`ses-1`, `ses-01`, `ses-pre`), non-ASCII subject labels, and invalid acquisition timestamps — whose documented outcomes 51 tests assert case by case.
+**Meaning travels as IDs.** Instruments, items, biometric measures, biosamples, and participant columns carry stable, resolvable IDs (`Term`, e.g. `prism:grip-strength.left`). Links to some thirty external vocabularies (among them SNOMED CT, LOINC, and ChEBI) live in a separate `mappings/` layer that can be corrected without a new schema version or any change to data files; columns that are not official terms produce notes, never errors.
 
-Usage-level material — installation, the command reference, converter walkthroughs, and the Studio guide — is maintained as documentation at <https://prism-studio.readthedocs.io> rather than reproduced here.
+**Nothing is written without a preview.** `--fix` repairs common issues and, with `--dry-run`, only reports; converters preview their output and report conflicts instead of overwriting. Participant data stays local: the only network calls download schemas and terms, and the opt-in environmental enrichment.
+
+**Library and testing.** The bundled library is the psychology instance of the model, not the model itself: 23 questionnaire templates, one biometrics and one biosample template, and about 110 shared terms. About 7,900 test functions in more than 770 modules run in continuous integration with static analysis (`ruff`, `mypy`). A seeded generator builds a synthetic dataset of 59 deliberately hostile cases (for example session labels `ses-1`, `ses-01`, and `ses-pre`, which must stay distinct), whose documented outcomes 51 tests assert.
 
 # Research impact statement
 
@@ -112,13 +89,9 @@ University of Salzburg. It was presented to the Austrian research-data community
 at CLARIAH-AT's *Tag der guten Daten 2026* (Graz, February 2026), and a graduate
 seminar, *PRISM in Research Practice: Data Validation for Psychological Studies*
 (PSY.91C), runs in the winter semester 2026/27, alongside hands-on workshops at
-the institute. Development is public: issues raised by
-users outside the core team — installation failures and packaging requests —
-are tracked openly and addressed in subsequent
-releases. The repository provides tagged, archived releases
-[@prism_software] (currently 1.19.0), cross-platform builds,
-workshop materials, and example datasets including the synthetic hostile
-dataset, so that other groups can test the workflows locally.
+the institute. Issues from users outside the core team are tracked openly and addressed in releases. The repository provides tagged, archived releases
+[@prism_software] (currently 1.27.1), cross-platform builds,
+workshop materials, and example datasets.
 
 # Conflict of interest
 
@@ -126,11 +99,7 @@ The authors declare no competing interests.
 
 # AI usage disclosure
 
-GPT-5.3 (OpenAI), Claude Sonnet 5 and Opus 4.6 (Anthropic), and GitHub
-Copilot (model/version unrecorded) assisted with code, documentation, and
-manuscript drafting. The authors reviewed all output, made every
-software-design and framing decision, and accept full responsibility for the
-software and this paper.
+Code, tests, and documentation were developed with AI coding assistants, mainly Claude Code with Anthropic's Claude models and occasionally GitHub Copilot; the same tools helped draft this manuscript. AI-assisted commits carry `Co-Authored-By` trailers. The authors made every software-design and framing decision and reviewed the manuscript. The software was not read line by line; its correctness rests mainly on test-first development and automated tests in continuous integration. The authors accept full responsibility for the software and this paper. Details: `docs/AI_USAGE.md`.
 
 # Acknowledgements
 
