@@ -42,7 +42,7 @@ def test_nothing_in_use_or_already_pinned_is_silent(tmp_path):
     (tmp_path / "p").mkdir()
     project = _project(tmp_path / "p", pins={"survey": "2.1.7"})
     assert pin_unpinned_in_use(project)["pinned"] == {}
-    assert json.loads((project / "project.json").read_text())["SchemaVersions"] == {"survey": "2.1.7"}
+    assert json.loads((project / "project.json").read_text(encoding="utf-8"))["SchemaVersions"] == {"survey": "2.1.7"}
 
 
 def test_cli_ensure_prints_the_notice_and_pins(tmp_path, capsys):

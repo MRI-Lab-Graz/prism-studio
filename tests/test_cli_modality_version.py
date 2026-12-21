@@ -41,7 +41,7 @@ def test_pin_with_no_names_pins_what_is_present(project, capsys):
     cmds.cmd_modality_version_pin(_args(project, json=True))
     out = json.loads(capsys.readouterr().out)
     assert out["success"] and "survey" in out["pinned"]
-    assert "survey" in json.loads((project / "project.json").read_text())["SchemaVersions"]
+    assert "survey" in json.loads((project / "project.json").read_text(encoding="utf-8"))["SchemaVersions"]
 
 
 def test_status_lists_pins_and_pending(project, capsys):
@@ -93,7 +93,7 @@ def test_cli_pin_rejects_non_modality_names(project, capsys, bad):
         cmds.cmd_modality_version_pin(_args(project, names=[bad], json=True))
     assert exc.value.code == 1
     assert json.loads(capsys.readouterr().out)["success"] is False
-    assert "SchemaVersions" not in json.loads((project / "project.json").read_text())
+    assert "SchemaVersions" not in json.loads((project / "project.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("fn", ["pin", "update", "freeze"])

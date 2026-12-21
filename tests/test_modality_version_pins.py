@@ -82,7 +82,7 @@ def test_pinning_keeps_the_rest_of_project_json(tmp_path, schema_dir):
     root = _project(tmp_path, Sessions=[{"id": "ses-1"}])
     _touch(root, "sub-01/survey/sub-01_task-a_survey.tsv")
     pin_present_modalities(root, schema_dir)
-    data = json.loads((root / "project.json").read_text())
+    data = json.loads((root / "project.json").read_text(encoding="utf-8"))
     assert data["Sessions"] == [{"id": "ses-1"}] and data["SchemaVersions"] == {"survey": "1.1.0"}
 
 
@@ -182,7 +182,7 @@ def test_pinning_keeps_file_mode(tmp_path, schema_dir):
 
 def test_failed_write_leaves_no_temp_file(tmp_path, schema_dir, monkeypatch):
     root = _project(tmp_path)
-    before = (root / "project.json").read_text()
+    before = (root / "project.json").read_text(encoding="utf-8")
 
     def boom(*a, **k):
         raise OSError("disk")
@@ -191,7 +191,7 @@ def test_failed_write_leaves_no_temp_file(tmp_path, schema_dir, monkeypatch):
     with pytest.raises(OSError):
         pin_modalities(root, ["survey"], schema_dir)
     assert [p.name for p in root.iterdir()] == ["project.json"]
-    assert (root / "project.json").read_text() == before
+    assert (root / "project.json").read_text(encoding="utf-8") == before
 
 
 BAD_NAMES = ["dataset_description", "project", "../stable/biometrics", "nope"]

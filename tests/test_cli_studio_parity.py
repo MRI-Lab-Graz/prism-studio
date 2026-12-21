@@ -1105,7 +1105,7 @@ def test_validating_with_another_schema_version_runs_it_once_in_the_cli_and_in_s
     result = validation._validation_results[response.headers["Location"].rsplit("/", 1)[-1]]["results"]
     assert result["validator_info"] == stats.validator_info
     assert result["validator_info"]["prism_schema_versions"]["survey"] == "2.1.7"
-    assert json.loads((project / "project.json").read_text())["SchemaVersions"] == pins
+    assert json.loads((project / "project.json").read_text(encoding="utf-8"))["SchemaVersions"] == pins
 
 
 @pytest.mark.parametrize("action", ["set", "keep", "unpin"])
@@ -1123,7 +1123,7 @@ def test_the_versions_card_writes_what_modality_version_writes(tmp_path, capsys,
     cli_project.mkdir()
     _project(cli_project, {"survey": OLD})
     if action == "unpin":  # frozen terms, followed again
-        data = json.loads((cli_project / "project.json").read_text())
+        data = json.loads((cli_project / "project.json").read_text(encoding="utf-8"))
         (cli_project / "project.json").write_text(json.dumps({**data, "TermsVersion": "v1.0.0"}))
     shutil.copytree(cli_project, studio_project)
     app = Flask(__name__)
@@ -1151,4 +1151,4 @@ def test_the_versions_card_writes_what_modality_version_writes(tmp_path, capsys,
     assert response.status_code == 200, response.get_json()
     assert _written(studio_project) == _written(cli_project)
     if action == "unpin":
-        assert "TermsVersion" not in json.loads((studio_project / "project.json").read_text())
+        assert "TermsVersion" not in json.loads((studio_project / "project.json").read_text(encoding="utf-8"))

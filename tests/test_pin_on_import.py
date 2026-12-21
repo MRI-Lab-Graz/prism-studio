@@ -192,9 +192,9 @@ def test_copy_into_project_pins_copied_modality(tmp_path):
 
 def test_copy_nothing_leaves_project_json_untouched(tmp_path, pinned_roots):
     proj, _, copy = _copy_project(tmp_path)
-    before = (proj / "project.json").read_text()
+    before = (proj / "project.json").read_text(encoding="utf-8")
     assert copy(dataset_root=proj, copy_pairs=[], run_message="m")["copied_count"] == 0
-    assert (proj / "project.json").read_text() == before
+    assert (proj / "project.json").read_text(encoding="utf-8") == before
     assert pinned_roots == []
 
 
