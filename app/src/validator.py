@@ -23,7 +23,7 @@ from src.entity_rules import check_entities, load_entity_rules
 from src.instrument_ids import stub_id_problems
 from src.specification import current_specification
 from src.term_registry import context_value, resolve_column, term_columns
-from src.converters.survey_core import get_allowed_values
+from src.converters.survey_core import get_allowed_values, is_blank_label, is_end_anchored
 from src.cross_platform import (
     normalize_path,
     safe_path_join,
@@ -798,34 +798,15 @@ class DatasetValidator:
                         term_levels.update(names)
         return effective_defs
 
-    def _is_empty_levels_label(self, label) -> bool:
-        """Return True when a Levels label is effectively empty."""
-        if label is None:
-            return True
-        if isinstance(label, str):
-            return label.strip() == ""
-        if isinstance(label, dict):
-            for value in label.values():
-                if value is None:
-                    continue
-                if isinstance(value, str):
-                    if value.strip():
-                        return False
-                    continue
-                # Non-string values are considered non-empty payloads.
-                return False
-            return True
-        return False
-
     def _check_empty_levels_labels(self, col_name: str, col_def: dict, file_name: str) -> list:
         """Warn when Levels contain empty labels (e.g. '2': '')."""
         levels = col_def.get("Levels")
-        if not isinstance(levels, dict) or not levels:
+        if not isinstance(levels, dict) or not levels or is_end_anchored(levels):
             return []
 
         issues = []
         for level_key, level_label in levels.items():
-            if self._is_empty_levels_label(level_label):
+            if is_blank_label(level_label):
                 issues.append(
                     (
                         "WARNING",

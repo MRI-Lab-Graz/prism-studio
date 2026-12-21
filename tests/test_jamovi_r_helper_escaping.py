@@ -55,3 +55,22 @@ def test_parsed_r_contains_no_system_call(tmp_path):
         timeout=60,
     )
     assert res.stdout.strip() == "FALSE", res.stderr
+
+
+@pytest.mark.skipif(not shutil.which("Rscript"), reason="Rscript not installed")
+def test_r_factor_keeps_values_that_have_no_label(tmp_path):
+    (tmp_path / "d.csv").write_text("q1\n1\n3\n6\nn/a\n", encoding="utf-8")
+    _write_jamovi_r_helper(
+        tmp_path / "h.R",
+        data_filename="d.csv",
+        variable_labels={},
+        value_labels={"q1": {"1": "never", "6": "always"}},
+    )
+    res = subprocess.run(
+        ["Rscript", "-e", "invisible(capture.output(source('h.R'))); cat(as.character(df$q1), levels(df$q1), sep=',')"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert res.stdout == "never,3,always,NA,never,3,always", res.stderr

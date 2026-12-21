@@ -1030,6 +1030,8 @@ class TemplateValidator:
         """
         import re
 
+        from src.converters.survey_core import is_blank_label, is_end_anchored
+
         validator = TemplateValidator.__new__(TemplateValidator)
         findings: List[Dict[str, Any]] = []
 
@@ -1102,27 +1104,17 @@ class TemplateValidator:
         if isinstance(study, dict):
             for field in ("OriginalName", "Description", "Instructions", "License"):
                 check_texts(f"Study/{field}", study.get(field))
-        def blank(text: Any) -> bool:
-            if isinstance(text, dict):
-                return all(blank(t) for t in text.values())
-            return not str(text or "").strip()
-
         for item_id, item in items.items():
             if isinstance(item, dict):
-                if "Description" in item and blank(item["Description"]):
+                if "Description" in item and is_blank_label(item["Description"]):
                     add(item_id, "warning", f"Item {item_id} has no description text")
                 alias_of = item.get("AliasOf")
                 if isinstance(alias_of, str) and alias_of and alias_of not in items:
                     add(item_id, "warning", f"AliasOf '{alias_of}' is not an item of this template")
                 scale = item["Levels"] if isinstance(item.get("Levels"), dict) else {}
-                order = list(scale)
-                if all(re.fullmatch(r"-?\d+(\.\d+)?", key) for key in order):
-                    order.sort(key=float)
-                # A scale labelled only at its ends (all levels between blank) is a normal design, not a gap.
-                anchored = len(order) > 2 and not (blank(scale[order[0]]) or blank(scale[order[-1]])) \
-                    and all(blank(scale[key]) for key in order[1:-1])
+                anchored = is_end_anchored(scale)
                 for key, label in scale.items():
-                    if not anchored and isinstance(label, dict) and blank(label):
+                    if not anchored and isinstance(label, dict) and is_blank_label(label):
                         add(f"{item_id}/Levels/{key}", "warning", f"Level {key} of {item_id} has no label text")
                 check_texts(f"{item_id}/Description", item.get("Description"))
                 levels = item.get("Levels")

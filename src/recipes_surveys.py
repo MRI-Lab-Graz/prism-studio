@@ -39,6 +39,7 @@ from src.recipe_validation import read_participant_variables, validate_recipe
 from src.safe_excel import to_excel_safe
 from src.utils.io import read_json as _read_json, write_json as _write_json
 from src.survey_scale_inference import get_survey_item_map
+from src.converters.survey_core import is_end_anchored
 from src.recipes_formula_engine import (
     _calculate_derived_variables,
     _calculate_scores,
@@ -324,8 +325,11 @@ def _sanitize_value_labels(levels: Any, lang: str = "en") -> dict[str, str]:
         str(k): get_i18n_text(v, lang).strip() for k, v in levels.items()
     }
 
-    # Incomplete codebooks (empty labels) should not be exported as categorical maps.
-    if any(not label for label in labels.values()):
+    # A scale labelled only at its ends keeps those; other incomplete codebooks (empty labels)
+    # should not be exported as categorical maps.
+    if is_end_anchored(levels):
+        labels = {key: label for key, label in labels.items() if label}
+    elif any(not label for label in labels.values()):
         return {}
 
     # Endpoint-only sparse maps (e.g., 0/100 VAS anchors) are scale anchors, not levels.
@@ -341,6 +345,13 @@ def _sanitize_value_labels(levels: Any, lang: str = "en") -> dict[str, str]:
             return {}
 
     return labels
+
+
+def _combined_value_labels(levels: dict, lang: str) -> dict[str, str]:
+    """Value labels of one column in a combined output."""
+    if is_end_anchored(levels):
+        return _sanitize_value_labels(levels, lang)
+    return {str(k): get_i18n_text(v, lang) for k, v in levels.items()}
 
 
 def _build_variable_metadata(
@@ -595,9 +606,7 @@ def _build_combined_output_metadata(
                 variable_labels[col] = get_i18n_text(desc, lang)
             levels = col_meta.get("Levels") or col_meta.get("levels") or {}
             if levels and isinstance(levels, dict):
-                value_labels[col] = {
-                    str(k): get_i18n_text(v, lang) for k, v in levels.items()
-                }
+                value_labels[col] = _combined_value_labels(levels, lang)
 
     # Per-recipe sidecar item labels (e.g. ADS01 -> selten/manchmal/...)
     col_set = set(columns)
@@ -623,9 +632,7 @@ def _build_combined_output_metadata(
                         variable_labels[col] = get_i18n_text(desc, lang)
                     levels = col_meta.get("Levels") or col_meta.get("levels") or {}
                     if levels and isinstance(levels, dict) and col not in value_labels:
-                        value_labels[col] = {
-                            str(k): get_i18n_text(v, lang) for k, v in levels.items()
-                        }
+                        value_labels[col] = _combined_value_labels(levels, lang)
     for recipe_id, recipe in recipe_by_id.items():
         for score in recipe.get("Scores") or []:
             score_name = str(score.get("Name", "")).strip()
@@ -3596,6 +3603,14 @@ def _write_jamovi_r_helper(
         f"df <- read.csv({_r_str(data_filename)}, check.names=FALSE, stringsAsFactors=FALSE)",
         "# df <- data  # Uncomment this to use the Jamovi spreadsheet directly",
         "",
+        "# Values without a label (e.g. between the two labelled ends of a scale) stay as their code.",
+        "prism_factor <- function(x, levels, labels) {",
+        "  extra <- setdiff(as.character(x), c(levels, '', 'n/a', NA))",
+        "  all <- c(levels, extra)",
+        "  o <- order(suppressWarnings(as.numeric(all)))",
+        "  factor(x, levels=all[o], labels=c(labels, extra)[o])",
+        "}",
+        "",
         "# 2. Apply Value Labels (Factors)",
     ]
 
@@ -3612,7 +3627,7 @@ def _write_jamovi_r_helper(
 
         lines.append(f"if ({r_var} %in% colnames(df)) {{")
         lines.append(
-            f"  df[[{r_var}]] <- factor(df[[{r_var}]], levels=c({r_levels}), labels=c({r_labels}))"
+            f"  df[[{r_var}]] <- prism_factor(df[[{r_var}]], levels=c({r_levels}), labels=c({r_labels}))"
         )
         lines.append("}")
 
