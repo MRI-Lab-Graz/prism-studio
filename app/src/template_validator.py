@@ -1030,6 +1030,8 @@ class TemplateValidator:
         """
         import re
 
+        from src.converters.survey_core import is_end_anchored
+
         validator = TemplateValidator.__new__(TemplateValidator)
         findings: List[Dict[str, Any]] = []
 
@@ -1115,12 +1117,7 @@ class TemplateValidator:
                 if isinstance(alias_of, str) and alias_of and alias_of not in items:
                     add(item_id, "warning", f"AliasOf '{alias_of}' is not an item of this template")
                 scale = item["Levels"] if isinstance(item.get("Levels"), dict) else {}
-                order = list(scale)
-                if all(re.fullmatch(r"-?\d+(\.\d+)?", key) for key in order):
-                    order.sort(key=float)
-                # A scale labelled only at its ends (all levels between blank) is a normal design, not a gap.
-                anchored = len(order) > 2 and not (blank(scale[order[0]]) or blank(scale[order[-1]])) \
-                    and all(blank(scale[key]) for key in order[1:-1])
+                anchored = is_end_anchored(scale)
                 for key, label in scale.items():
                     if not anchored and isinstance(label, dict) and blank(label):
                         add(f"{item_id}/Levels/{key}", "warning", f"Level {key} of {item_id} has no label text")

@@ -6,6 +6,7 @@ import os
 import pytest
 import pandas as pd
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -28,6 +29,7 @@ from src.recipes_surveys import (
     _write_tsv_rows,
     get_i18n_text,
     _build_variable_metadata,
+    _build_combined_output_metadata,
     _build_survey_metadata,
     _write_codebook_json,
     _write_codebook_tsv,
@@ -566,6 +568,7 @@ class TestBuildVariableMetadata:
                     "1": "trifft zu",
                     "2": "",
                     "3": "neutral",
+                    "4": "trifft nicht zu",
                 },
             }
         }
@@ -573,6 +576,21 @@ class TestBuildVariableMetadata:
             ["Q1"], {}, {}, sidecar_meta=sidecar
         )
         assert "Q1" not in val_labels
+
+    def test_end_anchored_scale_keeps_its_end_labels(self, tmp_path):
+        levels = {"1": "nie", "2": "", "3": "", "4": "immer"}
+        sidecar = {"Q1": {"Levels": levels}}
+        ends = {"1": "nie", "4": "immer"}
+        _, single, _ = _build_variable_metadata(["Q1"], {}, {}, sidecar_meta=sidecar)
+        assert single["Q1"] == ends
+        with patch("src.recipes_surveys._get_sidecar_for_task", return_value=sidecar):
+            _, combined, _ = _build_combined_output_metadata(
+                columns=["Q1"],
+                participants_meta={},
+                recipe_by_id={"x": {}},
+                dataset_path=tmp_path,
+            )
+        assert combined["Q1"] == ends
 
     def test_participants_meta_description_and_levels(self):
         participants_meta = {

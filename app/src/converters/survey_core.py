@@ -317,6 +317,24 @@ def load_survey_library(library_path: str) -> Dict[str, Dict[str, Any]]:
     return schemas
 
 
+def is_blank_label(label: Any) -> bool:
+    """True when a Levels label has no text in any language."""
+    if isinstance(label, dict):
+        return all(v is None or (isinstance(v, str) and not v.strip()) for v in label.values())
+    return label is None or (isinstance(label, str) and not label.strip())
+
+
+def is_end_anchored(levels: Any) -> bool:
+    """True for a scale labelled at both ends and nowhere between: a normal design, not a gap."""
+    if not isinstance(levels, dict) or len(levels) < 3:
+        return False
+    order = list(levels)
+    if all(re.fullmatch(r"-?\d+(\.\d+)?", str(key)) for key in order):
+        order.sort(key=float)
+    ends, middle = (order[0], order[-1]), order[1:-1]
+    return not any(is_blank_label(levels[k]) for k in ends) and all(is_blank_label(levels[k]) for k in middle)
+
+
 def get_allowed_values(col_def: Any) -> Optional[List[str]]:
     """Return allowed values for a column, expanding numeric level endpoints to a range.
 

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Scales labelled only at their ends are no longer reported as incomplete.** The validator now follows the template
+  editor: empty labels between two labelled ends are not warned about. Exports keep the two end labels, and the
+  Jamovi/R helper keeps answers without a label as their code instead of turning them into `NA`.
+
 ### Added
 - **The validator no longer reports declared dropouts and missing data as missing.** It reads *Missing Files* on the
   project page: a participant who withdrew or was excluded is not expected from the named session on, other reasons
