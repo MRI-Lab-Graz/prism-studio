@@ -78,7 +78,7 @@ def test_study_metadata_save_persists_block(tmp_path):
             project_manager=_PM(),
         )
 
-    saved = json.loads((tmp_path / "project.json").read_text())
+    saved = json.loads((tmp_path / "project.json").read_text(encoding="utf-8"))
     assert saved["Preregistration"] == FULL_BLOCK
 
 

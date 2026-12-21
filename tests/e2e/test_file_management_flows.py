@@ -259,8 +259,9 @@ def test_renamer_preview_changes_nothing_and_copy_writes_the_renamed_files(app_p
 
     app_page.click("#renamerCopyBtn")
 
+    # one request per file, in the browser's order: wait for the page to say all are done, not for one file
+    expect(app_page.locator("#renamerInfo")).to_contain_text("Copy finished: 2 files copied, 0 failed", timeout=30000)
     target = project / "sub-004/ses-t2/physio/sub-004_ses-t2_physio.edf"
-    assert eventually(target.exists), project_files(project)
     assert target.read_bytes() == b"EDF 004-t2.edf"  # content is unchanged
     assert (project / "sub-005/ses-t2/physio/sub-005_ses-t2_physio.edf").exists()
     assert sorted(p.name for p in folder.iterdir()) == ["004-t2.edf", "005-t2.edf"]  # originals stay
@@ -318,13 +319,13 @@ def test_organizer_folder_upload_previews_then_copies_into_the_prism_layout(app_
 
     app_page.click("#organizeCopyBtn")
 
+    # the first output exists before the others are written: wait for the end of the run
+    expect(app_page.locator("#organizeLog")).to_contain_text("Finished:", timeout=30000)
     first = project / "sub-01/ses-1/survey/sub-01_ses-1_task-wb_survey.tsv"
-    assert eventually(first.exists), project_files(project)
     assert first.read_text(encoding="utf-8") == "WB01\n1\n"  # content unchanged
     assert (project / "sub-01/ses-1/survey/sub-01_ses-1_task-wb_survey.json").exists()
     # the project has one timepoint, so its one session is ses-1 whatever the file name says
     assert (project / "sub-02/ses-1/survey/sub-02_ses-1_task-wb_survey.tsv").read_text(encoding="utf-8") == "WB01\n2\n"
-    assert eventually(lambda: (project / "participants.tsv").exists())
     listed = (project / "participants.tsv").read_text(encoding="utf-8").splitlines()[1:]
     assert sorted(line.split("\t")[0] for line in listed) == ["sub-01", "sub-02"]  # new subjects are registered
 
@@ -401,7 +402,9 @@ def build_runs_project(project):
 def apply_after_preview(page, preview_btn, apply_btn):
     page.click(preview_btn)
     expect(page.locator(apply_btn)).to_be_enabled(timeout=30000)
-    page.click(apply_btn)
+    # the answer comes after the last rename; the first renamed file appears before that
+    with page.expect_response(lambda r: r.request.method == "POST" and "rewrite" in r.url, timeout=30000):
+        page.click(apply_btn)
 
 
 def test_session_rewrite_adds_exactly_the_text_asked_for(app_page, studio_url, project):

@@ -35,7 +35,7 @@ def _project(tmp_path, **pins):
 
 
 def _read(project):
-    return json.loads((project / "project.json").read_text())
+    return json.loads((project / "project.json").read_text(encoding="utf-8"))
 
 
 def _new_term(project):

@@ -23,7 +23,7 @@ def _ready_project(tmp_path, **kw):
             {
                 "Basics": {"Name": "x", "Authors": ["a"], "Keywords": ["k"]},
                 "StudyDesign": {"Timepoints": "single"},
-                **json.loads((project / "project.json").read_text()),
+                **json.loads((project / "project.json").read_text(encoding="utf-8")),
             }
         ),
         encoding="utf-8",

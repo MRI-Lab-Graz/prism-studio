@@ -90,7 +90,7 @@ def project(tmp_path, timepoints="multiple"):
 
 
 def stored_selections(root):
-    return json.loads((root / "project.json").read_text())["TemplateVersionSelections"]
+    return json.loads((root / "project.json").read_text(encoding="utf-8"))["TemplateVersionSelections"]
 
 
 def test_registration_stores_the_mapped_session_not_the_raw_label(tmp_path):
