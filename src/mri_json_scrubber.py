@@ -730,6 +730,12 @@ def prepare_defacing_export_copy(
     """
     source_root = Path(project_path)
     destination_root = Path(output_root)
+    from src.project_export import refuse_destination_inside_project
+
+    try:
+        refuse_destination_inside_project(source_root, destination_root)
+    except ValueError as exc:
+        return {"success": False, "error": str(exc)}
     destination_root.mkdir(parents=True, exist_ok=True)
 
     target_name = f"{source_root.name}_defacing_export"

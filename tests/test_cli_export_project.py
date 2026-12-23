@@ -173,3 +173,30 @@ def test_studio_zip_export_answers_a_where_that_matches_nobody_with_400(tmp_path
     app.register_blueprint(handlers.projects_export_bp)
     reply = app.test_client().post("/api/projects/export", json={"project_path": str(project), "where": ["cohort=1999"], "validation_mode": "ignore"})
     assert reply.status_code == 400 and "matches no subject" in reply.get_json()["error"]
+
+
+@pytest.mark.parametrize("kind", ["zip", "folder", "template", "defacing"])
+def test_no_export_writes_into_the_project_it_exports(tmp_path, kind):
+    """An export inside the project packs itself and grows until the disk is full."""
+    from src.project_manager import ProjectManager
+    from src.project_template_export import export_project_template_zip
+
+    from src.mri_json_scrubber import prepare_defacing_export_copy
+    from src.project_export import export_project
+
+    project = _project(tmp_path)
+    target = project / "sub-001"
+    before = sorted(project.rglob("*"))
+    run = {
+        # a small file only: the export itself must refuse, or this zip would contain itself
+        "zip": lambda: export_project(project, target / "out.zip", anonymize=False),
+        "folder": lambda: ProjectManager().export_project_to_plain_folder(project, output_root=target),
+        "template": lambda: export_project_template_zip(project, project / "code" / "out.zip"),
+        "defacing": lambda: prepare_defacing_export_copy(project, target),
+    }[kind]
+    try:
+        result = run()
+    except ValueError as exc:
+        result = {"success": False, "error": str(exc)}
+    assert result["success"] is False and "inside the project" in result["error"]
+    assert sorted(project.rglob("*")) == before

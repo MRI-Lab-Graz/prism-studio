@@ -226,6 +226,15 @@ def collect_participant_ids(project_path: Path) -> Set[str]:
     return participant_ids
 
 
+def refuse_destination_inside_project(project_path: Path, destination: Path) -> None:
+    """Raise ValueError when an export would be written into the project it copies (it would pack itself).
+
+    ``samefile``, not a path comparison: macOS and Windows ignore case, and either side may be a symlink."""
+    target = Path(destination).expanduser().resolve()
+    if any(folder.exists() and folder.samefile(project_path) for folder in (target, *target.parents)):
+        raise ValueError(f"The export destination is inside the project ({target}). Choose a folder outside it.")
+
+
 def export_project(
     project_path: Path,
     output_zip: Path,
@@ -294,6 +303,7 @@ def export_project(
         if cancelled_flag and cancelled_flag.is_set():
             raise InterruptedError("Export cancelled by user")
 
+    refuse_destination_inside_project(project_path, output_zip)
     ensure_git_excluded(project_path, *SENSITIVE_PATHS)
     _report(5, "Collecting participants...")
     _check_cancelled()

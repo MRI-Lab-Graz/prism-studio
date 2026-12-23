@@ -95,6 +95,7 @@ export function initCreateProjectController({
         const data = {
             path: fullPath,
             name: projectName,
+            title: document.getElementById('metadataName').value.trim(),
             use_datalad: document.getElementById('projectUseDatalad')?.checked !== false,
             authors: getCitationAuthorsList(),
             license: document.getElementById('metadataLicense')?.value || 'CC0',

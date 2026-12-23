@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from src.code_maps import find_code_map_files, is_code_map
+from src.project_export import refuse_destination_inside_project
 
 TEMPLATE_EXCLUDED_ROOT_FILES = {
     "participants.tsv",
@@ -57,6 +58,7 @@ def export_project_template_zip(project_path: Path, output_zip: Path) -> dict[st
     if not project_root.exists() or not project_root.is_dir():
         raise ValueError(f"Project path does not exist: {project_root}")
 
+    refuse_destination_inside_project(project_root, output_zip)
     output_path = output_zip.expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -69,9 +71,6 @@ def export_project_template_zip(project_path: Path, output_zip: Path) -> dict[st
 
     with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as archive:
         for item in sorted(project_root.iterdir()):
-            if item.resolve() == output_path:
-                continue
-
             if item.is_dir():
                 if item.name.startswith("sub-"):
                     stats["root_subject_dirs_skipped"] += 1
