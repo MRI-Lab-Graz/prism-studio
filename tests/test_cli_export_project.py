@@ -200,3 +200,93 @@ def test_no_export_writes_into_the_project_it_exports(tmp_path, kind):
         result = {"success": False, "error": str(exc)}
     assert result["success"] is False and "inside the project" in result["error"]
     assert sorted(project.rglob("*")) == before
+
+
+@pytest.mark.parametrize("kind", ["zip", "folder", "template", "defacing"])
+def test_no_export_follows_a_link_that_leaves_the_project(tmp_path, kind):
+    from src.mri_json_scrubber import prepare_defacing_export_copy
+    from src.project_export import export_project
+    from src.project_manager import ProjectManager
+    from src.project_template_export import export_project_template_zip
+
+    project = _project(tmp_path)
+    outside = tmp_path / "private"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("SECRET", encoding="utf-8")
+    annexed = tmp_path / ".git" / "annex" / "objects" / "kept.txt"  # a nested project's annex lives in the parent
+    annexed.parent.mkdir(parents=True)
+    annexed.write_text("ANNEXED", encoding="utf-8")
+    foreign = tmp_path / "other-study" / ".git" / "annex" / "objects" / "theirs.txt"
+    foreign.parent.mkdir(parents=True)
+    foreign.write_text("SECRET", encoding="utf-8")
+    (project / "theirs.txt").symlink_to(foreign)
+    anat = project / "sub-001" / "anat"  # the folder the defacing copy walks
+    (project / "code").mkdir()
+    anat.mkdir()
+    for folder in (project / "code" if kind == "template" else anat, project):
+        (folder / "file_link.txt").symlink_to(outside / "secret.txt")
+        (folder / "dir_link").symlink_to(outside, target_is_directory=True)
+        (folder / "annexed.txt").symlink_to(annexed)
+    (anat / "sub-001_T1w.nii.gz").write_bytes(b"real scan")  # the defacing copy only takes scans
+    (anat / "sub-001_T2w.nii.gz").symlink_to(outside / "secret.txt")
+    out = tmp_path / "out"
+    out.mkdir()
+
+    if kind == "zip":
+        export_project(project, out / "out.zip", anonymize=False)
+    elif kind == "template":
+        export_project_template_zip(project, out / "out.zip")
+    elif kind == "folder":
+        assert ProjectManager().export_project_to_plain_folder(project, output_root=out)["success"]
+    else:
+        assert prepare_defacing_export_copy(project, out)["success"]
+
+    contents = []
+    for path in out.rglob("*"):
+        if path.suffix == ".zip":
+            with zipfile.ZipFile(path) as archive:
+                contents += [archive.read(name) for name in archive.namelist()]
+        elif path.is_file():
+            contents.append(path.read_bytes())
+    assert not any(b"SECRET" in data for data in contents)
+    if kind != "defacing":
+        assert any(b"ANNEXED" in data for data in contents)
+
+
+def test_a_linked_code_folder_that_leaves_the_project_is_not_exported(tmp_path):
+    from src.project_export import export_project
+
+    project = _project(tmp_path)
+    (tmp_path / "private").mkdir()
+    (tmp_path / "private" / "secret.txt").write_text("SECRET", encoding="utf-8")
+    (project / "code").symlink_to(tmp_path / "private", target_is_directory=True)
+
+    export_project(project, tmp_path / "out.zip", anonymize=False, include_code=True)
+
+    with zipfile.ZipFile(tmp_path / "out.zip") as archive:
+        assert not any(b"SECRET" in archive.read(name) for name in archive.namelist())
+
+
+def test_a_damaged_json_file_is_named_by_the_export(tmp_path):
+    from src.project_export import export_project
+
+    project = _project(tmp_path)
+    (project / "sub-001" / "bad.json").write_text("{ not json", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="bad.json"):
+        export_project(project, tmp_path / "out.zip", anonymize=False)
+
+
+def test_the_phenotype_bridge_does_not_read_linked_files_outside_the_project(tmp_path):
+    from src.project_export import export_project
+
+    project = _project(tmp_path)
+    (tmp_path / "theirs.tsv").write_text("q1\nSECRETVALUE\n", encoding="utf-8")
+    survey = project / "sub-001" / "ses-1" / "survey"
+    survey.mkdir(parents=True)
+    (survey / "sub-001_ses-1_task-x_survey.tsv").symlink_to(tmp_path / "theirs.tsv")
+
+    export_project(project, tmp_path / "out.zip", anonymize=False, export_phenotype_bridge=True)
+
+    with zipfile.ZipFile(tmp_path / "out.zip") as archive:
+        assert not any(b"SECRETVALUE" in archive.read(name) for name in archive.namelist())

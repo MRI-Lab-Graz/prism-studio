@@ -235,6 +235,45 @@ def refuse_destination_inside_project(project_path: Path, destination: Path) -> 
         raise ValueError(f"The export destination is inside the project ({target}). Choose a folder outside it.")
 
 
+def leaves_project(path: Path, project_root: Path) -> bool:
+    """A link whose target is outside the project: an export would pack a file that is not part of the study.
+
+    git-annex content is not outside (a nested project's lives in the parent's ``.git``), and a folder linked
+    directly at the project root as ``sourcedata``, ``derivatives`` or ``sub-*`` is where the project keeps it."""
+    path, root = Path(path), Path(project_root)
+    if not path.is_symlink():
+        return False
+    if path.parent == root and path.is_dir() and (path.name in {"sourcedata", "derivatives"} or path.name.startswith("sub-")):
+        return False
+    target = path.resolve()
+    if target.is_relative_to(root.resolve()):
+        return False
+    parts = target.parts
+    if not (".git" in parts and "annex" in parts and "objects" in parts):
+        return True
+    owner = Path(*parts[: parts.index(".git")])  # only this project's or a parent dataset's annex
+    return not root.resolve().is_relative_to(owner)
+
+
+def outside_links(project_root: Path) -> list[str]:
+    """Project-relative paths of the links that no export copies."""
+    root = Path(project_root)
+    found: list[str] = []
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in {".git", ".datalad"}]
+        found += [
+            (Path(folder) / name).relative_to(root).as_posix()
+            for name in (*dirs, *files)
+            if leaves_project(Path(folder) / name, root)
+        ]
+    return sorted(found)
+
+
+def outside_links_message(links: list[str]) -> str:
+    more = f" (and {len(links) - 5} more)" if len(links) > 5 else ""
+    return f"[WARN]  Never copied, because these links point outside the project: {', '.join(links[:5])}{more}"
+
+
 def export_project(
     project_path: Path,
     output_zip: Path,
@@ -407,7 +446,12 @@ def export_project(
             ).resolve(strict=False)
         elif use_full_export_copy:
             export_tree_root = defacing_workspace_root / project_path.name
-            shutil.copytree(project_path, export_tree_root, symlinks=False)
+            shutil.copytree(
+                project_path,
+                export_tree_root,
+                symlinks=False,
+                ignore=lambda folder, names: [n for n in names if leaves_project(Path(folder) / n, project_path)],
+            )
         else:
             copy_summary = prepare_defacing_export_copy(
                 project_path,
@@ -517,8 +561,11 @@ def export_project(
         """Return (possibly anonymised/scrubbed) JSON as UTF-8 bytes, fully in-memory."""
         from src.anonymizer import update_intendedfor_paths
 
-        with open(source_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        try:
+            with open(source_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except ValueError as exc:
+            raise ValueError(f"{source_file} is not valid JSON: {exc}") from exc
         if participant_mapping:
             data = update_intendedfor_paths(data, participant_mapping)
         if scrub_mri_json:
@@ -701,6 +748,8 @@ def export_project(
                     if task_label and task_label in skip_tasks[_cur_modality]:
                         continue
                 source_file = Path(root) / filename
+                if leaves_project(source_file, export_tree_root):
+                    continue
                 resolved_source_file = _resolve_export_source_file(source_file)
 
                 # DataLad-tracked projects can have git-annex symlinks whose
@@ -785,7 +834,7 @@ def export_project(
                 if not should_include:
                     continue
                 source_folder = export_tree_root / folder_name
-                if not source_folder.exists():
+                if not source_folder.exists() or leaves_project(source_folder, export_tree_root):
                     continue
                 _report(15, f"Adding {folder_name}/...")
                 _check_cancelled()
@@ -880,6 +929,8 @@ def export_project(
                     continue
                 if source_file.name == "participants_mapping.json":
                     continue
+                if leaves_project(source_file, export_tree_root):
+                    continue
                 # Avoid embedding the output archive when user writes into project root.
                 if source_file.resolve() == output_zip.resolve():
                     continue
@@ -906,6 +957,10 @@ def export_project(
         if stats["code_maps_left_out"]:
             _report(99, left_out_message(stats["code_maps_left_out"]))
             print(left_out_message(stats["code_maps_left_out"]))
+        stats["outside_links_left_out"] = outside_links(project_path)
+        if stats["outside_links_left_out"]:
+            _report(99, outside_links_message(stats["outside_links_left_out"]))
+            print(outside_links_message(stats["outside_links_left_out"]))
         _report(100, f"Export complete{size_part}")
         print(f"✓ Export complete: {output_zip}")
         print(f"  Processed {stats['files_processed']} files")

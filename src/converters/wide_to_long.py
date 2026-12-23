@@ -7,6 +7,7 @@ and future converter pre-processing workflows.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from typing import Any
 
 from src.participants_id_selection import resolve_participants_id_selection
@@ -263,6 +264,24 @@ def _format_ambiguous_indicator_error(ambiguous_columns: list[dict[str, Any]]) -
     return message
 
 
+def _refuse_lost_columns(plan: dict[str, Any], added_column: str) -> None:
+    """A column that keeps its name must not be replaced by a stripped one or by the column added here."""
+    shared_cols, rename_map, matched_columns = plan["shared_columns"], plan["rename_map"], plan["matched_columns"]
+    new_names = {*rename_map.values(), added_column}
+    taken = [column for column in shared_cols if column in new_names]
+    if added_column in rename_map.values():
+        taken.append(added_column)
+    # Two wide columns of one session that strip to the same name (T1_score and score_T1).
+    sources = Counter((m["indicator"], m["output_column"]) for m in matched_columns)
+    taken += [new_name for (_, new_name), count in sources.items() if count > 1]
+    if taken:
+        names = ", ".join(f"'{column}'" for column in dict.fromkeys(taken))
+        raise ValueError(
+            f"Wide-to-long would lose data: {names} already exists and would be replaced. "
+            "Rename that column in the input file first."
+        )
+
+
 def summarize_non_unique_id_values(
     df: Any,
     *,
@@ -470,6 +489,7 @@ def convert_wide_to_long_dataframe(
         )
 
     shared_cols = plan["shared_columns"]
+    _refuse_lost_columns(plan, session_column_name)
 
     long_frames = []
     normalized_value_map = {
@@ -489,11 +509,6 @@ def convert_wide_to_long_dataframe(
         rename_map = {col: plan["rename_map"].get(col, col) for col in matched_cols}
 
         sub = sub.rename(columns=rename_map)
-        stripped_names = set(rename_map.values())
-        duplicate_shared = [col for col in shared_cols if col in stripped_names]
-        if duplicate_shared:
-            sub = sub.drop(columns=duplicate_shared, errors="ignore")
-
         sub[session_column_name] = normalized_value_map.get(indicator_upper, indicator)
         long_frames.append(sub)
 
@@ -549,6 +564,8 @@ def _apply_run_pass(
         if str(k).strip() and str(v).strip()
     }
 
+    _refuse_lost_columns(plan, run_column_name)
+
     run_frames = []
     for indicator in plan["indicators"]:
         indicator_upper = indicator.upper()
@@ -559,10 +576,6 @@ def _apply_run_pass(
         sub = df[meta_cols + shared_cols + matched_cols].copy()
         rename_map = {col: plan["rename_map"].get(col, col) for col in matched_cols}
         sub = sub.rename(columns=rename_map)
-        stripped_names = set(rename_map.values())
-        duplicate_shared = [col for col in shared_cols if col in stripped_names]
-        if duplicate_shared:
-            sub = sub.drop(columns=duplicate_shared, errors="ignore")
         sub[run_column_name] = normalized_value_map.get(indicator_upper, indicator)
         run_frames.append(sub)
 

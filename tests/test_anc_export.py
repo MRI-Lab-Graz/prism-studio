@@ -545,3 +545,17 @@ class TestGenerateReadmeFromProject:
         # If ReadmeGenerator is available, the file should exist
         # If it fails, check that no exception was raised (method is covered)
 
+
+
+def test_anc_export_leaves_out_links_that_leave_the_dataset(tmp_path):
+    ds = _minimal_dataset(tmp_path)
+    (tmp_path / "secret.txt").write_text("SECRET", encoding="utf-8")
+    (ds / "code").mkdir()
+    (ds / "code" / "notes.txt").symlink_to(tmp_path / "secret.txt")
+    (ds / "notes.txt").symlink_to(tmp_path / "secret.txt")
+
+    (tmp_path / "out").mkdir()
+    ANCExporter(ds, tmp_path / "out")._copy_dataset_structure()
+
+    assert not (tmp_path / "out" / "code" / "notes.txt").exists()
+    assert not (tmp_path / "out" / "notes.txt").exists()

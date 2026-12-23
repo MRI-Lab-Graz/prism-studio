@@ -1475,3 +1475,36 @@ class TestProjectsLifecycleHandlers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_project_names_that_break_folders_are_refused(tmp_path):
+    from src.project_manager import ProjectManager
+
+    for name in ("CON", "nul", "x\n"):
+        result = ProjectManager().create_project(str(tmp_path / name), {"name": name})
+        assert not result["success"], repr(name)
+        assert not (tmp_path / name).exists()
+
+
+def test_the_create_route_refuses_a_relative_location():
+    """A relative path would be created wherever Studio happens to run."""
+    handlers = importlib.import_module("src.web.blueprints.projects_lifecycle_handlers")
+    manager = _ProjectManagerStub()
+    app = Flask(__name__)
+
+    with app.test_request_context(json={"path": "relative/x", "name": "x"}):
+        response, status = handlers.handle_create_project(manager, lambda *a: None, lambda *a: None)
+
+    assert status == 400 and "full path" in response.get_json()["error"] and not manager.create_calls
+
+
+def test_the_create_route_expands_the_home_folder():
+    handlers = importlib.import_module("src.web.blueprints.projects_lifecycle_handlers")
+    manager = _ProjectManagerStub()
+    app = Flask(__name__)
+    app.secret_key = "t"
+
+    with app.test_request_context(json={"path": "~/demo", "name": "demo"}):
+        handlers.handle_create_project(manager, lambda *a: None, lambda *a: None)
+
+    assert [path for path, _config in manager.create_calls] == [str(Path.home() / "demo")]

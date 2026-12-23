@@ -68,6 +68,18 @@ def _pin(root: Path, *, commit_message: str | None = None) -> None:
         print(f"Warning: could not commit project.json after pinning modality versions: {problem}", file=sys.stderr)
 
 
+def _refuse_unwritable(targets: Sequence[Path], *, files_too: bool) -> None:
+    """Stop before the first copy: a folder that fails halfway leaves some participants new and others old.
+    ``files_too`` is off for DataLad, whose annexed files are read-only until they are unlocked."""
+    for target in targets:
+        if files_too and target.exists():
+            check = target
+        else:
+            check = next(folder for folder in target.parents if folder.exists())
+        if not os.access(check, os.W_OK):
+            raise ValueError(f"Cannot write to {check}; nothing was saved.")
+
+
 def copy_files_into_project(
     *,
     dataset_root: Path,
@@ -95,6 +107,8 @@ def copy_files_into_project(
                 "message": "No files to copy.",
             },
         }
+
+    _refuse_unwritable([dst for _, dst, _ in pairs], files_too=not is_datalad_dataset(root))
 
     if not is_datalad_dataset(root):
         copied_rel: list[str] = []

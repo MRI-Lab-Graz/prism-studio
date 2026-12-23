@@ -26,6 +26,7 @@ try:
 except ImportError:
     from src.survey_scale_inference import apply_implicit_numeric_level_ranges
 
+from src.text_sanitizer import trim_id_decimal
 from src.entity_rules import load_entity_rules
 from src.converters import survey_processing as _survey_processing
 from src.subject_id_matching import (
@@ -222,7 +223,7 @@ def build_survey_id_normalizers(
     """
 
     def _normalize_sub_id_raw(val) -> str:
-        s = str(val).strip()
+        s = trim_id_decimal(val)
         if not s:
             return s
         if s.lower() == "nan":

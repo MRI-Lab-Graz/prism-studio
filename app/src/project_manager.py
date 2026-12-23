@@ -45,7 +45,13 @@ from urllib.parse import urlparse
 from src.fixer import DatasetFixer
 from src.survey_dates import IMPORT_LEDGER_PARTS, strip_survey_dates_in_tree
 from src.code_maps import find_code_map_files, is_code_map, left_out_message
-from src.project_export import refuse_destination_inside_project
+from src.folder_create import is_windows_reserved_name
+from src.project_export import (
+    leaves_project,
+    outside_links,
+    outside_links_message,
+    refuse_destination_inside_project,
+)
 from src.project_export_helpers import (
     _extract_export_task_label,
     _extract_terminal_suffix_label,
@@ -316,7 +322,9 @@ class ProjectManager:
         name = config.get("name", project_path.name)
 
         # Validate project name
-        if not PROJECT_NAME_PATTERN.match(name):
+        if is_windows_reserved_name(name):
+            return {"success": False, "error": f"'{name}' is a reserved file name on Windows. Choose another one."}
+        if not PROJECT_NAME_PATTERN.fullmatch(name):
             return {
                 "success": False,
                 "error": f"Invalid project name '{name}'. Only letters, numbers, underscores and hyphens allowed.",
@@ -2841,7 +2849,9 @@ class ProjectManager:
                     filtered_names.append(name)
                     continue
 
-                if _should_exclude_export_entry(rel_parts, is_dir=candidate.is_dir()):
+                if leaves_project(candidate, copy_source_path) or _should_exclude_export_entry(
+                    rel_parts, is_dir=candidate.is_dir()
+                ):
                     filtered_names.append(name)
 
             return filtered_names
@@ -2895,7 +2905,7 @@ class ProjectManager:
                         continue
 
                     candidate = current_dir / file_name
-                    if candidate.exists() and candidate.is_file():
+                    if candidate.exists() and candidate.is_file() and not leaves_project(candidate, root_path):
                         visible_files.add(Path(*rel_parts).as_posix())
 
             return visible_files
@@ -3087,6 +3097,9 @@ class ProjectManager:
                     unresolved_source_paths.append(str(source_candidate))
                     continue
 
+                if leaves_project(original_candidate, project_path):
+                    continue
+
                 destination_candidate = export_path / rel_path_obj
                 try:
                     destination_candidate.parent.mkdir(parents=True, exist_ok=True)
@@ -3135,6 +3148,11 @@ class ProjectManager:
             result["phenotype_bridge_files"] = phenotype_bridge_file_count
         result["excluded_repository_metadata"] = sorted(ignored_names)
         result["message"] = f"Project folder export created at {export_path} without Git/DataLad metadata."
+        result["outside_links_left_out"] = outside_links(project_path)
+        if result["outside_links_left_out"]:
+            note = outside_links_message(result["outside_links_left_out"])
+            result["message"] = f"{result['message']} {note}"
+            self._emit_backend_progress(note)
         result["code_maps_left_out"] = find_code_map_files(project_path) if include_code else []
         if result["code_maps_left_out"]:
             note = left_out_message(result["code_maps_left_out"])

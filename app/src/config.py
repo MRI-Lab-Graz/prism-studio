@@ -2,7 +2,6 @@
 Configuration file support for prism.
 
 Supports per-project configuration via:
-import tempfile
 - .prismrc.json (hidden file)
 - prism.config.json (visible file)
 
@@ -21,31 +20,44 @@ Example .prismrc.json:
     "ignorePaths": ["recipes/**", "derivatives/**", "sourcedata/**"],
     "strictMode": false,
     "runBids": true,
-    "customModalities": {},
-    file_descriptor, temporary_path = tempfile.mkstemp(
-        prefix=f".{APP_SETTINGS_FILENAME}.", suffix=".tmp", dir=settings_dir
-    )
-    try:
-        with os.fdopen(file_descriptor, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(temporary_path, settings_path)
-    except Exception:
-        try:
-            os.unlink(temporary_path)
-        except FileNotFoundError:
-            pass
-        raise
+    "customModalities": {}
+}
 """
 
 import os
 import sys
 import json
 import fnmatch
+import shutil
+import threading
+import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Dict, List, Optional, Any
+
+
+def _write_json_atomically(path: str, data: dict) -> None:
+    """Write beside the file, then swap it in: two writers at once must never leave half of each."""
+    temporary = f"{path}.{os.getpid()}-{threading.get_ident()}.tmp"
+    try:
+        with open(temporary, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        if os.path.exists(path):
+            shutil.copymode(path, temporary)
+        for attempt in range(20):
+            try:
+                os.replace(temporary, path)
+                return
+            except PermissionError:  # Windows: somebody is reading the file right now
+                if attempt == 19:
+                    raise
+                time.sleep(0.01)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
 
 CONFIG_FILENAMES = [".prismrc.json", "prism.config.json"]
 
@@ -270,9 +282,18 @@ def save_config(
     config_path = os.path.join(dataset_path, filename)
     data = config_to_dict(config)
 
-    with open(config_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    # An unreadable file was loaded as defaults: saving those would silently drop the project's settings.
+    # The file in use may be the other name: a new one beside it would take precedence.
+    for existing in {config_path, find_config_file(dataset_path) or config_path}:
+        if not os.path.exists(existing):
+            continue
+        try:
+            with open(existing, "r", encoding="utf-8") as f:
+                json.load(f)
+        except ValueError as exc:
+            raise ValueError(f"{existing} is damaged and was not overwritten ({exc}). Repair or delete it.") from exc
 
+    _write_json_atomically(config_path, data)
     return config_path
 
 
@@ -537,8 +558,7 @@ def save_app_settings(settings: AppSettings, app_root: Optional[str] = None) -> 
     # Remove None values
     data = {k: v for k, v in data.items() if v is not None}
 
-    with open(settings_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    _write_json_atomically(settings_path, data)
 
     settings._settings_path = settings_path
     return settings_path

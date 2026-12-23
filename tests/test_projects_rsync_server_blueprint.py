@@ -369,3 +369,17 @@ def test_rsync_server_sync_status_route_reports_job_not_found():
         )
 
     assert response.status_code == 404
+
+
+def test_rsync_server_save_config_reports_a_damaged_prismrc(tmp_path):
+    project_dir = _project_dir(tmp_path)
+    (project_dir / ".prismrc.json").write_text("{}}", encoding="utf-8")
+
+    with _build_app().test_client() as client:
+        response = client.post(
+            "/api/projects/rsync-server/config",
+            json={"project_path": str(project_dir), "remote_target": "a@b:/c"},
+        )
+
+    assert response.status_code == 409
+    assert "damaged" in response.get_json()["error"]

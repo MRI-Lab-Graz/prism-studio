@@ -23,6 +23,7 @@ import sys
 import yaml
 from urllib.parse import urlparse
 
+from src.project_export import leaves_project
 from src.code_maps import find_code_map_files, is_code_map
 
 # Add parent directory to path for imports
@@ -130,7 +131,12 @@ class ANCExporter:
 
     def _ignore_code_maps(self, folder: str, names: list[str]) -> list[str]:
         rel = Path(folder).relative_to(self.dataset_path).parts
-        return [n for n in names if (Path(folder) / n).is_file() and is_code_map((*rel, n))]
+        return [
+            n
+            for n in names
+            if leaves_project(Path(folder) / n, self.dataset_path)
+            or ((Path(folder) / n).is_file() and is_code_map((*rel, n)))
+        ]
 
     def _copy_dataset_structure(self):
         """Copy dataset structure to export directory."""
@@ -141,6 +147,9 @@ class ANCExporter:
                 ".bidsignore",
                 ".gitignore",
             ]:
+                continue
+
+            if leaves_project(item, self.dataset_path):
                 continue
 
             dest = self.output_path / item.name

@@ -209,10 +209,19 @@ def save_conversion_to_project(
     if archive_sourcedata and source_path:
         pairs.append((Path(source_path), project_root / "sourcedata" / source_name))
 
+    replaced = [
+        dest
+        for source, dest in pairs
+        if dest.suffix == ".tsv" and dest.parent != project_root and dest.is_file() and source.read_bytes() != dest.read_bytes()
+    ]
     copy_result = copy_files_into_project(dataset_root=project_root, copy_pairs=pairs, run_message=run_message)
     saved = ProjectSave(copied_paths=[str(p) for p in copy_result.get("copied_paths") or []], datalad=copy_result.get("datalad"))
     saved.output_paths = [project_root / rel for rel in saved.copied_paths if rel in output_rel]
     log("Project updated successfully!", "success")
+    if replaced:
+        names = ", ".join(path.name for path in replaced[:3]) + (" ..." if len(replaced) > 3 else "")
+        saved.warnings.append(f"{len(replaced)} data file(s) already in the project had other values and were replaced: {names}")
+        log(saved.warnings[-1], "warning")
     if archive_sourcedata:
         log(f"Archived original file to sourcedata/{source_name}", "info")
 

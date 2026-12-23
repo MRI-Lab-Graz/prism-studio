@@ -1897,3 +1897,12 @@ def test_openminds_export_reports_bids2openminds_failure(tmp_path):
     payload = response.get_json() or {}
     assert payload.get("success") is False
     assert "conversion failed" in payload.get("error", "")
+
+
+def test_an_impossible_output_folder_ends_the_job_with_an_error(tmp_path):
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    projects_export_module._export_jobs["job"] = {"status": "pending"}
+
+    projects_export_module._run_export_job("job", tmp_path, {}, "out.zip", str(tmp_path / "file" / "x"))
+
+    assert projects_export_module._export_jobs.pop("job")["status"] == "error"

@@ -730,7 +730,7 @@ def prepare_defacing_export_copy(
     """
     source_root = Path(project_path)
     destination_root = Path(output_root)
-    from src.project_export import refuse_destination_inside_project
+    from src.project_export import leaves_project, refuse_destination_inside_project
 
     try:
         refuse_destination_inside_project(source_root, destination_root)
@@ -894,6 +894,8 @@ def prepare_defacing_export_copy(
             rel_nifti = nifti_file.relative_to(source_root)
         except ValueError:
             continue
+        if leaves_project(nifti_file, source_root):
+            continue
 
         destination_nifti = target_path / rel_nifti
         destination_nifti.parent.mkdir(parents=True, exist_ok=True)
@@ -910,7 +912,7 @@ def prepare_defacing_export_copy(
             if candidate.exists():
                 sidecar_path = candidate
 
-        if sidecar_path is None:
+        if sidecar_path is None or leaves_project(sidecar_path, source_root):
             continue
 
         try:

@@ -7,6 +7,9 @@ _BAD_CHARS = re.compile(r'[<>:"/\|?*\x00-\x1f]')
 _WINDOWS_RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
 
 
+def is_windows_reserved_name(name: str) -> bool:
+    return _WINDOWS_RESERVED.fullmatch(name) is not None
+
 def create_folder(parent, name: str) -> Path:
     """Make `name` inside `parent`; raise ValueError with a user-facing reason."""
     name = name.strip()

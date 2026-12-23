@@ -41,6 +41,8 @@ def validate_procedure(
             data = json.load(f)
     except (json.JSONDecodeError, OSError):
         return issues
+    if not isinstance(data, dict):
+        return issues  # reported by the validator's project-file check
 
     sessions = data.get("Sessions", [])
     task_defs = data.get("TaskDefinitions", {})

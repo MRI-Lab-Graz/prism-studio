@@ -80,6 +80,12 @@ def trim_trailing_decimal_zeros(value):
     return value
 
 
+def trim_id_decimal(value: str) -> str:
+    """'1.0' -> '1': how a spreadsheet writes a numeric ID. '3.10' stays, or it would merge with '3.1'."""
+    text = str(value).strip()
+    return text.split(".")[0] if re.fullmatch(r"(?:sub-)?\d+\.0+", text) else text
+
+
 # A tag is "<" + tag name + space, "/" or ">", so "a<3" and "{if(a<b, 1, c>2)}" are text.
 _HTML_TAG_RE = re.compile(r"</?[A-Za-z][A-Za-z0-9]*(?=[\s/>])[^<>]*>")
 _HTML_BREAK_RE = re.compile(r"<br\s*/?>|</(?:p|div|li|h[1-6]|tr|blockquote)\s*>", re.IGNORECASE)

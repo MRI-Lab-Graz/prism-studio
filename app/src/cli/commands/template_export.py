@@ -36,6 +36,10 @@ def cmd_template_export(args) -> None:
     print(f"   Files skipped: {stats['files_skipped']}")
     print(f"   Subject dirs skipped: {stats['subject_dirs_skipped']}")
     print(f"   Root subject dirs skipped: {stats['root_subject_dirs_skipped']}")
+    if stats.get("outside_links_left_out"):
+        from src.project_export import outside_links_message
+
+        print(f"   {outside_links_message(stats['outside_links_left_out'])}")
     if stats.get("code_maps_left_out"):
         from src.code_maps import left_out_message
 

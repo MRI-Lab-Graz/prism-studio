@@ -75,7 +75,10 @@ def handle_get_project_schema_config(get_current_project):
         if not _schema_version_is_explicit(config_path):
             config.schema_version = "stable"
             filename = Path(config_path).name if config_path else ".prismrc.json"
-            config_path = save_config(config, str(project_root), filename=filename)
+            try:
+                config_path = save_config(config, str(project_root), filename=filename)
+            except ValueError as exc:  # damaged file: showing the version must not replace it
+                print(f"[WARN]  {exc}")
     elif status_code not in (None, 400):
         return jsonify({"success": False, "error": error_message}), status_code
 
@@ -264,7 +267,10 @@ def handle_save_project_preferences(get_current_project, namespace: str | None =
     filename = (
         Path(config._config_path).name if config._config_path else ".prismrc.json"
     )
-    saved_path = save_config(config, str(project_root), filename=filename)
+    try:
+        saved_path = save_config(config, str(project_root), filename=filename)
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 409
 
     return jsonify(
         {

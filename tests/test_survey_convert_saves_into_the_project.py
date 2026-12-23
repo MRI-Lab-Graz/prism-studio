@@ -130,3 +130,62 @@ def test_the_cli_and_studios_convert_route_leave_the_same_project(world, tmp_pat
 
     assert response.status_code == 200, response.get_data(as_text=True)[:300]
     assert _files(project) == _files(twin)
+
+
+def test_decimal_participant_ids_are_the_whole_number(world):
+    """A CSV column written as 1.0 must not become sub-10, which is another person."""
+    project, table = world
+    table.write_text(table.read_text().replace("sub-001", "1.0").replace("sub-002", "10"), encoding="utf-8")
+
+    cmd_survey_convert(_cli_args(project, table))
+
+    assert sorted(p.name for p in project.glob("sub-*")) == ["sub-1", "sub-10"]
+
+
+def test_a_column_that_appears_twice_is_refused(world, capsys):
+    project, table = world
+    item = table.read_text().split("\n")[0].split(",")[1]
+    table.write_text(f"ID,{item},{item}\nsub-001,0,1\n", encoding="utf-8")
+
+    with pytest.raises(SystemExit):
+        cmd_survey_convert(_cli_args(project, table))
+
+    assert "appears more than once" in capsys.readouterr().out
+
+
+def test_skipped_and_renamed_participants_are_reported(world, capsys):
+    project, table = world
+    item = table.read_text().split("\n")[0].split(",")[1]
+    table.write_text(f"ID,{item}\nMüller,0\n,1\n", encoding="utf-8")
+
+    cmd_survey_convert(_cli_args(project, table))
+
+    out = capsys.readouterr().out
+    assert "no participant ID" in out and "'Müller' → sub-Mller" in out
+    assert not list(project.glob("**/_ses-*")) and not (project / "ses-1").exists()
+
+
+def test_an_import_that_changes_saved_answers_says_so(world, capsys):
+    project, table = world
+    cmd_survey_convert(_cli_args(project, table))
+    table.write_text(table.read_text().replace("sub-001,0", "sub-001,1"), encoding="utf-8")
+    capsys.readouterr()
+
+    cmd_survey_convert(_cli_args(project, table, force=True))
+
+    assert "1 data file(s) already in the project had other values" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), reason="needs POSIX permissions")
+def test_a_folder_that_cannot_be_written_stops_the_import_before_anything_is_saved(world, capsys):
+    project, table = world
+    (project / "sub-002").mkdir()
+    (project / "sub-002").chmod(0o500)
+    try:
+        with pytest.raises(SystemExit):
+            cmd_survey_convert(_cli_args(project, table))
+    finally:
+        (project / "sub-002").chmod(0o700)
+
+    assert not list(project.glob("sub-001/**/*.tsv"))
+    assert "nothing was saved" in capsys.readouterr().out

@@ -129,6 +129,8 @@ def _process_and_write_responses(
 
     for _, row in df.iterrows():
         sub_id = normalize_sub_fn(row[res_id_col])
+        if not sub_id:
+            continue  # reported by the caller as a row without a participant ID
         ses_id = (
             normalize_ses_fn(session)
             if session and session != "all"
@@ -672,6 +674,8 @@ def _record_imported_responses(
     stored_answers = {}
     for _, row in df.iterrows():
         sub_id = normalize_sub_fn(row[res_id_col])
+        if not sub_id:
+            continue  # reported by the caller as a row without a participant ID
         ses_id = (
             normalize_ses_fn(session)
             if session and session != "all"

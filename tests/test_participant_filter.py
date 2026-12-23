@@ -253,3 +253,17 @@ def test_a_hopelessly_nested_participants_json_is_ignored(tmp_path: Path) -> Non
     (root / "participants.json").write_text("[" * 100000, encoding="utf-8")
 
     assert where_options(root)["group"]["kind"] == "number"  # no Levels known, so the codes are plain numbers
+
+
+def test_a_broken_recipe_stops_the_scoring_instead_of_being_left_out(tmp_path: Path) -> None:
+    root, recipe_dir = _project(tmp_path)
+    (recipe_dir / "recipe-broken.json").write_text("{ not json", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="recipe-broken.json"):
+        compute_survey_recipes(prism_root=root, repo_root=tmp_path, recipe_dir=recipe_dir)
+
+
+def test_an_infinite_value_counts_as_missing(tmp_path: Path) -> None:
+    from src.recipes_formula_engine import _parse_numeric_cell
+
+    assert [_parse_numeric_cell(v) for v in ("inf", "-inf", "1e999", "2")] == [None, None, None, 2.0]
