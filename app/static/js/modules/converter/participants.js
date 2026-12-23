@@ -2590,7 +2590,7 @@ export function initParticipants() {
         });
     
         columnsBadge.textContent = `${previewColumns.length} column${previewColumns.length === 1 ? '' : 's'}`;
-        mappedBadge.textContent = `${mappedCount} mapped`;
+        mappedBadge.textContent = `${mappedCount} annotated`;
         recodesBadge.textContent = `${recodeCount} value recode${recodeCount === 1 ? '' : 's'}`;
         summary.classList.remove('d-none');
     }
