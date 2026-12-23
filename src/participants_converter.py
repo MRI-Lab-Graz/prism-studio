@@ -50,8 +50,9 @@ from src.participants_levels import (
     restore_limesurvey_names,
 )
 from src.participants_sessions import require_participant_id_column
+from src.cross_platform import describe_case_insensitive_id_collisions
 from src.participant_ids import find_participant_id_source_column, normalize_participant_id
-from src.text_sanitizer import trim_trailing_decimal_zeros
+from src.text_sanitizer import trim_id_decimal, trim_trailing_decimal_zeros
 
 try:
     from src.cross_platform import CrossPlatformFile
@@ -120,7 +121,9 @@ def load_participant_source(
             sheet=sheet,
         )
         df, warnings = result.df, list(result.warnings)
-    df = df.map(trim_trailing_decimal_zeros)
+    id_source = id_column or find_participant_id_source_column([str(c) for c in df.columns])
+    for column in df.columns:  # an ID only loses an all-zero fraction, or 3.10 would merge with 3.1
+        df[column] = df[column].map(trim_id_decimal if column == id_source else trim_trailing_decimal_zeros)
     if from_limesurvey(source_path, limesurvey):
         warnings += restore_limesurvey_names(df, project_root)
         warnings += restore_limesurvey_codes(
@@ -189,7 +192,7 @@ class ParticipantsConverter:
             return default
         if text.lower() in {"n/a", "na", "nan", "none"}:
             return default
-        return text
+        return re.sub(r"\s*[\r\n\t]+\s*", " ", text)  # a line break would split the TSV row
 
     @staticmethod
     def _collapse_to_bids_participants_table(
@@ -697,6 +700,13 @@ class ParticipantsConverter:
             output_df[column] = output_df[column].map(
                 self._normalize_participant_cell_value
             )
+
+        collision = describe_case_insensitive_id_collisions(
+            [str(v) for v in output_df.get("participant_id", []) if str(v).startswith("sub-")]
+        )
+        if collision:  # a warning: the table may hold both, but survey and biometrics refuse to write their folders
+            self._log("WARNING", collision)
+            messages.append(f"⚠ {collision}")
 
         # Write output
         if output_file is None:

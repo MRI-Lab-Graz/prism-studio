@@ -300,6 +300,10 @@ def convert_biometrics_table_to_prism_dataset(
             t: temp for t, temp in task_to_template.items() if t in tasks_to_export
         }
 
+    from src.cleaning_notes import refuse_repeated_columns
+
+    refuse_repeated_columns(df.columns, [item for items in task_to_items.values() for item in items])
+
     # Detect columns
     col_pid = id_column or _find_col(
         df, {"participant_id", "participant", "subject", "sub"}
@@ -317,6 +321,9 @@ def convert_biometrics_table_to_prism_dataset(
     for items in task_to_items.values():
         for item in items:
             all_item_cols_norm[_norm_col(item)] = item
+
+    if not any(_norm_col(c) in all_item_cols_norm for c in df.columns):
+        raise ValueError("No column matches an item of a biometrics template; nothing would be imported.")
 
     unknown_cols: list[str] = []
     for c in list(df.columns):

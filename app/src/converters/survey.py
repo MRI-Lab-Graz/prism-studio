@@ -1677,6 +1677,20 @@ def _convert_survey_dataframe_to_prism_dataset(
                 )
             )
 
+    from src.cleaning_notes import cleaning_note, missing_id_note, refuse_repeated_columns
+
+    refuse_repeated_columns(df.columns, item_to_task)
+    raw_ids = list(df[res_id_col].astype(str))
+    sub_ids = [_normalize_sub_id(raw) for raw in raw_ids]
+    conversion_warnings.extend(
+        note
+        for note in (
+            missing_id_note([n for n, sid in enumerate(sub_ids, 1) if not sid]),
+            cleaning_note(raw_ids, sub_ids, "participant ID", "sub-"),
+        )
+        if note
+    )
+
     (
         col_to_mapping,
         unknown_cols,

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+import re
+from typing import Iterable, Sequence
 
 
 def shown_examples(items: Sequence[str], limit: int = 3) -> str:
@@ -33,3 +34,19 @@ def cleaning_note(raw: Sequence[object], cleaned: Sequence[str], kind: str, pref
         f"{len(changes)} {kind}(s) were cleaned to BIDS-safe labels (letters and digits only): "
         f"{shown_examples(listed, limit)}."
     )
+
+
+def refuse_repeated_columns(columns: Iterable[object], items: Iterable[str]) -> None:
+    """The table reader renames a repeated header ``x`` to ``x.1``; for an answer column that loses data."""
+    names = [str(column) for column in columns]
+    known = {str(item).strip().lower() for item in items}
+    repeated = sorted(
+        {
+            found[1]
+            for name in names
+            if (found := re.fullmatch(r"(.+)\.\d+", name)) and found[1] in names and found[1].lower() in known
+        }
+    )
+    if repeated:
+        listed = ", ".join(f"'{name}'" for name in repeated[:5])
+        raise ValueError(f"Column {listed} appears more than once in the file. Rename or remove the extra column.")

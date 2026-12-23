@@ -140,3 +140,25 @@ def test_decimal_participant_ids_are_the_whole_number(world):
     cmd_survey_convert(_cli_args(project, table))
 
     assert sorted(p.name for p in project.glob("sub-*")) == ["sub-1", "sub-10"]
+
+
+def test_a_column_that_appears_twice_is_refused(world, capsys):
+    project, table = world
+    item = table.read_text().split("\n")[0].split(",")[1]
+    table.write_text(f"ID,{item},{item}\nsub-001,0,1\n", encoding="utf-8")
+
+    with pytest.raises(SystemExit):
+        cmd_survey_convert(_cli_args(project, table))
+
+    assert "appears more than once" in capsys.readouterr().out
+
+
+def test_skipped_and_renamed_participants_are_reported(world, capsys):
+    project, table = world
+    item = table.read_text().split("\n")[0].split(",")[1]
+    table.write_text(f"ID,{item}\nMüller,0\n,1\n", encoding="utf-8")
+
+    cmd_survey_convert(_cli_args(project, table))
+
+    out = capsys.readouterr().out
+    assert "no participant ID" in out and "'Müller' → sub-Mller" in out

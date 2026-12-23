@@ -1372,13 +1372,20 @@ def _load_and_validate_recipes(
         )
 
     all_recipes: dict[str, dict] = {}
+    broken: dict[str, str] = {}
     for p in recipe_paths:
         try:
             recipe_json = _read_json(p)
             recipe_id = _normalize_survey_key(p.stem)
             all_recipes[recipe_id] = {"path": p, "json": recipe_json}
-        except Exception:
-            continue
+        except Exception as exc:
+            broken[_normalize_survey_key(p.stem)] = f"{p.name} ({exc})"
+
+    # A broken recipe nobody selected does not block the others; a selected one must not vanish from the output.
+    wanted = {_normalize_survey_key(p.strip()) for p in str(survey_ids or "").replace(";", ",").split(",") if p.strip()}
+    unreadable = [text for key, text in sorted(broken.items()) if not wanted or key in wanted]
+    if unreadable:
+        raise ValueError(f"Cannot read {modality} recipe(s): {', '.join(unreadable)}")
 
     if not all_recipes:
         raise ValueError("No valid recipes could be loaded.")

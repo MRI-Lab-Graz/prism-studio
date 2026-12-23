@@ -170,3 +170,13 @@ def test_a_code_map_matches_the_id_as_it_is_written_in_the_data(project):
     out, _ = convert(project, "participant_id,session,grip_strength\n1.0,pre,40\n")
 
     assert folders(out) == ["sub-007/ses-1"]
+
+
+def test_a_column_that_appears_twice_is_refused(project):
+    with pytest.raises(ValueError, match="'grip_strength' appears more than once"):
+        convert(project, "participant_id,session,grip_strength,grip_strength\nQQAA,pre,40,41\n")
+
+
+def test_a_file_without_any_known_measurement_is_refused(project):
+    with pytest.raises(ValueError, match="No column matches"):
+        convert(project, "participant_id,session,something\nQQAA,pre,40\n")

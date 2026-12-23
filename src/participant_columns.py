@@ -171,6 +171,12 @@ def _normalize_column_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", normalized)
 
 
+# Direct identifiers: never imported unless the user adds the column themselves.
+_IDENTIFIER_COLUMNS = {
+    "birthdate", "birthday", "dateofbirth", "dob", "geburtsdatum", "geburtstag", "ip", "ipaddr", "ipaddress",
+}
+
+
 def _is_protected_participant_column(normalized_name: str) -> bool:
     if not normalized_name:
         return False
@@ -352,7 +358,7 @@ def _filter_participant_relevant_columns(
             selected.append(col_str)
             continue
 
-        if normalized in _NON_PARTICIPANT_SUMMARY_COLUMNS or _is_ls_system_column(
+        if normalized in _NON_PARTICIPANT_SUMMARY_COLUMNS | _IDENTIFIER_COLUMNS or _is_ls_system_column(
             col_str
         ):
             continue
