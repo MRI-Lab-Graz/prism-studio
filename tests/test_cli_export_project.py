@@ -178,10 +178,11 @@ def test_studio_zip_export_answers_a_where_that_matches_nobody_with_400(tmp_path
 @pytest.mark.parametrize("kind", ["zip", "folder", "template", "defacing"])
 def test_no_export_writes_into_the_project_it_exports(tmp_path, kind):
     """An export inside the project packs itself and grows until the disk is full."""
-    from src.mri_json_scrubber import prepare_defacing_export_copy
-    from src.project_export import export_project
     from src.project_manager import ProjectManager
     from src.project_template_export import export_project_template_zip
+
+    from src.mri_json_scrubber import prepare_defacing_export_copy
+    from src.project_export import export_project
 
     project = _project(tmp_path)
     target = project / "sub-001"
