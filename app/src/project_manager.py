@@ -45,6 +45,7 @@ from urllib.parse import urlparse
 from src.fixer import DatasetFixer
 from src.survey_dates import IMPORT_LEDGER_PARTS, strip_survey_dates_in_tree
 from src.code_maps import find_code_map_files, is_code_map, left_out_message
+from src.project_export import refuse_destination_inside_project
 from src.project_export_helpers import (
     _extract_export_task_label,
     _extract_terminal_suffix_label,
@@ -301,7 +302,8 @@ class ProjectManager:
         Args:
             path: Path where project should be created
             config: Project configuration:
-                - name: Project name (required)
+                - name: Project (folder) name (required)
+                - title: Dataset Name (default: the folder name)
                 - sessions: Number of sessions (0 = no sessions)
                 - modalities: List of modalities to include
 
@@ -361,7 +363,7 @@ class ProjectManager:
                 created_files.append(".gitattributes")
 
             # 1. Create dataset_description.json in root (BIDS standard)
-            desc_content = self._create_dataset_description(name, config)
+            desc_content = self._create_dataset_description(config.get("title") or name, config)
             # mirror=False: project.json is created just below and mirrored with the authors from the config
             write_dataset_description(project_path, desc_content, mirror=False)
             created_files.append("dataset_description.json")
@@ -2177,6 +2179,12 @@ class ProjectManager:
             result["error"] = (
                 f"Export destination is not a folder: {destination_root}"
             )
+            return result
+
+        try:
+            refuse_destination_inside_project(project_path, destination_root)
+        except ValueError as exc:
+            result["error"] = str(exc)
             return result
 
         destination_root.mkdir(parents=True, exist_ok=True)

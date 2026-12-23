@@ -588,6 +588,28 @@ class TestProjectsLifecycleHandlers(unittest.TestCase):
         self.assertTrue(body["success"])
         self.assertEqual(manager.create_calls[0][1]["use_datalad"], False)
 
+    def test_create_project_writes_the_dataset_name_not_the_folder_name(self):
+        from src.project_manager import ProjectManager
+
+        target_path = Path(self.tmp_dir.name) / "studylife"
+        with self.app.test_request_context(
+            "/api/projects/create",
+            method="POST",
+            json={"path": str(target_path), "name": "studylife", "title": "StudyLife: a winter term"},
+        ):
+            response = self.module.handle_create_project(
+                project_manager=ProjectManager(),
+                set_current_project=lambda path, name=None: None,
+                save_last_project=lambda path, name=None: None,
+            )
+
+        self.assertTrue(response.get_json()["success"])
+        description = json.loads((target_path / "dataset_description.json").read_text(encoding="utf-8"))
+        self.assertEqual(description["Name"], "StudyLife: a winter term")
+        self.assertIn('title: "StudyLife: a winter term"', (target_path / "CITATION.cff").read_text(encoding="utf-8"))
+        project = json.loads((target_path / "project.json").read_text(encoding="utf-8"))
+        self.assertEqual(project["Basics"]["Name"], "StudyLife: a winter term")
+
     def test_init_on_bids_forwards_datalad_default_off(self):
         manager = _ProjectManagerStub()
         captured = {}

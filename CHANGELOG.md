@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **An export can no longer be written into the project it exports.** The ZIP packed itself and grew until the disk
+  was full. ZIP, folder, Git LFS, template and defacing exports now refuse such a destination.
+- **Create Project keeps the Dataset Name.** The folder name was written to `dataset_description.json`,
+  `CITATION.cff` and `project.json` instead. For a project created that way, open it and click *Save Changes*.
 - **Scales labelled only at their ends are no longer reported as incomplete.** The validator now follows the template
   editor: empty labels between two labelled ends are not warned about. Exports keep the two end labels, and the
   Jamovi/R helper keeps answers without a label as their code instead of turning them into `NA`.

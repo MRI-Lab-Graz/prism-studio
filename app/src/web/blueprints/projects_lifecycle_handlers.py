@@ -299,6 +299,7 @@ def handle_create_project(project_manager, set_current_project, save_last_projec
 
         config = {
             "name": data.get("name", Path(path).name),
+            "title": str(data.get("title") or "").strip(),
             "use_datalad": data.get("use_datalad", False),
             "authors": data.get("authors"),
             "license": data.get("license"),
