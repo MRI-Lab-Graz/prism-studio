@@ -13,6 +13,8 @@ entirely — for a Levels column with non-numeric keys).
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "app", "src"))
 
 from validator import DatasetValidator
@@ -75,3 +77,51 @@ class TestCheckAllowedValuesLevels:
         col_def = {"Description": "free text field"}
         issues = validator._check_allowed_values("anything goes", "notes01", col_def, "sub-01_survey.tsv", 5)
         assert issues == []
+
+
+def _dataset(tmp_path, rows="3\n"):
+    survey = tmp_path / "sub-01" / "ses-1" / "survey"
+    survey.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text('{"Name": "N", "BIDSVersion": "1.10.0"}', encoding="utf-8")
+    (tmp_path / "participants.tsv").write_text("participant_id\nsub-01\n", encoding="utf-8")
+    (survey / "sub-01_ses-1_task-mood_survey.tsv").write_text("mood01\n" + rows, encoding="utf-8")
+    (tmp_path / "task-mood_survey.json").write_text('{"mood01": {"Description": "d"}}', encoding="utf-8")
+    return tmp_path
+
+
+def _messages(root):
+    from runner import validate_dataset
+
+    return [(level, message) for level, message, *_ in validate_dataset(str(root), run_bids=False)[0]]
+
+
+@pytest.mark.parametrize(
+    ("relative", "content"),
+    [
+        ("project.json", "{ not json"),
+        ("project.json", "[]"),
+        ("code/mapping/sessions.json", "{ not json"),
+        ("code/library/survey/survey-mood.json", "{ not json"),
+    ],
+)
+def test_a_damaged_project_file_is_an_error_that_names_it(tmp_path, relative, content):
+    root = _dataset(tmp_path)
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+    assert any(level == "ERROR" and relative in message for level, message in _messages(root))
+
+
+def test_two_answer_rows_in_one_session_file_are_reported(tmp_path):
+    root = _dataset(tmp_path, rows="3\n4\n")
+
+    assert any("2 rows" in message for _, message in _messages(root))
+
+
+def test_a_measurement_with_a_unit_that_is_not_a_number_is_reported():
+    validator = DatasetValidator()
+
+    for value, expected in (("abc", ["WARNING"]), ("41,3", ["WARNING"]), ("41.3", []), ("01:30", [])):
+        issues = validator._check_data_type(value, "vo2max", {"Units": "ml"}, "f.tsv", 2)
+        assert _issue_levels(issues) == expected, value

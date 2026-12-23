@@ -215,9 +215,10 @@ def _parse_numeric_cell(val: str | None) -> float | None:
             except Exception:
                 pass
     try:
-        return float(s.replace(",", "."))
+        number = float(s.replace(",", "."))
     except ValueError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def _format_numeric_cell(val: Any) -> str:

@@ -851,6 +851,19 @@ class DatasetValidator:
             dtype = "date"
 
         if not dtype:
+            unit = str(col_def.get("Units") or col_def.get("Unit") or "").strip().lower()
+            measured = unit not in {"", "n/a", "text", "string"} and not (col_def.get("Levels") or col_def.get("AllowedValues"))
+            if measured and ":" not in value:  # "01:30" is a duration, not a typo
+                try:
+                    float(value)
+                except ValueError:
+                    return [
+                        (
+                            "WARNING",
+                            f"{file_name} line {row_idx}: Value '{value}' for '{col_name}' is not a number, "
+                            f"although the item has the unit '{unit}'",
+                        )
+                    ]
             return []
 
         if dtype == "integer":
@@ -1201,6 +1214,14 @@ class DatasetValidator:
                                     value, col_name, col_def, file_name, row_idx
                                 )
                             )
+
+                if row_count > 1 and modality == "survey":
+                    issues.append(
+                        (
+                            "WARNING",
+                            f"File {file_name} has {row_count} rows; a survey file holds one row per participant and session.",
+                        )
+                    )
 
                 if row_count == 0:
                     issues.append(

@@ -558,8 +558,11 @@ def export_project(
         """Return (possibly anonymised/scrubbed) JSON as UTF-8 bytes, fully in-memory."""
         from src.anonymizer import update_intendedfor_paths
 
-        with open(source_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        try:
+            with open(source_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except ValueError as exc:
+            raise ValueError(f"{source_file} is not valid JSON: {exc}") from exc
         if participant_mapping:
             data = update_intendedfor_paths(data, participant_mapping)
         if scrub_mri_json:

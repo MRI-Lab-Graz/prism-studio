@@ -261,3 +261,9 @@ def test_a_broken_recipe_stops_the_scoring_instead_of_being_left_out(tmp_path: P
 
     with pytest.raises(ValueError, match="recipe-broken.json"):
         compute_survey_recipes(prism_root=root, repo_root=tmp_path, recipe_dir=recipe_dir)
+
+
+def test_an_infinite_value_counts_as_missing(tmp_path: Path) -> None:
+    from src.recipes_formula_engine import _parse_numeric_cell
+
+    assert [_parse_numeric_cell(v) for v in ("inf", "-inf", "1e999", "2")] == [None, None, None, 2.0]

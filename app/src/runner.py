@@ -126,6 +126,26 @@ def _load_schemas(root_dir, schema_version, modality_versions, schema_dir=None):
     return schemas, sources
 
 
+def _check_project_json(root_dir: str) -> list[tuple[str, str, str]]:
+    """The project's own JSON files: a damaged one breaks scoring and export later, without naming itself."""
+    root = Path(root_dir)
+    files = [root / "project.json", root / "code" / "mapping" / "sessions.json"]
+    files += sorted((root / "code" / "library").rglob("*.json"))
+    issues = []
+    for path in files:
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            problem = None if isinstance(data, dict) else "it must hold a JSON object"
+        except (OSError, ValueError) as exc:
+            problem = str(exc)
+        if problem:
+            name = path.relative_to(root).as_posix()
+            issues.append(("ERROR", f"{name} cannot be read: {problem}", str(path)))
+    return issues
+
+
 def validate_dataset(
     root_dir,
     verbose=False,
@@ -205,6 +225,8 @@ def _validate_dataset(
     Returns: (issues, stats)
     """
     issues: list = []
+    if run_prism:
+        issues.extend(_check_project_json(root_dir))
     stats = DatasetStats()
     spec = current_specification()  # set by validate_dataset for this run
     # the project's own, not yet official specification: files that were skipped, copies the official registry replaced

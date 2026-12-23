@@ -261,3 +261,13 @@ def test_a_linked_code_folder_that_leaves_the_project_is_not_exported(tmp_path):
 
     with zipfile.ZipFile(tmp_path / "out.zip") as archive:
         assert not any(b"SECRET" in archive.read(name) for name in archive.namelist())
+
+
+def test_a_damaged_json_file_is_named_by_the_export(tmp_path):
+    from src.project_export import export_project
+
+    project = _project(tmp_path)
+    (project / "sub-001" / "bad.json").write_text("{ not json", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="bad.json"):
+        export_project(project, tmp_path / "out.zip", anonymize=False)
