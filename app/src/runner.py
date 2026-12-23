@@ -130,7 +130,13 @@ def _check_project_json(root_dir: str) -> list[tuple[str, str, str]]:
     """The project's own JSON files: a damaged one breaks scoring and export later, without naming itself."""
     root = Path(root_dir)
     files = [root / "project.json", root / "code" / "mapping" / "sessions.json"]
-    files += sorted((root / "code" / "library").rglob("*.json"))
+    # os.walk, not rglob: rglob lists every directory twice (slow on network drives)
+    files += sorted(
+        Path(folder) / name
+        for folder, _dirs, names in os.walk(root / "code" / "library")
+        for name in names
+        if name.endswith(".json")
+    )
     issues = []
     for path in files:
         if not path.is_file() or not filter_system_files([path.name]):
