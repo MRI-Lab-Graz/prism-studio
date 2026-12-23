@@ -155,9 +155,12 @@ def rsync_server_save_config():
     resolved = _resolve_project_root_path(data.get("project_path"))
     if resolved is None:
         return jsonify({"error": "Invalid project path"}), 400
-    saved = save_rsync_config(
-        resolved, data.get("remote_target"), data.get("remote_label"), data.get("exclude_patterns")
-    )
+    try:
+        saved = save_rsync_config(
+            resolved, data.get("remote_target"), data.get("remote_label"), data.get("exclude_patterns")
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 409
     return jsonify({"success": True, **saved})
 
 

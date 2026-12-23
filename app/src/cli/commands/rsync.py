@@ -11,7 +11,11 @@ from src.project_settings import rsync_sync_options, save_rsync_config
 
 def cmd_rsync_config(args) -> None:
     """Save the project's remote target, label and exclude patterns: what Studio's "Save" on the remote panel does."""
-    saved = save_rsync_config(Path(args.project).resolve(), args.remote_target, args.remote_label, args.exclude)
+    try:
+        saved = save_rsync_config(Path(args.project).resolve(), args.remote_target, args.remote_label, args.exclude)
+    except ValueError as exc:
+        print(f"Error: {exc}")
+        sys.exit(1)
     print(f"Saved to {saved['config_path']}")
 
 

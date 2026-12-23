@@ -30,7 +30,7 @@ from src.code_maps import ProjectCodeMaps
 from src.run_map import ImportRuns
 from src.session_map import resolve_import_session
 from src.subject_id_matching import build_subject_id_matcher
-from src.text_sanitizer import trim_trailing_decimal_zeros
+from src.text_sanitizer import trim_id_decimal
 from src.utils.io import (
     project_name_keywords as _project_name_keywords,
     read_json as _read_json,
@@ -98,7 +98,7 @@ def _refuse_repeated_measurements(df, sub_ids, sessions, runs, task_to_items) ->
 
 
 def _normalize_sub_id(pid: str) -> str:
-    pid = str(pid).strip()
+    pid = trim_id_decimal(pid)
     if not pid:
         return ""
     if pid.lower() == "nan":
@@ -361,8 +361,6 @@ def convert_biometrics_table_to_prism_dataset(
         for value, label in zip(df[col_run] if col_run else [None] * len(df), labels)
     ]
     runs.check()
-
-    df[col_pid] = df[col_pid].map(trim_trailing_decimal_zeros)  # a CSV's 1.0 is participant 1, not sub-10
 
     maps = ProjectCodeMaps.open(project_root, "biometrics", known_tasks=set(all_task_items))
     map_notes: list[str] = []

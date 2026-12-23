@@ -1453,9 +1453,6 @@ def _convert_survey_dataframe_to_prism_dataset(
         has_prismmeta=_prismmeta,
         run_column=run_column,
     )
-    from src.text_sanitizer import trim_trailing_decimal_zeros
-
-    df[res_id_col] = df[res_id_col].map(trim_trailing_decimal_zeros)  # a CSV's 1.0 is participant 1, not sub-10
     if res_run_col:
         print(f"[PRISM INFO] Run column detected: '{res_run_col}'")
 

@@ -7,6 +7,7 @@ and future converter pre-processing workflows.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from typing import Any
 
 from src.participants_id_selection import resolve_participants_id_selection
@@ -263,12 +264,16 @@ def _format_ambiguous_indicator_error(ambiguous_columns: list[dict[str, Any]]) -
     return message
 
 
-def _refuse_lost_columns(shared_cols: list[str], rename_map: dict[str, str], added_column: str) -> None:
+def _refuse_lost_columns(plan: dict[str, Any], added_column: str) -> None:
     """A column that keeps its name must not be replaced by a stripped one or by the column added here."""
+    shared_cols, rename_map, matched_columns = plan["shared_columns"], plan["rename_map"], plan["matched_columns"]
     new_names = {*rename_map.values(), added_column}
     taken = [column for column in shared_cols if column in new_names]
     if added_column in rename_map.values():
         taken.append(added_column)
+    # Two wide columns of one session that strip to the same name (T1_score and score_T1).
+    sources = Counter((m["indicator"], m["output_column"]) for m in matched_columns)
+    taken += [new_name for (_, new_name), count in sources.items() if count > 1]
     if taken:
         names = ", ".join(f"'{column}'" for column in dict.fromkeys(taken))
         raise ValueError(
@@ -484,7 +489,7 @@ def convert_wide_to_long_dataframe(
         )
 
     shared_cols = plan["shared_columns"]
-    _refuse_lost_columns(shared_cols, plan["rename_map"], session_column_name)
+    _refuse_lost_columns(plan, session_column_name)
 
     long_frames = []
     normalized_value_map = {
@@ -559,7 +564,7 @@ def _apply_run_pass(
         if str(k).strip() and str(v).strip()
     }
 
-    _refuse_lost_columns(shared_cols, plan["rename_map"], run_column_name)
+    _refuse_lost_columns(plan, run_column_name)
 
     run_frames = []
     for indicator in plan["indicators"]:

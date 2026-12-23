@@ -3094,6 +3094,9 @@ class ProjectManager:
                     unresolved_source_paths.append(str(source_candidate))
                     continue
 
+                if leaves_project(original_candidate, project_path):
+                    continue
+
                 destination_candidate = export_path / rel_path_obj
                 try:
                     destination_candidate.parent.mkdir(parents=True, exist_ok=True)

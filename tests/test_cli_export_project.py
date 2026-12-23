@@ -247,3 +247,17 @@ def test_no_export_follows_a_link_that_leaves_the_project(tmp_path, kind):
     assert not any(b"SECRET" in data for data in contents)
     if kind != "defacing":
         assert any(b"ANNEXED" in data for data in contents)
+
+
+def test_a_linked_code_folder_that_leaves_the_project_is_not_exported(tmp_path):
+    from src.project_export import export_project
+
+    project = _project(tmp_path)
+    (tmp_path / "private").mkdir()
+    (tmp_path / "private" / "secret.txt").write_text("SECRET", encoding="utf-8")
+    (project / "code").symlink_to(tmp_path / "private", target_is_directory=True)
+
+    export_project(project, tmp_path / "out.zip", anonymize=False, include_code=True)
+
+    with zipfile.ZipFile(tmp_path / "out.zip") as archive:
+        assert not any(b"SECRET" in archive.read(name) for name in archive.namelist())

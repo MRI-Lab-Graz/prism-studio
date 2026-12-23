@@ -3248,6 +3248,9 @@ class TestProjectManager(unittest.TestCase):
             (project_path / ".datalad").mkdir(parents=True, exist_ok=True)
             (project_path / "dataset_description.json").write_text("{}\n", encoding="utf-8")
 
+            (Path(tmp) / "private.txt").write_text("SECRET", encoding="utf-8")
+            (project_path / "code").mkdir()
+            (project_path / "code" / "notes.txt").symlink_to("../../private.txt")  # dangles in the clone
             export_root = Path(tmp) / "exports"
             materialization_workspace = Path(tmp) / "materialized_workspace"
 
@@ -3262,6 +3265,8 @@ class TestProjectManager(unittest.TestCase):
                     clone_file = clone_path / "sub-001" / "anat" / "sub-001_T1w.nii.gz"
                     clone_file.parent.mkdir(parents=True, exist_ok=True)
                     clone_file.write_bytes(b"nifti")
+                    (clone_path / "code").mkdir()
+                    (clone_path / "code" / "notes.txt").symlink_to("../../private.txt")
                     return subprocess.CompletedProcess(command, 0, "", "")
 
                 if normalized[:4] == ["/usr/bin/datalad", "get", "--on-failure", "ignore"]:
@@ -3300,6 +3305,7 @@ class TestProjectManager(unittest.TestCase):
             self.assertTrue((output_path / "dataset_description.json").exists())
             self.assertTrue((output_path / "sub-001" / "anat" / "sub-001_T1w.nii.gz").exists())
             self.assertFalse((output_path / ".git").exists())
+            self.assertFalse((output_path / "code" / "notes.txt").exists())
             self.assertFalse(materialization_workspace.exists())
             temp_dir = mock_mkdtemp.call_args.kwargs.get("dir")
             self.assertIsNotNone(temp_dir)

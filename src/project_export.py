@@ -828,7 +828,7 @@ def export_project(
                 if not should_include:
                     continue
                 source_folder = export_tree_root / folder_name
-                if not source_folder.exists():
+                if not source_folder.exists() or leaves_project(source_folder, export_tree_root):
                     continue
                 _report(15, f"Adding {folder_name}/...")
                 _check_cancelled()

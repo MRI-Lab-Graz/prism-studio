@@ -157,3 +157,16 @@ def test_separate_rows_for_separate_tasks_are_not_duplicates(project):
 
     values = {p.name.split("_task-")[1]: p.read_text().split() for p in out.glob("sub-*/ses-*/biometrics/*.tsv")}
     assert values == {"grip_biometrics.tsv": ["grip_strength", "40"], "jump_biometrics.tsv": ["jump_height", "30"]}
+
+
+def test_ids_that_differ_by_a_trailing_zero_stay_two_participants(project):
+    out, _ = convert(project, "participant_id,session,grip_strength\n3.1,pre,40\n3.10,pre,30\n")
+
+    assert folders(out) == ["sub-31/ses-1", "sub-310/ses-1"]
+
+
+def test_a_code_map_matches_the_id_as_it_is_written_in_the_data(project):
+    write_map(project, "biometrics_code_map.tsv", ("1.0", "sub-007"))
+    out, _ = convert(project, "participant_id,session,grip_strength\n1.0,pre,40\n")
+
+    assert folders(out) == ["sub-007/ses-1"]

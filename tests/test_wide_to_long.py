@@ -296,3 +296,10 @@ def test_an_existing_column_is_never_dropped_or_overwritten(column):
 
     with pytest.raises(ValueError, match=f"'{column}'"):
         convert_wide_to_long_dataframe(df, session_indicators=["T1_", "T2_"])
+
+
+def test_two_columns_that_become_one_name_are_refused() -> None:
+    df = pd.DataFrame({"participant_id": ["sub-01"], "T1_score": [1], "score_T1": [2], "T2_score": [3]})
+
+    with pytest.raises(ValueError, match="'score'"):
+        convert_wide_to_long_dataframe(df, session_indicators=["T1", "T2"])
