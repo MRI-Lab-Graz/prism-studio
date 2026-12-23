@@ -125,3 +125,13 @@ def test_a_measurement_with_a_unit_that_is_not_a_number_is_reported():
     for value, expected in (("abc", ["WARNING"]), ("41,3", ["WARNING"]), ("41.3", []), ("01:30", [])):
         issues = validator._check_data_type(value, "vo2max", {"Units": "ml"}, "f.tsv", 2)
         assert _issue_levels(issues) == expected, value
+
+
+def test_a_date_unit_and_a_mac_resource_file_are_not_reported(tmp_path):
+    assert DatasetValidator()._check_data_type("2024-03-01", "d", {"Units": "date"}, "f.tsv", 2) == []
+
+    root = _dataset(tmp_path)
+    (root / "code" / "library" / "survey").mkdir(parents=True)
+    (root / "code" / "library" / "survey" / "._survey-mood.json").write_bytes(b"\x00\x05\x16\x07")
+
+    assert not [m for _, m in _messages(root) if "cannot be read" in m]

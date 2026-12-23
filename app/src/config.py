@@ -283,12 +283,15 @@ def save_config(
     data = config_to_dict(config)
 
     # An unreadable file was loaded as defaults: saving those would silently drop the project's settings.
-    if os.path.exists(config_path):
+    # The file in use may be the other name: a new one beside it would take precedence.
+    for existing in {config_path, find_config_file(dataset_path) or config_path}:
+        if not os.path.exists(existing):
+            continue
         try:
-            with open(config_path, "r", encoding="utf-8") as f:
+            with open(existing, "r", encoding="utf-8") as f:
                 json.load(f)
         except ValueError as exc:
-            raise ValueError(f"{config_path} is damaged and was not overwritten ({exc}). Repair or delete it.") from exc
+            raise ValueError(f"{existing} is damaged and was not overwritten ({exc}). Repair or delete it.") from exc
 
     _write_json_atomically(config_path, data)
     return config_path

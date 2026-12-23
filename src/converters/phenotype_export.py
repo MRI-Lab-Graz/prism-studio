@@ -123,9 +123,11 @@ def _load_sidecars(
     dataset_root: Path, task: str, variant: Optional[str]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return (task-level sidecar, variant-level sidecar) parsed JSON, {} if missing."""
+    from src.project_export import leaves_project
+
     task_sidecar_path = dataset_root / f"task-{task}_survey.json"
     task_sidecar = {}
-    if task_sidecar_path.is_file():
+    if task_sidecar_path.is_file() and not leaves_project(task_sidecar_path, dataset_root):
         task_sidecar = json.loads(task_sidecar_path.read_text(encoding="utf-8"))
 
     if variant:
@@ -133,7 +135,7 @@ def _load_sidecars(
     else:
         variant_sidecar_path = task_sidecar_path
     variant_sidecar = task_sidecar
-    if variant_sidecar_path.is_file():
+    if variant_sidecar_path.is_file() and not leaves_project(variant_sidecar_path, dataset_root):
         variant_sidecar = json.loads(variant_sidecar_path.read_text(encoding="utf-8"))
 
     return task_sidecar, variant_sidecar
@@ -208,6 +210,13 @@ def collect_phenotype_bridge_files(
         exclude_subjects=exclude_subjects,
         exclude_sessions=exclude_sessions,
     )
+    from src.project_export import leaves_project
+
+    def linked_outside(path: Path) -> bool:
+        parts = path.relative_to(dataset_root).parts
+        return any(leaves_project(Path(dataset_root, *parts[: i + 1]), dataset_root) for i in range(len(parts)))
+
+    survey_files = [path for path in survey_files if not linked_outside(path)]
     if not survey_files:
         return PhenotypeExportResult()
 

@@ -162,6 +162,7 @@ def test_skipped_and_renamed_participants_are_reported(world, capsys):
 
     out = capsys.readouterr().out
     assert "no participant ID" in out and "'Müller' → sub-Mller" in out
+    assert not list(project.glob("**/_ses-*")) and not (project / "ses-1").exists()
 
 
 def test_an_import_that_changes_saved_answers_says_so(world, capsys):

@@ -286,3 +286,11 @@ def test_simultaneous_saves_leave_a_readable_project_config(tmp_path):
 
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(save, [1, 500, 5000, 20000]))
+
+
+def test_saving_never_shadows_a_damaged_visible_config(tmp_path):
+    (tmp_path / "prism.config.json").write_text('{"strictMode": true,}', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="prism.config.json"):
+        save_config(PrismConfig(), str(tmp_path))
+    assert not (tmp_path / ".prismrc.json").exists()

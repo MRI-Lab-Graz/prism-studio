@@ -216,6 +216,10 @@ def test_no_export_follows_a_link_that_leaves_the_project(tmp_path, kind):
     annexed = tmp_path / ".git" / "annex" / "objects" / "kept.txt"  # a nested project's annex lives in the parent
     annexed.parent.mkdir(parents=True)
     annexed.write_text("ANNEXED", encoding="utf-8")
+    foreign = tmp_path / "other-study" / ".git" / "annex" / "objects" / "theirs.txt"
+    foreign.parent.mkdir(parents=True)
+    foreign.write_text("SECRET", encoding="utf-8")
+    (project / "theirs.txt").symlink_to(foreign)
     anat = project / "sub-001" / "anat"  # the folder the defacing copy walks
     (project / "code").mkdir()
     anat.mkdir()
@@ -271,3 +275,18 @@ def test_a_damaged_json_file_is_named_by_the_export(tmp_path):
 
     with pytest.raises(ValueError, match="bad.json"):
         export_project(project, tmp_path / "out.zip", anonymize=False)
+
+
+def test_the_phenotype_bridge_does_not_read_linked_files_outside_the_project(tmp_path):
+    from src.project_export import export_project
+
+    project = _project(tmp_path)
+    (tmp_path / "theirs.tsv").write_text("q1\nSECRETVALUE\n", encoding="utf-8")
+    survey = project / "sub-001" / "ses-1" / "survey"
+    survey.mkdir(parents=True)
+    (survey / "sub-001_ses-1_task-x_survey.tsv").symlink_to(tmp_path / "theirs.tsv")
+
+    export_project(project, tmp_path / "out.zip", anonymize=False, export_phenotype_bridge=True)
+
+    with zipfile.ZipFile(tmp_path / "out.zip") as archive:
+        assert not any(b"SECRETVALUE" in archive.read(name) for name in archive.namelist())

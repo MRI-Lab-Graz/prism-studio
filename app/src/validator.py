@@ -847,12 +847,12 @@ class DatasetValidator:
         dtype = col_def.get("DataType")
 
         # Check Units="date" if DataType is missing
-        if not dtype and col_def.get("Unit") == "date":
+        if not dtype and (col_def.get("Unit") or col_def.get("Units")) == "date":
             dtype = "date"
 
         if not dtype:
             unit = str(col_def.get("Units") or col_def.get("Unit") or "").strip().lower()
-            measured = unit not in {"", "n/a", "text", "string"} and not (col_def.get("Levels") or col_def.get("AllowedValues"))
+            measured = unit not in {"", "n/a", "text", "string", "date", "time", "datetime"} and not (col_def.get("Levels") or col_def.get("AllowedValues"))
             if measured and ":" not in value:  # "01:30" is a duration, not a typo
                 try:
                     float(value)

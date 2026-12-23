@@ -133,7 +133,7 @@ def _check_project_json(root_dir: str) -> list[tuple[str, str, str]]:
     files += sorted((root / "code" / "library").rglob("*.json"))
     issues = []
     for path in files:
-        if not path.is_file():
+        if not path.is_file() or not filter_system_files([path.name]):
             continue
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))

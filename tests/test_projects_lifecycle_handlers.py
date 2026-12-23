@@ -1496,3 +1496,15 @@ def test_the_create_route_refuses_a_relative_location():
         response, status = handlers.handle_create_project(manager, lambda *a: None, lambda *a: None)
 
     assert status == 400 and "full path" in response.get_json()["error"] and not manager.create_calls
+
+
+def test_the_create_route_expands_the_home_folder():
+    handlers = importlib.import_module("src.web.blueprints.projects_lifecycle_handlers")
+    manager = _ProjectManagerStub()
+    app = Flask(__name__)
+    app.secret_key = "t"
+
+    with app.test_request_context(json={"path": "~/demo", "name": "demo"}):
+        handlers.handle_create_project(manager, lambda *a: None, lambda *a: None)
+
+    assert [path for path, _config in manager.create_calls] == [str(Path.home() / "demo")]

@@ -249,7 +249,10 @@ def leaves_project(path: Path, project_root: Path) -> bool:
     if target.is_relative_to(root.resolve()):
         return False
     parts = target.parts
-    return not (".git" in parts and "annex" in parts and "objects" in parts)
+    if not (".git" in parts and "annex" in parts and "objects" in parts):
+        return True
+    owner = Path(*parts[: parts.index(".git")])  # only this project's or a parent dataset's annex
+    return not root.resolve().is_relative_to(owner)
 
 
 def outside_links(project_root: Path) -> list[str]:
