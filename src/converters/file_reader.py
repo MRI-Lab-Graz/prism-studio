@@ -83,6 +83,8 @@ def _try_read_bytes(path: Path) -> bytes:
 
 def _decode_bytes(raw: bytes) -> tuple[str, str]:
     """Return (text, encoding) trying candidates in order."""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):  # Excel's "Unicode Text"; a byte-wise fallback would "succeed"
+        return raw.decode("utf-16", errors="replace"), "utf-16"
     for enc in _ENCODING_CANDIDATES:
         try:
             return raw.decode(enc), enc
@@ -354,7 +356,11 @@ def read_tabular_file(
             raise ValueError(f"Failed to read Excel file {path.name}: {exc}") from exc
 
         if df is None or df.empty:
-            raise ValueError(f"Input Excel file is empty: {path.name}")
+            names = list_excel_sheets(path)["sheet_names"]
+            chosen = names[resolved_sheet] if isinstance(resolved_sheet, int) and resolved_sheet < len(names) else resolved_sheet
+            others = [str(name) for name in names if name != chosen]
+            hint = f" Select another sheet: {', '.join(others)}." if others else ""
+            raise ValueError(f"Input Excel file {path.name}: sheet '{chosen}' is empty.{hint}")
 
         return ReadResult(
             df=_strip_columns(df),

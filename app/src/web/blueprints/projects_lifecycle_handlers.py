@@ -292,6 +292,8 @@ def handle_create_project(project_manager, set_current_project, save_last_projec
         path = data.get("path")
         if not path:
             return jsonify({"success": False, "error": "Path is required"}), 400
+        if not Path(path).expanduser().is_absolute():
+            return jsonify({"success": False, "error": "Project Location must be a full path."}), 400
 
         recruitment_error = _validate_recruitment_payload(data.get("Recruitment"))
         if recruitment_error:

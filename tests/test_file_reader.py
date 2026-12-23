@@ -435,3 +435,20 @@ class TestExcelSheetSelection:
         result = read_tabular_file(f, kind="xlsx", sheet="Notes")
 
         assert list(result.df.columns) == ["CODE", "comment"]
+
+
+def test_utf16_csv_is_read(tmp_path):
+    f = tmp_path / "data.csv"
+    f.write_bytes("id,age\n001,25\n".encode("utf-16"))
+
+    assert read_tabular_file(f).df.to_dict("list") == {"id": ["001"], "age": ["25"]}
+
+
+def test_an_empty_first_excel_sheet_names_the_other_sheets(tmp_path):
+    f = tmp_path / "data.xlsx"
+    with pd.ExcelWriter(f) as writer:
+        pd.DataFrame().to_excel(writer, sheet_name="Notes", index=False)
+        pd.DataFrame({"id": ["1"]}).to_excel(writer, sheet_name="Data", index=False)
+
+    with pytest.raises(ValueError, match="Notes.*empty.*Data"):
+        read_tabular_file(f)

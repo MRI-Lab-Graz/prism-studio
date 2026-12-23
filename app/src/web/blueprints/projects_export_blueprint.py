@@ -133,7 +133,6 @@ def _run_export_job(job_id: str, project_path: Path, data: dict, filename: str, 
     """Background thread: run the shared export (validation gate, then export) and update the job store."""
     # Write the ZIP to the requested output folder, or next to the project on disk
     dest_dir = Path(output_folder) if output_folder else project_path.parent
-    dest_dir.mkdir(parents=True, exist_ok=True)
     output_zip = dest_dir / filename
     cancel_event = _export_jobs.get(job_id, {}).get("cancel_event")
 
@@ -141,6 +140,7 @@ def _run_export_job(job_id: str, project_path: Path, data: dict, filename: str, 
         _update_export_job(job_id, percent=percent, message=message, status="running")
 
     try:
+        dest_dir.mkdir(parents=True, exist_ok=True)
         run_project_export(project_path, output_zip, data, progress_callback=progress_callback, cancelled_flag=cancel_event)
         if cancel_event and cancel_event.is_set():
             _update_export_job(job_id, status="cancelled", message="Export cancelled", percent=0)
@@ -157,7 +157,8 @@ def _run_export_job(job_id: str, project_path: Path, data: dict, filename: str, 
         output_zip.unlink(missing_ok=True)
     except Exception as exc:
         _update_export_job(job_id, status="error", message=str(exc), error=str(exc))
-        output_zip.unlink(missing_ok=True)
+        if output_zip.parent.is_dir():
+            output_zip.unlink(missing_ok=True)
 
 
 def _build_zip_stream_response(

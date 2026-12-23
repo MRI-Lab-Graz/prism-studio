@@ -45,6 +45,7 @@ from urllib.parse import urlparse
 from src.fixer import DatasetFixer
 from src.survey_dates import IMPORT_LEDGER_PARTS, strip_survey_dates_in_tree
 from src.code_maps import find_code_map_files, is_code_map, left_out_message
+from src.folder_create import is_windows_reserved_name
 from src.project_export import (
     leaves_project,
     outside_links,
@@ -321,7 +322,9 @@ class ProjectManager:
         name = config.get("name", project_path.name)
 
         # Validate project name
-        if not PROJECT_NAME_PATTERN.match(name):
+        if is_windows_reserved_name(name):
+            return {"success": False, "error": f"'{name}' is a reserved file name on Windows. Choose another one."}
+        if not PROJECT_NAME_PATTERN.fullmatch(name):
             return {
                 "success": False,
                 "error": f"Invalid project name '{name}'. Only letters, numbers, underscores and hyphens allowed.",

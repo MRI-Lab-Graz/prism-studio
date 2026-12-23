@@ -162,3 +162,29 @@ def test_skipped_and_renamed_participants_are_reported(world, capsys):
 
     out = capsys.readouterr().out
     assert "no participant ID" in out and "'Müller' → sub-Mller" in out
+
+
+def test_an_import_that_changes_saved_answers_says_so(world, capsys):
+    project, table = world
+    cmd_survey_convert(_cli_args(project, table))
+    table.write_text(table.read_text().replace("sub-001,0", "sub-001,1"), encoding="utf-8")
+    capsys.readouterr()
+
+    cmd_survey_convert(_cli_args(project, table, force=True))
+
+    assert "1 data file(s) already in the project had other values" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), reason="needs POSIX permissions")
+def test_a_folder_that_cannot_be_written_stops_the_import_before_anything_is_saved(world, capsys):
+    project, table = world
+    (project / "sub-002").mkdir()
+    (project / "sub-002").chmod(0o500)
+    try:
+        with pytest.raises(SystemExit):
+            cmd_survey_convert(_cli_args(project, table))
+    finally:
+        (project / "sub-002").chmod(0o700)
+
+    assert not list(project.glob("sub-001/**/*.tsv"))
+    assert "nothing was saved" in capsys.readouterr().out
