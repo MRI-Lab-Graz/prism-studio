@@ -130,3 +130,13 @@ def test_the_cli_and_studios_convert_route_leave_the_same_project(world, tmp_pat
 
     assert response.status_code == 200, response.get_data(as_text=True)[:300]
     assert _files(project) == _files(twin)
+
+
+def test_decimal_participant_ids_are_the_whole_number(world):
+    """A CSV column written as 1.0 must not become sub-10, which is another person."""
+    project, table = world
+    table.write_text(table.read_text().replace("sub-001", "1.0").replace("sub-002", "10"), encoding="utf-8")
+
+    cmd_survey_convert(_cli_args(project, table))
+
+    assert sorted(p.name for p in project.glob("sub-*")) == ["sub-1", "sub-10"]

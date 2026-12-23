@@ -3,8 +3,11 @@ from __future__ import annotations
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 # Ensure app/src is importable as `src.*` for direct module tests.
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -263,3 +266,23 @@ def test_old_ria_keys_in_a_project_are_ignored_and_not_rewritten(tmp_path):
     saved = json.loads(path.read_text())
     assert not {"riaStoreUrl", "siblingName", "siblingAlias"} & set(saved)
     assert saved["strictMode"] is True and saved["rsyncRemoteTarget"] == "me@host:/data"
+
+
+def test_saving_never_replaces_a_project_config_it_cannot_read(tmp_path):
+    """A damaged file read as defaults would silently reset the project's settings on the next save."""
+    path = tmp_path / ".prismrc.json"
+    path.write_text('{"schemaVersion": "v0.2"}\n}', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="prismrc"):
+        save_config(PrismConfig(), str(tmp_path))
+    assert "v0.2" in path.read_text(encoding="utf-8")
+
+
+def test_simultaneous_saves_leave_a_readable_project_config(tmp_path):
+    def save(number):
+        for _ in range(40):
+            save_config(PrismConfig(ignore_paths=["x" * number]), str(tmp_path))
+            json.loads((tmp_path / ".prismrc.json").read_text(encoding="utf-8"))
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(save, [1, 500, 5000, 20000]))

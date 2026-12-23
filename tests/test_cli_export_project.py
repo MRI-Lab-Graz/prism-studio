@@ -200,3 +200,50 @@ def test_no_export_writes_into_the_project_it_exports(tmp_path, kind):
         result = {"success": False, "error": str(exc)}
     assert result["success"] is False and "inside the project" in result["error"]
     assert sorted(project.rglob("*")) == before
+
+
+@pytest.mark.parametrize("kind", ["zip", "folder", "template", "defacing"])
+def test_no_export_follows_a_link_that_leaves_the_project(tmp_path, kind):
+    from src.mri_json_scrubber import prepare_defacing_export_copy
+    from src.project_export import export_project
+    from src.project_manager import ProjectManager
+    from src.project_template_export import export_project_template_zip
+
+    project = _project(tmp_path)
+    outside = tmp_path / "private"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("SECRET", encoding="utf-8")
+    annexed = tmp_path / ".git" / "annex" / "objects" / "kept.txt"  # a nested project's annex lives in the parent
+    annexed.parent.mkdir(parents=True)
+    annexed.write_text("ANNEXED", encoding="utf-8")
+    anat = project / "sub-001" / "anat"  # the folder the defacing copy walks
+    (project / "code").mkdir()
+    anat.mkdir()
+    for folder in (project / "code" if kind == "template" else anat, project):
+        (folder / "file_link.txt").symlink_to(outside / "secret.txt")
+        (folder / "dir_link").symlink_to(outside, target_is_directory=True)
+        (folder / "annexed.txt").symlink_to(annexed)
+    (anat / "sub-001_T1w.nii.gz").write_bytes(b"real scan")  # the defacing copy only takes scans
+    (anat / "sub-001_T2w.nii.gz").symlink_to(outside / "secret.txt")
+    out = tmp_path / "out"
+    out.mkdir()
+
+    if kind == "zip":
+        export_project(project, out / "out.zip", anonymize=False)
+    elif kind == "template":
+        export_project_template_zip(project, out / "out.zip")
+    elif kind == "folder":
+        assert ProjectManager().export_project_to_plain_folder(project, output_root=out)["success"]
+    else:
+        assert prepare_defacing_export_copy(project, out)["success"]
+
+    contents = []
+    for path in out.rglob("*"):
+        if path.suffix == ".zip":
+            with zipfile.ZipFile(path) as archive:
+                contents += [archive.read(name) for name in archive.namelist()]
+        elif path.is_file():
+            contents.append(path.read_bytes())
+    assert not any(b"SECRET" in data for data in contents)
+    if kind != "defacing":
+        assert any(b"ANNEXED" in data for data in contents)

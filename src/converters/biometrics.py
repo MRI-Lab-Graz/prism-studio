@@ -30,6 +30,7 @@ from src.code_maps import ProjectCodeMaps
 from src.run_map import ImportRuns
 from src.session_map import resolve_import_session
 from src.subject_id_matching import build_subject_id_matcher
+from src.text_sanitizer import trim_trailing_decimal_zeros
 from src.utils.io import (
     project_name_keywords as _project_name_keywords,
     read_json as _read_json,
@@ -73,6 +74,27 @@ def _find_col(df: "Any", candidates: set[str]) -> str | None:
         if _norm_col(c) in wanted:
             return str(c)
     return None
+
+
+def _refuse_repeated_measurements(df, sub_ids, sessions, runs, task_to_items) -> None:
+    """One file per participant, session, run and task: two rows with values for it would overwrite each other."""
+    columns = {_norm_col(c): c for c in df.columns}
+    repeated: list[str] = []
+    for task, items in task_to_items.items():
+        cells = df[[columns[_norm_col(i)] for i in items if _norm_col(i) in columns]]
+        seen: set[tuple] = set()
+        for sub_id, ses_id, run, row in zip(sub_ids, sessions, runs, cells.itertuples(index=False)):
+            if not sub_id or all(str(v).strip().lower() in {"", "nan", "<na>"} for v in row):
+                continue
+            key = (sub_id, ses_id, run)
+            if key in seen:
+                repeated.append(f"{sub_id} {ses_id}{f' run-{run}' if run else ''} {task}")
+            seen.add(key)
+    if repeated:
+        raise ValueError(
+            f"More than one row for the same measurement: {', '.join(repeated[:5])}"
+            f"{f' (and {len(repeated) - 5} more)' if len(repeated) > 5 else ''}. Keep one row each."
+        )
 
 
 def _normalize_sub_id(pid: str) -> str:
@@ -340,6 +362,8 @@ def convert_biometrics_table_to_prism_dataset(
     ]
     runs.check()
 
+    df[col_pid] = df[col_pid].map(trim_trailing_decimal_zeros)  # a CSV's 1.0 is participant 1, not sub-10
+
     maps = ProjectCodeMaps.open(project_root, "biometrics", known_tasks=set(all_task_items))
     map_notes: list[str] = []
     if maps:
@@ -394,6 +418,12 @@ def convert_biometrics_table_to_prism_dataset(
     ]
     notes = [note for note in notes if note]
 
+    row_sessions = [
+        session_ids[row_labels[0] if effective_session or not col_ses else session_label(value)]
+        for value in (df[col_ses] if col_ses else df[col_pid])
+    ]
+    _refuse_repeated_measurements(df, normalized_ids, row_sessions, row_runs, task_to_items)
+
     # Root files
     output_root.mkdir(parents=True, exist_ok=True)
     project_name, project_keywords = _project_name_keywords(output_root)
@@ -443,13 +473,14 @@ def convert_biometrics_table_to_prism_dataset(
         _write_json(sidecar_path, template)
 
     # Write per-row TSVs
+    written: set[Path] = set()
     for row_number, (_, row) in enumerate(df.iterrows()):
         pid_raw = row.get(col_pid)
         sub_id = _resolve_sub_id(pid_raw)
         if not sub_id:
             continue
 
-        ses_id = session_ids[row_labels[0] if effective_session or not col_ses else session_label(row.get(col_ses))]
+        ses_id = row_sessions[row_number]
         if ses_id not in sessions_written:
             sessions_written.append(ses_id)
 
@@ -484,6 +515,9 @@ def convert_biometrics_table_to_prism_dataset(
             run_part = f"_run-{row_runs[row_number]}" if row_runs[row_number] else ""
             stem = f"{sub_id}_{ses_id}_task-{task}{run_part}_{_BIOMETRICS_SUFFIX}"
             out_tsv = modality_dir / f"{stem}.tsv"
+            if not any_present and out_tsv in written:
+                continue  # this row is about another task; keep the values already written
+            written.add(out_tsv)
             pd.DataFrame([values], columns=items).to_csv(out_tsv, sep="\t", index=False)
 
             if task not in tasks_included:

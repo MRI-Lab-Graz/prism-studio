@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Participant IDs written as `1.0` are participant 1.** Survey and biometrics imports made `sub-10` of them, which
+  put one person's answers on another. If you imported such a CSV, check the `sub-` folders.
+- **Biometrics import refuses two rows with values for the same participant, session, run and task.** The last row
+  used to win silently, and a later row without values for a task could blank the earlier one.
+- **Wide to Long no longer drops or overwrites a column.** With `age` beside `T1_age`/`T2_age`, or an existing
+  `session` column, it now stops and names the column.
+- **A project's settings survive simultaneous saves.** `.prismrc.json` and the app settings are written in one step,
+  and a damaged `.prismrc.json` is no longer replaced by default settings.
+- **Exports no longer copy files from outside the project through links.** ZIP, folder, template and defacing-copy
+  exports leave such links out and name them; git-annex files and a linked `sourcedata`, `derivatives` or `sub-*`
+  folder are copied as before.
 - **An export can no longer be written into the project it exports.** The ZIP packed itself and grew until the disk
   was full. ZIP, folder, Git LFS, template and defacing exports now refuse such a destination.
 - **Create Project keeps the Dataset Name.** The folder name was written to `dataset_description.json`,

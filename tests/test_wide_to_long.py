@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
 from src.converters.wide_to_long import (
     convert_wide_to_long_dataframe,
@@ -287,3 +288,11 @@ def test_no_matched_cols_for_indicator_skipped() -> None:
     )
     assert len(result) == 1
     assert result.iloc[0]["ses"] == "T1"
+
+
+@pytest.mark.parametrize("column", ["age", "session"])
+def test_an_existing_column_is_never_dropped_or_overwritten(column):
+    df = pd.DataFrame({"participant_id": ["sub-01"], column: [30], "T1_age": [20], "T2_age": [21]})
+
+    with pytest.raises(ValueError, match=f"'{column}'"):
+        convert_wide_to_long_dataframe(df, session_indicators=["T1_", "T2_"])

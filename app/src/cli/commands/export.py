@@ -71,6 +71,10 @@ def cmd_export_folder(args) -> None:
 
 
 def _print_left_out(result: dict) -> None:
+    if result.get("outside_links_left_out"):
+        from src.project_export import outside_links_message
+
+        print(outside_links_message(result["outside_links_left_out"]))
     if result.get("code_maps_left_out"):
         print(left_out_message(result["code_maps_left_out"]))
 

@@ -137,3 +137,23 @@ def test_studio_passes_the_project_to_the_converter():
     """Parity: both Studio calls hand the converter the project, as the CLI does."""
     source = (ROOT / "app/src/web/blueprints/conversion_biometrics_handlers.py").read_text(encoding="utf-8")
     assert source.count("project_root=participants_source_root,") == 2
+
+
+def test_decimal_participant_ids_are_the_whole_number(project):
+    """A CSV column written as 1.0 must not become sub-10, which is another person."""
+    out, _ = convert(project, "participant_id,session,grip_strength\n1.0,pre,40\n10,pre,30\n")
+
+    assert folders(out) == ["sub-1/ses-1", "sub-10/ses-1"]
+
+
+def test_two_rows_for_the_same_measurement_are_refused(project):
+    with pytest.raises(ValueError, match="sub-QQAA.*ses-1.*grip"):
+        convert(project, "participant_id,session,grip_strength\nQQAA,pre,40\nQQAA,pre,41\n")
+    assert not (project.parent / "staged").exists()
+
+
+def test_separate_rows_for_separate_tasks_are_not_duplicates(project):
+    out, _ = convert(project, "participant_id,session,grip_strength,jump_height\nQQAA,pre,40,\nQQAA,pre,,30\n")
+
+    values = {p.name.split("_task-")[1]: p.read_text().split() for p in out.glob("sub-*/ses-*/biometrics/*.tsv")}
+    assert values == {"grip_biometrics.tsv": ["grip_strength", "40"], "jump_biometrics.tsv": ["jump_height", "30"]}
