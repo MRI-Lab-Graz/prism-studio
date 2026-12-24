@@ -1483,7 +1483,7 @@ def test_project_names_that_break_folders_are_refused(tmp_path):
     for name in ("CON", "nul", "x\n"):
         result = ProjectManager().create_project(str(tmp_path / name), {"name": name})
         assert not result["success"], repr(name)
-        assert not (tmp_path / name).exists()
+        assert list(tmp_path.iterdir()) == []  # not exists(): "nul" always does on Windows
 
 
 def test_the_create_route_refuses_a_relative_location():
