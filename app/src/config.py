@@ -59,6 +59,18 @@ def _write_json_atomically(path: str, data: dict) -> None:
             os.unlink(temporary)
 
 
+def _read_json(path: str):
+    """Windows refuses to open a file that another save is replacing right now: wait for it."""
+    for attempt in range(20):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.01)
+
+
 CONFIG_FILENAMES = [".prismrc.json", "prism.config.json"]
 
 DEFAULT_IGNORE_PATTERNS = [
@@ -195,8 +207,7 @@ def load_config(dataset_path: str) -> PrismConfig:
         return PrismConfig()
 
     try:
-        with open(config_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        data = _read_json(config_path)
 
         config = PrismConfig(
             schema_version=data.get("schemaVersion", "stable"),
@@ -288,8 +299,7 @@ def save_config(
         if not os.path.exists(existing):
             continue
         try:
-            with open(existing, "r", encoding="utf-8") as f:
-                json.load(f)
+            _read_json(existing)
         except ValueError as exc:
             raise ValueError(f"{existing} is damaged and was not overwritten ({exc}). Repair or delete it.") from exc
 
@@ -488,8 +498,7 @@ def load_app_settings(app_root: Optional[str] = None) -> AppSettings:
         return AppSettings()
 
     try:
-        with open(settings_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        data = _read_json(settings_path)
 
         settings = AppSettings(
             global_library_root=data.get("globalLibraryRoot"),
