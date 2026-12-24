@@ -15,8 +15,9 @@ project's parent folder).
 **Anonymization** (accordion, on by default where noted):
 - **Randomize Participant IDs** (on by default) — e.g. `sub-001 → sub-R7X2K9`. The
   mapping is written to `code/anonymization_map.json` inside the *source* project —
-  it is never included in the exported ZIP.
-- **Mask Copyrighted Question Text**
+  it is never included in the exported ZIP. Recipe outputs (SPSS etc.) use the same
+  file, so a participant has one pseudonym everywhere.
+- **Mask Copyrighted Question Text** (on by default)
 - **Scrub sensitive fields from MRI JSON sidecars** — with tag-group checkboxes
   (scanner/site, timestamps, personnel, patient/subject, UIDs, protocol/comments,
   geometry, private patterns), or a single "scrub all known sensitive MRI tags"

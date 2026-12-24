@@ -885,7 +885,7 @@ def test_anonymized_scores_are_the_same_files_in_the_cli_and_in_studio(tmp_path,
         id_length=8, random_ids=False,
     ))
     # Same secret key, so both draw the same pseudonyms.
-    shutil.copytree(cli_project / "code" / "anonymization", studio_project / "code" / "anonymization")
+    shutil.copy(cli_project / "code" / "anonymization_map.json", studio_project / "code" / "anonymization_map.json")
     app = Flask(__name__, root_path=str(Path(__file__).resolve().parents[1] / "app"))
     with app.app_context():
         response = handle_api_recipes_surveys({

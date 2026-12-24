@@ -332,7 +332,7 @@ def export_project(
     Returns:
         Dict with export statistics
     """
-    from src.anonymizer import create_participant_mapping
+    from src.anonymizer import create_participant_mapping, project_mapping_path
 
     def _report(percent: int, message: str) -> None:
         if progress_callback:
@@ -373,7 +373,7 @@ def export_project(
         if participant_ids:
             # Save mapping to project's code/ directory (protected — not in ZIP).
             # create_participant_mapping() creates the parent directory automatically.
-            _saved_mapping_file = project_path / "code" / "anonymization_map.json"
+            _saved_mapping_file = project_mapping_path(project_path)
             # It holds the secret key and reverse mapping: never commit/push it.
             ensure_git_excluded(project_path, "code/anonymization_map.json")
             participant_mapping = create_participant_mapping(
@@ -961,15 +961,19 @@ def export_project(
         if stats["outside_links_left_out"]:
             _report(99, outside_links_message(stats["outside_links_left_out"]))
             print(outside_links_message(stats["outside_links_left_out"]))
-        _report(100, f"Export complete{size_part}")
-        print(f"✓ Export complete: {output_zip}")
-        print(f"  Processed {stats['files_processed']} files")
+        left_out_note = ""
         if stats["unanonymizable_files_skipped"]:
-            print(
-                f"  [WARN]  Left out {len(stats['unanonymizable_files_skipped'])} file(s) "
+            left_out_note = (
+                f"[WARN]  Left out {len(stats['unanonymizable_files_skipped'])} file(s) "
                 "that cannot be anonymized (.xlsx/.sav/...); export with anonymization "
                 "off, or convert them to .csv/.tsv first."
             )
+            _report(99, left_out_note)
+        _report(100, f"Export complete{size_part}")
+        print(f"✓ Export complete: {output_zip}")
+        print(f"  Processed {stats['files_processed']} files")
+        if left_out_note:
+            print(f"  {left_out_note}")
         if anonymize:
             print(f"  Anonymized {stats['files_anonymized']} files/folders")
             if stats["mapping_file"]:

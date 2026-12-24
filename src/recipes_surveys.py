@@ -3256,14 +3256,12 @@ def _anonymize_provenance_sidecars(
             _write_json(path, provenance)
 
 
-def _mapping_key_path(dataset_path: str | Path) -> Path:
-    return Path(dataset_path) / "code" / "anonymization" / "participants_mapping.json"
-
-
 def _adopt_legacy_mapping_key(out_root: Path, dataset_path: str | Path) -> None:
     """Move a key an older version left in the shareable output folder."""
+    from src.anonymizer import project_mapping_path
+
     legacy_key = out_root / "participants_mapping.json"
-    target = _mapping_key_path(dataset_path)
+    target = project_mapping_path(Path(dataset_path))
     if legacy_key.exists() and not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(legacy_key), str(target))
@@ -3377,7 +3375,8 @@ def anonymize_recipe_output(
 
     secret_key: Optional[bytes] = None
     if anonymize_participant_ids:
-        from src.anonymizer import create_participant_mapping
+        from src.anonymizer import create_participant_mapping, project_mapping_path
+        from src.git_exclude import ensure_git_excluded
 
         participants_tsv = os.path.join(dataset_path, "participants.tsv")
         if not os.path.exists(participants_tsv):
@@ -3390,29 +3389,15 @@ def anonymize_recipe_output(
         # The key re-identifies every participant, so it lives in the project's
         # code/ folder (never exported) and not in the shareable output folder.
         # Same filename: the export code already excludes it by name.
-        mapping_file_path = _mapping_key_path(dataset_path)
         _adopt_legacy_mapping_key(out_root, dataset_path)
-        if mapping_file_path.exists():
-            with open(mapping_file_path, "r", encoding="utf-8") as f:
-                mapping_data = json.load(f)
-                participant_mapping = {
-                    str(k): str(v)
-                    for k, v in (mapping_data.get("mapping", {}) or {}).items()
-                }
-        else:
-            participant_mapping = create_participant_mapping(
-                [str(pid) for pid in participants_df["participant_id"].tolist()],
-                mapping_file_path,
-                id_length=id_length,
-                deterministic=not random_ids,
-            )
-        # Pseudonyms become file names, and both files they come from travel
-        # with a shared project.
-        for anonymized_id in participant_mapping.values():
-            if re.search(r"[/\\:]", anonymized_id) or not anonymized_id.strip("."):
-                raise ValueError(
-                    f"{mapping_file_path}: '{anonymized_id}' is not a valid participant ID"
-                )
+        mapping_file_path = project_mapping_path(Path(dataset_path))
+        ensure_git_excluded(Path(dataset_path), "code/anonymization_map.json")
+        participant_mapping = create_participant_mapping(
+            [str(pid) for pid in participants_df["participant_id"].tolist()],
+            mapping_file_path,
+            id_length=id_length,
+            deterministic=not random_ids,
+        )
         for original_id, anonymized_id in participant_mapping.items():
             key = _canonical_pid_for_anonymization(original_id)
             if key and key not in canonical_mapping:
