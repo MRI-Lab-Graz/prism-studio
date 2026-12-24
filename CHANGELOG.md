@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **One pseudonym per participant.** The project ZIP and anonymized recipe outputs (SPSS etc.) now share
+  `code/anonymization_map.json`; a pseudonym once given stays. Outputs shared earlier may carry other pseudonyms.
+- **Studio masks question text by default when exporting**, like the command line, and says when files that cannot
+  be anonymized are left out.
+- **Cited works in `CITATION.cff` are no longer credited to the dataset's authors**; without known authors they say
+  `Unknown`. Regenerate the file to update it.
+- **Excel template import adds no German (or English) text fields to a file without that language.**
+- **A `--dry-run` no longer pins schema versions in `project.json`.**
 - **Participant IDs written as `1.0` are participant 1.** Survey and biometrics imports made `sub-10` of them, which
   put one person's answers on another. If you imported such a CSV, check the `sub-` folders.
 - **Biometrics import refuses two rows with values for the same participant, session, run and task.** The last row

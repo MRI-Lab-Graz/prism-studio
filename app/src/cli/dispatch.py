@@ -103,7 +103,7 @@ def ensure_pins_for_command(args: Namespace) -> None:
     Pinning is a side effect: a failure is a warning, never a reason to stop the command. The `modality-version`
     commands manage pins themselves."""
     value = getattr(args, "project", None)
-    if not value or args.command == "modality-version":
+    if not value or args.command == "modality-version" or getattr(args, "dry_run", False):
         return
     path = Path(str(value)).expanduser()
     root = path.parent if path.name == "project.json" else path

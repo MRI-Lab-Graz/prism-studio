@@ -7889,9 +7889,8 @@ participants/sociodemographics import step, not at project creation.
             project_meta=project_meta,
             project_path=project_path,
         )
-        normalized_references = self._normalize_reference_entries(
-            references, fallback_authors=all_authors
-        )
+        # no fallback: a cited work is not written by this dataset's authors
+        normalized_references = self._normalize_reference_entries(references)
 
         preferred_citation = self._build_preferred_citation(
             _first_project_value(
@@ -8179,9 +8178,7 @@ participants/sociodemographics import step, not at project creation.
         doi = self._normalize_doi(config.get("doi", ""))
         license_value = self._normalize_license_value(config.get("license", ""))
         license_url = str(config.get("license_url", "") or "").strip()
-        references = self._normalize_reference_entries(
-            config.get("references", []), fallback_authors=authors
-        )
+        references = self._normalize_reference_entries(config.get("references", []))
         preferred_citation = self._build_preferred_citation(
             config.get("preferred_citation"),
             references,

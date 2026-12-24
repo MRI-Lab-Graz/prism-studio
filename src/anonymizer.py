@@ -85,6 +85,35 @@ def _load_or_create_secret_key(output_file: Optional[Path]) -> bytes:
     return secrets.token_bytes(32)
 
 
+def project_mapping_path(project_path: Path) -> Path:
+    """The one pseudonym file of a project, shared by every export so a person keeps one pseudonym."""
+    from src.git_exclude import ensure_git_excluded
+
+    path = Path(project_path) / "code" / "anonymization_map.json"
+    legacy = path.parent / "anonymization" / "participants_mapping.json"  # recipe outputs used their own
+    if legacy.is_file() and not path.exists():
+        legacy.replace(path)
+    ensure_git_excluded(Path(project_path), "code/anonymization_map.json")  # it re-identifies everyone
+    return path
+
+
+def _read_mapping_file(output_file: Optional[Path]) -> Dict[str, str]:
+    if output_file is None or not output_file.exists():
+        return {}
+    try:
+        data = json.loads(output_file.read_text(encoding="utf-8"))
+        mapping = {str(k): str(v) for k, v in (data.get("mapping") or {}).items()}
+    except (ValueError, AttributeError) as exc:
+        raise ValueError(f"{output_file} is damaged and was not overwritten ({exc}).") from exc
+    # Pseudonyms become file names, and the file travels with a shared project.
+    for value in mapping.values():
+        if re.search(r"[/\\:]", value) or not value.strip("."):
+            raise ValueError(f"{output_file}: '{value}' is not a valid participant ID")
+    if len(set(mapping.values())) != len(mapping) or set(mapping.values()) & set(mapping):
+        raise ValueError(f"{output_file}: a pseudonym is used twice or is a real participant ID")
+    return mapping
+
+
 def create_participant_mapping(
     participant_ids: List[str],
     output_file: Optional[Path] = None,
@@ -106,16 +135,16 @@ def create_participant_mapping(
             a stable mapping within this single call.
 
     Returns:
-        Dictionary mapping original_id → random_id
+        Dictionary mapping original_id → random_id, including entries already in `output_file`
     """
-    mapping = {}
-    used_ids = set()
+    mapping = _read_mapping_file(output_file)  # a pseudonym once given stays
+    used_ids = set(mapping.values())
 
     secret_key: Optional[bytes] = None
-    if deterministic:
+    if deterministic or mapping:  # keep the stored key when the file is rewritten
         secret_key = _load_or_create_secret_key(output_file)
 
-    for original_id in sorted(participant_ids):
+    for original_id in sorted(set(participant_ids) - set(mapping)):
         # Extract prefix (e.g., "sub" from "sub-001")
         if "-" in original_id:
             prefix = original_id.split("-")[0]

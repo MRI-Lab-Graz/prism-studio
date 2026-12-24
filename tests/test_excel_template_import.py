@@ -175,3 +175,14 @@ def test_a_plain_description_next_to_a_french_column_is_not_relabeled():
     groups = parse_excel_groups(_write_xlsx(rows), "codebook.xlsx")
 
     assert groups["mood"]["mood"]["Description"] == {"fr": "Humeur actuelle"}
+
+
+def test_study_texts_get_no_language_the_file_does_not_have():
+    header = ["ItemID", "Group", "Description_en", "Scale_en"]
+    rows = [header, ["exs01", "exs", "I felt stressed", "1=never;2=often"]]
+
+    study = parse_excel_groups(_write_xlsx(rows), "codebook.xlsx")["exs"]["Study"]
+
+    for field, value in study.items():
+        if isinstance(value, dict):
+            assert "de" not in value, field

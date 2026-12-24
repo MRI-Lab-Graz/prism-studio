@@ -89,3 +89,13 @@ def test_a_failure_while_pinning_does_not_stop_the_command(tmp_path, monkeypatch
     ensure_pins_for_command(Namespace(command="validate", project=str(project)))
 
     assert "could not pin" in capsys.readouterr().err
+
+
+def test_a_dry_run_writes_no_pins(tmp_path):
+    from src.cli.dispatch import ensure_pins_for_command
+
+    project = _ready_project(tmp_path)
+    before = (project / "project.json").read_bytes()
+    ensure_pins_for_command(Namespace(command="biometrics", project=str(project), dry_run=True))
+
+    assert (project / "project.json").read_bytes() == before

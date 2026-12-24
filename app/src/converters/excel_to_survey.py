@@ -2000,6 +2000,11 @@ def extract_excel_templates(
         if default_language and default_language not in languages:
             languages.append(default_language)
 
+        def _pad(texts):
+            """An empty entry for each language of this file, never for one it does not have."""
+            for lang in languages:
+                texts.setdefault(lang, "")
+
         if is_participants:
             sidecar = {}
         else:
@@ -2023,16 +2028,14 @@ def extract_excel_templates(
                 if raw:
                     original_name_map[default_language] = raw
             if original_name_map:
-                original_name_map.setdefault("de", "")
-                original_name_map.setdefault("en", "")
+                _pad(original_name_map)
 
             version_map = _collect_meta_lang_values(meta, "Version")
             if not any(v for v in version_map.values()) and not declared_versions:
                 if meta.get("Version"):
                     version_map[default_language] = meta["Version"]
             if version_map:
-                version_map.setdefault("de", "")
-                version_map.setdefault("en", "")
+                _pad(version_map)
 
             active_version = _clean_cell(meta.get("Version"))
             if not active_version:
@@ -2073,8 +2076,7 @@ def extract_excel_templates(
                 raw_construct = meta.get("Construct") or fallback_meta.get("Domain", "")
                 if raw_construct:
                     construct_map[default_language] = raw_construct
-            construct_map.setdefault("de", "")
-            construct_map.setdefault("en", "")
+            _pad(construct_map)
 
             sidecar = {
                 "Technical": {
@@ -2138,8 +2140,7 @@ def extract_excel_templates(
                 raw_rel = meta.get("Reliability") or ""
                 if raw_rel:
                     reliability_map[default_language] = raw_rel
-            reliability_map.setdefault("de", "")
-            reliability_map.setdefault("en", "")
+            _pad(reliability_map)
             if any(v for v in reliability_map.values()):
                 sidecar["Study"]["Reliability"] = reliability_map
 
@@ -2148,8 +2149,7 @@ def extract_excel_templates(
                 raw_val = meta.get("Validity") or ""
                 if raw_val:
                     validity_map[default_language] = raw_val
-            validity_map.setdefault("de", "")
-            validity_map.setdefault("en", "")
+            _pad(validity_map)
             if any(v for v in validity_map.values()):
                 sidecar["Study"]["Validity"] = validity_map
 
@@ -2159,8 +2159,7 @@ def extract_excel_templates(
                 raw_instr = meta.get("Instructions") or ""
                 if raw_instr:
                     instructions_map[default_language] = raw_instr
-            instructions_map.setdefault("de", "")
-            instructions_map.setdefault("en", "")
+            _pad(instructions_map)
             if any(v for v in instructions_map.values()):
                 sidecar["Study"]["Instructions"] = instructions_map
 

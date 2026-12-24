@@ -11,6 +11,7 @@ shared function so behavior is identical regardless of entry point.
 from __future__ import annotations
 
 import json
+import zipfile
 
 import pandas as pd
 import pytest
@@ -469,7 +470,7 @@ class TestAnonymizationKeyStaysOutOfTheShareableFolder:
         dataset_path, out_root, mapping_file = self._run(tmp_path)
 
         assert mapping_file == (
-            dataset_path / "code" / "anonymization" / "participants_mapping.json"
+            dataset_path / "code" / "anonymization_map.json"
         )
         assert mapping_file.exists()
         leaked = [
@@ -534,3 +535,60 @@ def test_pseudonym_length_outside_4_to_12_is_refused_before_anything_is_written(
         anonymize_recipe_output(dataset_path=tmp_path, out_root=out_root, out_format="flat", id_length=bad)
     assert "sub-1" in (out_root / "scores.tsv").read_text()
     assert not (tmp_path / "code" / "anonymization").exists()
+
+
+@pytest.mark.parametrize("export_first", [True, False])
+def test_project_export_and_recipe_output_use_the_same_pseudonyms(tmp_path, export_first):
+    from src.project_export import export_project
+
+    project = tmp_path / "project"
+    (project / "sub-01").mkdir(parents=True)
+    (project / "sub-01" / "sub-01_note.txt").write_text("x")
+    _write_participants_tsv(project, ["sub-01"])
+    out_root = tmp_path / "scores"
+    out_root.mkdir()
+    _write_scores_tsv(out_root, "scores.tsv", ["sub-01"])
+    zip_path = tmp_path / "share.zip"
+
+    steps = [
+        lambda: export_project(project, zip_path, id_length=8),
+        lambda: anonymize_recipe_output(dataset_path=project, out_root=out_root, out_format="flat"),
+    ]
+    for step in steps if export_first else reversed(steps):
+        step()
+
+    in_scores = pd.read_csv(out_root / "scores.tsv", sep="\t", dtype=str)["participant_id"][0]
+    with zipfile.ZipFile(zip_path) as archive:
+        folders = {name.split("/")[0] for name in archive.namelist() if name.startswith("sub-")}
+    assert folders == {in_scores}
+    assert in_scores != "sub-01"
+
+
+@pytest.mark.parametrize("mapping", [
+    {"sub-01": "../../evil"},
+    {"sub-01": "sub-01"},  # "anonymized" to the real ID
+    {"sub-01": "sub-X1", "sub-02": "sub-X1"},  # two people become one
+])
+def test_an_unsafe_shared_mapping_is_refused(tmp_path, mapping):
+    from src.project_export import export_project
+
+    project = tmp_path / "project"
+    (project / "sub-01").mkdir(parents=True)
+    (project / "code").mkdir()
+    (project / "code" / "anonymization_map.json").write_text(json.dumps({"mapping": mapping}))
+
+    with pytest.raises(ValueError, match="participant ID"):
+        export_project(project, tmp_path / "share.zip")
+
+
+def test_a_stored_pseudonym_outlives_the_participants_tsv_row(tmp_path):
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / "anonymization_map.json").write_text(json.dumps({"mapping": {"sub-99": "sub-KEPT"}}))
+    _write_participants_tsv(tmp_path, ["sub-01"])
+    out_root = tmp_path / "out"
+    out_root.mkdir()
+    _write_scores_tsv(out_root, "scores.tsv", ["sub-99"])
+
+    anonymize_recipe_output(dataset_path=tmp_path, out_root=out_root, out_format="flat")
+
+    assert list(pd.read_csv(out_root / "scores.tsv", sep="\t")["participant_id"]) == ["sub-KEPT"]

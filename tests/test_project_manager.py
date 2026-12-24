@@ -4462,10 +4462,20 @@ class TestProjectManager(unittest.TestCase):
         self.assertIn("references:", content)
         self.assertIn('type: "generic"', content)
         self.assertIn("authors:", content)
-        self.assertIn('name: "Jane Doe"', content)
+        self.assertIn('name: "Unknown"', content)
         self.assertIn('url: "https://osf.io/zh5rg/"', content)
         self.assertIn('doi: "10.17605/OSF.IO/ZH5RG"', content)
         self.assertIn('title: "Heed et al. manuscript"', content)
+
+    def test_a_cited_work_is_not_given_the_datasets_authors(self):
+        content = ProjectManager()._create_citation_cff(
+            "demo_project",
+            {"authors": ["Jane Doe"], "references": ["10.17605/OSF.IO/ZH5RG"]},
+        )
+
+        references = content.split("references:")[1]
+        self.assertNotIn("Doe", references)
+        self.assertIn('name: "Unknown"', references)
 
     def test_create_citation_cff_splits_semicolon_delimited_keywords(self):
         manager = ProjectManager()
