@@ -282,10 +282,26 @@ def test_simultaneous_saves_leave_a_readable_project_config(tmp_path):
     def save(number):
         for _ in range(40):
             save_config(PrismConfig(ignore_paths=["x" * number]), str(tmp_path))
-            json.loads((tmp_path / ".prismrc.json").read_text(encoding="utf-8"))
+            assert load_config(str(tmp_path)).ignore_paths != PrismConfig().ignore_paths  # not the fallback
 
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(save, [1, 500, 5000, 20000]))
+
+
+def test_a_read_during_another_save_does_not_fall_back_to_defaults(tmp_path, monkeypatch):
+    """Windows raises PermissionError for a file that is being replaced at that moment."""
+    save_config(PrismConfig(ignore_paths=["mine"]), str(tmp_path))
+    real_open, blocked = open, []
+
+    def busy_once(path, mode="r", *args, **kwargs):
+        if str(path).endswith(".prismrc.json") and mode == "r" and not blocked:
+            blocked.append(path)
+            raise PermissionError(13, "Permission denied")
+        return real_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", busy_once)
+
+    assert load_config(str(tmp_path)).ignore_paths == ["mine"]
 
 
 def test_saving_never_shadows_a_damaged_visible_config(tmp_path):
