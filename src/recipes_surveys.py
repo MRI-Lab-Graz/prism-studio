@@ -3376,7 +3376,6 @@ def anonymize_recipe_output(
     secret_key: Optional[bytes] = None
     if anonymize_participant_ids:
         from src.anonymizer import create_participant_mapping, project_mapping_path
-        from src.git_exclude import ensure_git_excluded
 
         participants_tsv = os.path.join(dataset_path, "participants.tsv")
         if not os.path.exists(participants_tsv):
@@ -3391,7 +3390,6 @@ def anonymize_recipe_output(
         # Same filename: the export code already excludes it by name.
         _adopt_legacy_mapping_key(out_root, dataset_path)
         mapping_file_path = project_mapping_path(Path(dataset_path))
-        ensure_git_excluded(Path(dataset_path), "code/anonymization_map.json")
         participant_mapping = create_participant_mapping(
             [str(pid) for pid in participants_df["participant_id"].tolist()],
             mapping_file_path,

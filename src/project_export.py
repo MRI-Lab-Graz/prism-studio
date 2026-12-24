@@ -374,8 +374,6 @@ def export_project(
             # Save mapping to project's code/ directory (protected — not in ZIP).
             # create_participant_mapping() creates the parent directory automatically.
             _saved_mapping_file = project_mapping_path(project_path)
-            # It holds the secret key and reverse mapping: never commit/push it.
-            ensure_git_excluded(project_path, "code/anonymization_map.json")
             participant_mapping = create_participant_mapping(
                 list(participant_ids),
                 _saved_mapping_file,
@@ -532,7 +530,7 @@ def export_project(
         "files_skipped_unfetched": 0,
         "unfetched_files": [],
         "unanonymizable_files_skipped": [],
-        "participant_count": len(participant_mapping),
+        "participant_count": len(participant_ids) if participant_mapping else 0,
         "mapping_file": str(_saved_mapping_file) if _saved_mapping_file else None,
     }
     if defacing_result is not None:

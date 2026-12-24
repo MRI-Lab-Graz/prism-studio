@@ -564,13 +564,31 @@ def test_project_export_and_recipe_output_use_the_same_pseudonyms(tmp_path, expo
     assert in_scores != "sub-01"
 
 
-def test_a_shared_mapping_with_a_path_as_pseudonym_is_refused(tmp_path):
+@pytest.mark.parametrize("mapping", [
+    {"sub-01": "../../evil"},
+    {"sub-01": "sub-01"},  # "anonymized" to the real ID
+    {"sub-01": "sub-X1", "sub-02": "sub-X1"},  # two people become one
+])
+def test_an_unsafe_shared_mapping_is_refused(tmp_path, mapping):
     from src.project_export import export_project
 
     project = tmp_path / "project"
     (project / "sub-01").mkdir(parents=True)
     (project / "code").mkdir()
-    (project / "code" / "anonymization_map.json").write_text(json.dumps({"mapping": {"sub-01": "../../evil"}}))
+    (project / "code" / "anonymization_map.json").write_text(json.dumps({"mapping": mapping}))
 
-    with pytest.raises(ValueError, match="not a valid participant ID"):
+    with pytest.raises(ValueError, match="participant ID"):
         export_project(project, tmp_path / "share.zip")
+
+
+def test_a_stored_pseudonym_outlives_the_participants_tsv_row(tmp_path):
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / "anonymization_map.json").write_text(json.dumps({"mapping": {"sub-99": "sub-KEPT"}}))
+    _write_participants_tsv(tmp_path, ["sub-01"])
+    out_root = tmp_path / "out"
+    out_root.mkdir()
+    _write_scores_tsv(out_root, "scores.tsv", ["sub-99"])
+
+    anonymize_recipe_output(dataset_path=tmp_path, out_root=out_root, out_format="flat")
+
+    assert list(pd.read_csv(out_root / "scores.tsv", sep="\t")["participant_id"]) == ["sub-KEPT"]
