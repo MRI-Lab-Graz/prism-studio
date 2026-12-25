@@ -2,6 +2,7 @@ import json
 import threading
 from pathlib import Path
 
+from src.converters.file_reader import read_csv_unshifted
 from src.recent_projects import RECENT_MAX, record_recent
 from src.recent_projects import recent_projects_file as _recent_projects_file
 from src.project_icons import (
@@ -65,7 +66,7 @@ def _read_tabular_dataframe(table_path: Path, expected_delimiter: str = "\t"):
     last_error = None
     for read_kwargs in attempts:
         try:
-            df = pd.read_csv(
+            df = read_csv_unshifted(
                 table_path,
                 dtype=str,
                 encoding="utf-8-sig",
@@ -83,7 +84,7 @@ def _read_tabular_dataframe(table_path: Path, expected_delimiter: str = "\t"):
     if last_error:
         raise last_error
 
-    return pd.read_csv(
+    return read_csv_unshifted(
         table_path, dtype=str, encoding="utf-8-sig", sep=expected_delimiter
     )
 

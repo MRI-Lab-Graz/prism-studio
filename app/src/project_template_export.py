@@ -11,18 +11,13 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from src.code_maps import find_code_map_files, is_code_map
-from src.project_export import leaves_project, outside_links, refuse_destination_inside_project
+from src.code_maps import find_code_map_files
+from src.project_export import is_private_file, leaves_project, outside_links, refuse_destination_inside_project
 
 TEMPLATE_EXCLUDED_ROOT_FILES = {
     "participants.tsv",
     "participants.json",
     "participants_mapping.json",
-}
-
-TEMPLATE_EXCLUDED_FILENAMES = {
-    "participants_mapping.json",
-    "anonymization_map.json",
 }
 
 
@@ -41,10 +36,7 @@ def _write_tree(
 
         rel_root = Path(root).relative_to(source_root)
         for filename in files:
-            if filename in TEMPLATE_EXCLUDED_FILENAMES:
-                stats["files_skipped"] += 1
-                continue
-            if is_code_map((Path(arc_prefix) / rel_root / filename).parts):
+            if is_private_file((Path(arc_prefix) / rel_root / filename).parts):
                 stats["files_skipped"] += 1
                 continue
             source_file = Path(root) / filename
@@ -86,7 +78,7 @@ def export_project_template_zip(project_path: Path, output_zip: Path) -> dict[st
             if item.name in TEMPLATE_EXCLUDED_ROOT_FILES:
                 stats["files_skipped"] += 1
                 continue
-            if item.name in TEMPLATE_EXCLUDED_FILENAMES:
+            if is_private_file((item.name,)):
                 stats["files_skipped"] += 1
                 continue
 

@@ -72,3 +72,17 @@ def test_a_numeric_session_column_is_the_label_1_not_1_0(tmp_path):
             {"participant_id": "sub-02", "session": 2, "grip_strength": 41}]
     out, _ = _convert(tmp_path, rows, "multiple", {"1": "1", "2": "2"})
     assert _sessions(out) == ["ses-1", "ses-2"]
+
+
+def test_values_outside_the_template_are_reported_on_import(tmp_path):
+    lib = tmp_path / "library"
+    lib.mkdir()
+    (lib / "biometrics-grip.json").write_text(json.dumps({
+        "Technical": {"Device": "Grip"}, "Study": {"TaskName": "grip"}, "Metadata": {"SchemaVersion": "1.2.0"},
+        "grip_strength": {"Description": "Grip", "Units": "kg", "MinValue": 0, "MaxValue": 100},
+    }))
+    src = tmp_path / "in.csv"
+    src.write_text('participant_id,grip_strength\nsub-01,999\nsub-02,"33,5"\nsub-03,40\n')
+    result = convert_biometrics_table_to_prism_dataset(input_path=src, library_dir=lib, output_root=tmp_path / "out", force=True)
+    text = "\n".join(result.notes)
+    assert "sub-01 grip_strength=999" in text and "sub-02 grip_strength=33,5" in text and "sub-03" not in text

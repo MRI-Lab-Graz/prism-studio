@@ -1934,7 +1934,9 @@ def load_id_mapping(map_path):
 
     try:
         sep = "\t" if path.suffix.lower() == ".tsv" else ","
-        df = pd.read_csv(path, sep=sep, dtype=str)
+        from src.converters.file_reader import read_csv_unshifted
+
+        df = read_csv_unshifted(path, sep=sep, dtype=str)
 
         # Try to find standard columns, else take first two
         src_col = next(

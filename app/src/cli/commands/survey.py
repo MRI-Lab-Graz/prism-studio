@@ -725,13 +725,12 @@ def cmd_survey_import_pavlovia(args):
 
 def cmd_survey_prepare_pavlovia(args):
     """Pavlovia responses .csv -> clean wide table for 'survey convert' (see src/converters/pavlovia_responses.py)."""
-    import pandas as pd
-
+    from src.converters.file_reader import read_csv_unshifted
     from src.converters.pavlovia_responses import prepare_pavlovia_responses
 
     try:
         survey = json.loads(Path(args.survey).read_text(encoding="utf-8-sig"))
-        table = pd.read_csv(args.input, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+        table = read_csv_unshifted(args.input, dtype=str, keep_default_na=False, encoding="utf-8-sig")
         wide, notes = prepare_pavlovia_responses(
             table, survey, id_columns=[c.strip() for c in args.id_columns.split(",")], id_pad=args.id_pad,
             session_column=args.session_column, rename=args.rename,

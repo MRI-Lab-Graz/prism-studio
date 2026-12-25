@@ -21,3 +21,10 @@ from src.issues import infer_code_from_message
 )
 def test_data_problems_have_their_own_code(message, code):
     assert infer_code_from_message(message) == code
+
+
+def test_an_uncoded_finding_has_the_same_code_in_the_cli_and_in_studio():
+    from src.issues import infer_code_from_message, tuple_to_issue
+
+    message = "sub-1_task-x_survey.tsv line 2: something without a code of its own"
+    assert tuple_to_issue(("WARNING", message)).code == infer_code_from_message(message) == "PRISM999"

@@ -13,8 +13,12 @@ _LINK_HELP = "Link the new term to an external vocabulary as VOCABULARY=URL, for
 def add_export_filter_flags(parser) -> None:
     """The export's scope flags (what comes along, what is left out); the export commands share them."""
     parser.add_argument("--include-sourcedata", action="store_true", help="Also export sourcedata/")
-    parser.add_argument("--no-derivatives", action="store_true", help="Leave out derivatives/")
-    parser.add_argument("--no-code", action="store_true", help="Leave out code/")
+    parser.add_argument("--include-derivatives", action="store_true", help="Also export derivatives/")
+    parser.add_argument("--include-code", action="store_true", help="Also export code/")
+    # the default since 2026-12; accepted so that existing scripts keep working
+    parser.add_argument("--no-derivatives", dest="include_derivatives", action="store_false", help=argparse.SUPPRESS)
+    parser.add_argument("--no-code", dest="include_code", action="store_false", help=argparse.SUPPRESS)
+    parser.set_defaults(include_derivatives=False, include_code=False)
     parser.add_argument("--include-analysis", action="store_true", help="Also export the analysis folder")
     parser.add_argument("--exclude-subject", action="append", metavar="SUB", help="Leave out a subject (repeatable)")
     parser.add_argument("--where", action="append", metavar="TERM", help="Export only these subjects, by a participants.tsv column: column=value[,value], or column<number (<=, >, >=) for a number column; quote it. Repeatable; all terms must match")
@@ -1561,6 +1565,9 @@ def build_prism_tools_parsers(
         help="Combine all matched recipes into one output file",
     )
     parser_deriv_surveys.add_argument(
+        "--force", action="store_true", help="Replace results of an earlier run (without it, the command stops)"
+    )
+    parser_deriv_surveys.add_argument(
         "--no-recipe-prefix",
         dest="include_recipe_prefix",
         action="store_false",
@@ -1673,6 +1680,9 @@ def build_prism_tools_parsers(
         "--merge-all",
         action="store_true",
         help="Combine all matched recipes into one output file",
+    )
+    parser_deriv_biometrics.add_argument(
+        "--force", action="store_true", help="Replace results of an earlier run (without it, the command stops)"
     )
     parser_deriv_biometrics.add_argument(
         "--no-recipe-prefix",
@@ -2053,6 +2063,15 @@ def build_prism_tools_parsers(
         "(e.g. 003)",
     )
     parser_dataset_rename_subjects.add_argument(
+        "--add-text", default=None, help="Text to add to every affected subject ID (with --mode example_keep)"
+    )
+    parser_dataset_rename_subjects.add_argument(
+        "--add-position",
+        choices=["prepend", "append"],
+        default=None,
+        help="Where --add-text goes (default: prepend)",
+    )
+    parser_dataset_rename_subjects.add_argument(
         "--allow-many-to-one",
         action="store_true",
         help="Allow multiple source subject IDs to map to one target ID (safe merge only)",
@@ -2240,7 +2259,7 @@ def build_prism_tools_parsers(
     )
     parser_anonymize.add_argument(
         "--mapping",
-        help="Path to save/load the ID mapping file (default: <output>/code/anonymization_map.json)",
+        help="Path to save/load the ID mapping file (default: code/anonymization_map.json of the project itself, never in the output)",
     )
     parser_anonymize.add_argument(
         "--id-length",
@@ -2256,7 +2275,7 @@ def build_prism_tools_parsers(
     parser_anonymize.add_argument(
         "--force",
         action="store_true",
-        help="Force creation of new mapping even if one exists",
+        help="No effect (kept for existing scripts): a pseudonym once given stays, new participants are added",
     )
     parser_anonymize.add_argument(
         "--mask-questions",

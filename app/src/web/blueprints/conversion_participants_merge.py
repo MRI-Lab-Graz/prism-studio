@@ -7,6 +7,7 @@ from src.converters.file_reader import read_tabular_file
 from src.eligibility import load_criteria
 from src.participants_levels import add_missing_levels
 from src.participants_backend import (
+    add_missing_descriptions,
     merge_neurobagel_schema_for_columns as _merge_neurobagel_schema_for_columns,
 )
 
@@ -65,20 +66,7 @@ def _build_participants_merge_schema_preview(
             log_callback=log_callback,
         )
 
-    fallback_descriptions = {
-        "participant_id": "Participant identifier (sub-<label>)",
-        "age": "Age of participant",
-    }
-    for column_name in columns:
-        field = schema.setdefault(column_name, {})
-        if not isinstance(field, dict):
-            schema[column_name] = {}
-            field = schema[column_name]
-        current_description = str(field.get("Description") or "").strip()
-        if not current_description:
-            field["Description"] = fallback_descriptions.get(
-                column_name, f"Participant {column_name}"
-            )
+    add_missing_descriptions(schema, columns)
 
     return schema
 
@@ -488,22 +476,7 @@ def _convert_existing_participants_files(
             f"Merged NeuroBagel annotations for {merged_count} participants.tsv column(s)",
         )
 
-    fallback_descriptions = {
-        "participant_id": "Participant identifier (sub-<label>)",
-        "age": "Age of participant",
-    }
-    for col in output_columns:
-        col_name = str(col)
-        field = participants_json_data.setdefault(col_name, {})
-        if not isinstance(field, dict):
-            participants_json_data[col_name] = {}
-            field = participants_json_data[col_name]
-
-        current_description = str(field.get("Description") or "").strip()
-        if not current_description:
-            field["Description"] = fallback_descriptions.get(
-                col_name, f"Participant {col_name}"
-            )
+    add_missing_descriptions(participants_json_data, output_columns)
 
     add_missing_levels(participants_json_data, output_df)
     participants_json.write_text(

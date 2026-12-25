@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from src.config import get_effective_library_paths
+from src.recipes_existing_outputs import existing_outputs_message, normalize_output_format
 from src.recipe_validation import read_participant_variables, validate_recipe
 from src.recipes_surveys import compute_survey_recipes
 
@@ -80,6 +81,15 @@ def _anonymization_options(args) -> dict:
     }
 
 
+def _refuse_to_replace(args, prism_root: Path, **options) -> None:
+    if getattr(args, "force", False):
+        return
+    message, _files = existing_outputs_message(prism_root, **options)
+    if message:
+        print(f"Error: {message}. Use --force to replace them.")
+        sys.exit(1)
+
+
 def _print_anonymization(args, result) -> None:
     if result.mapping_file:
         print(
@@ -110,7 +120,7 @@ def cmd_recipes_surveys(args):
         print(f"Error: --repo is not a directory: {repo_root}")
         sys.exit(1)
 
-    out_format = str(getattr(args, "format", "flat") or "flat").strip().lower()
+    out_format = normalize_output_format(getattr(args, "format", None)) or "flat"
     recipe_dir = (
         str(args.recipes).strip() if getattr(args, "recipes", None) else ""
     ) or None
@@ -130,6 +140,11 @@ def cmd_recipes_surveys(args):
         getattr(args, "missing_policy", "system-missing") or "system-missing"
     ).strip().lower()
     missing_numeric_value = getattr(args, "missing_numeric_value", None)
+
+    _refuse_to_replace(
+        args, prism_root, modality="survey", layout=layout, lang=lang, anonymized=anonymized,
+        out_format=out_format, merge_all=merge_all,
+    )
 
     try:
         result = run_recipes_job(
@@ -193,7 +208,7 @@ def cmd_recipes_biometrics(args):
         print(f"Error: --repo is not a directory: {repo_root}")
         sys.exit(1)
 
-    out_format = str(getattr(args, "format", "flat") or "flat").strip().lower()
+    out_format = normalize_output_format(getattr(args, "format", None)) or "flat"
     recipe_dir = (
         str(args.recipes).strip() if getattr(args, "recipes", None) else ""
     ) or None
@@ -212,6 +227,11 @@ def cmd_recipes_biometrics(args):
         getattr(args, "missing_policy", "system-missing") or "system-missing"
     ).strip().lower()
     missing_numeric_value = getattr(args, "missing_numeric_value", None)
+
+    _refuse_to_replace(
+        args, prism_root, modality="biometrics", layout=layout, lang=lang, anonymized=anonymized,
+        out_format=out_format, merge_all=merge_all,
+    )
 
     try:
         result = run_recipes_job(

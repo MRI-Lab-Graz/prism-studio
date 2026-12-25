@@ -254,8 +254,12 @@ def _folder_scope(data: dict) -> dict:
 
 
 def _folder_kwargs(data: dict, extra_scope_keys: tuple = ()) -> dict:
-    """What the folder-style exports share: the output, MRI scrubbing, the phenotype bridge, and the scope when sent."""
-    kwargs: Dict[str, Any] = {"output_root": data.get("output_folder") or None}
+    """What the folder-style exports share: the output, anonymizing and masking (on unless switched off), MRI scrubbing, the phenotype bridge, and the scope when sent."""
+    kwargs: Dict[str, Any] = {
+        "output_root": data.get("output_folder") or None,
+        "anonymize": bool(data.get("anonymize", True)),
+        "mask_questions": bool(data.get("mask_questions", True)),
+    }
     if "scrub_mri_json" in data:
         kwargs["scrub_mri_json"] = bool(data.get("scrub_mri_json", False))
         if kwargs["scrub_mri_json"]:
@@ -270,7 +274,7 @@ def _folder_kwargs(data: dict, extra_scope_keys: tuple = ()) -> dict:
 def build_folder_export_kwargs(data: dict) -> dict:
     """The arguments of ``ProjectManager.export_project_to_plain_folder`` for an options dict.
 
-    Only what was sent is passed on; any scope option brings the folder export's own defaults with it."""
+    Only what was sent is passed on (anonymizing and masking always are); any scope option brings the folder export's own defaults with it."""
     kwargs = _folder_kwargs(data, ("materialize_annex_content",))
     if "include_derivatives" in kwargs:  # the scope was sent, so the folder export's own defaults apply
         kwargs["materialize_annex_content"] = bool(data.get("materialize_annex_content", False))
@@ -287,12 +291,16 @@ def build_annex_availability_kwargs(data: dict) -> dict:
     return _folder_scope(data)
 
 
-def _scoped(project_path, data: dict, build, run) -> dict:
-    """Apply --where, then run; a bad --where is the user's input: a failed result, not an exception."""
+def _scoped(project_path, data: dict, build, run, validate: bool = False) -> dict:
+    """Apply --where, pass the ZIP export's validation gate if asked, then run.
+
+    A bad --where and a blocked export are the user's to fix: a failed result, not an exception."""
     try:
         kwargs = build(apply_where(project_path, data))
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
+    if validate and (blocked := run_pre_export_validation(Path(project_path), data.get("validation_mode", "both"))):
+        return {"success": False, "error": blocked}
     return run(Path(project_path), **kwargs)
 
 
@@ -300,13 +308,13 @@ def run_folder_export(project_path, data: dict) -> dict:
     """Export the project to a plain folder (no Git/DataLad metadata); returns the manager's result dict."""
     from src.project_manager import ProjectManager
 
-    return _scoped(project_path, data, build_folder_export_kwargs, ProjectManager().export_project_to_plain_folder)
+    return _scoped(project_path, data, build_folder_export_kwargs, ProjectManager().export_project_to_plain_folder, validate=True)
 
 
 def run_git_lfs_export(project_path, data: dict) -> dict:
     from src.project_manager import ProjectManager
 
-    return _scoped(project_path, data, build_git_lfs_export_kwargs, ProjectManager().export_project_to_git_lfs_folder)
+    return _scoped(project_path, data, build_git_lfs_export_kwargs, ProjectManager().export_project_to_git_lfs_folder, validate=True)
 
 
 def run_annex_availability(project_path, data: dict) -> dict:

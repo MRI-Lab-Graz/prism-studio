@@ -1111,6 +1111,16 @@ class DatasetValidator:
                         )
                     ]
 
+                repeated = sorted({c for c in reader.fieldnames if reader.fieldnames.count(c) > 1})
+                if repeated:
+                    issues.append(
+                        (
+                            "ERROR",
+                            f"{file_name}: column {', '.join(map(repr, repeated))} appears more than once; "
+                            "only one of its values can be read. Rename or remove the copy.",
+                        )
+                    )
+
                 if modality == "environment":
                     issues.extend(_environment_forbidden_columns(reader.fieldnames, file_name))
 

@@ -23,8 +23,7 @@ import sys
 import yaml
 from urllib.parse import urlparse
 
-from src.project_export import leaves_project
-from src.code_maps import find_code_map_files, is_code_map
+from src.project_export import is_private_file, leaves_project
 
 # Add parent directory to path for imports
 if __name__ == "__main__":
@@ -129,13 +128,13 @@ class ANCExporter:
         logger.info(f"✓ AND export completed: {self.output_path}")
         return self.output_path
 
-    def _ignore_code_maps(self, folder: str, names: list[str]) -> list[str]:
+    def _ignore_private_files(self, folder: str, names: list[str]) -> list[str]:
         rel = Path(folder).relative_to(self.dataset_path).parts
         return [
             n
             for n in names
             if leaves_project(Path(folder) / n, self.dataset_path)
-            or ((Path(folder) / n).is_file() and is_code_map((*rel, n)))
+            or is_private_file((*rel, n))
         ]
 
     def _copy_dataset_structure(self):
@@ -149,14 +148,14 @@ class ANCExporter:
             ]:
                 continue
 
-            if leaves_project(item, self.dataset_path):
+            if leaves_project(item, self.dataset_path) or is_private_file((item.name,)):
                 continue
 
             dest = self.output_path / item.name
 
             if item.is_dir():
                 if not dest.exists():
-                    shutil.copytree(item, dest, symlinks=False, ignore=self._ignore_code_maps)
+                    shutil.copytree(item, dest, symlinks=False, ignore=self._ignore_private_files)
             else:
                 if not dest.exists():
                     shutil.copy2(item, dest)

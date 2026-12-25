@@ -18,13 +18,14 @@ MAPS = [
     "code/survey_code_map.tsv",
     "code/survey_task-ads_ses-3_code_map.tsv",
 ]
+PRIVATE = ["code/anonymization_map.json", "code/survey_imports.json", "code/logs/session.log"]
 MESSAGE = "Left out of the export (they re-identify participants): " + ", ".join(MAPS)
 
 
 @pytest.fixture
 def project(tmp_path):
     root = tmp_path / "study"
-    for rel in [*MAPS, "code/keep.txt", "sub-001/ses-1/survey/sub-001_ses-1_task-ads_survey.tsv"]:
+    for rel in [*MAPS, *PRIVATE, "code/keep.txt", "sub-001/ses-1/survey/sub-001_ses-1_task-ads_survey.tsv"]:
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text("code\tparticipant_id\nAAAA\tsub-001\n", encoding="utf-8")
     (root / "project.json").write_text(json.dumps({"Basics": {"Name": "N"}}), encoding="utf-8")
@@ -36,6 +37,7 @@ def project(tmp_path):
 
 def _check(exported: set[str]):
     assert not [name for name in exported if "code_map" in name.lower()]
+    assert not [name for name in exported if name.endswith(tuple(PRIVATE))]
     assert any(name.endswith("code/keep.txt") for name in exported)
 
 
@@ -70,11 +72,11 @@ def test_folder_export_leaves_code_maps_out(project, tmp_path):
 
 
 def test_folder_export_command_says_what_it_left_out(capsys):
-    from src.cli.commands.export import _print_left_out
+    from src.cli.commands.export import _print_notes
 
-    _print_left_out({"code_maps_left_out": MAPS})
+    _print_notes({"notes": [MESSAGE]})
     assert MESSAGE in capsys.readouterr().out
-    _print_left_out({})
+    _print_notes({})
     assert capsys.readouterr().out == ""
 
 

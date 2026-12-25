@@ -335,7 +335,7 @@ def update_intendedfor_paths(
     json_data: Any, participant_mapping: Dict[str, str]
 ) -> Any:
     """
-    Recursively replace participant IDs embedded in any JSON string value.
+    Recursively replace participant IDs embedded in any JSON key or string value.
 
     Covers BIDS IntendedFor (string or list), BIDS URI style
     ("bids::sub-001/..."), and any other field that embeds a subject path.
@@ -356,7 +356,7 @@ def update_intendedfor_paths(
         if isinstance(value, list):
             return [_remap(v) for v in value]
         if isinstance(value, dict):
-            return {k: _remap(v) for k, v in value.items()}
+            return {_remap(k): _remap(v) for k, v in value.items()}
         return value
 
     return _remap(json_data)

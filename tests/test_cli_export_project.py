@@ -28,7 +28,7 @@ def _project(tmp_path: Path) -> Path:
 def _args(project, **overrides):
     args = dict(
         project=str(project), output_folder=None, no_anonymize=False, no_mask_questions=False, preset="standard",
-        include_sourcedata=False, no_derivatives=False, no_code=False, include_analysis=False, exclude_subject=None,
+        include_sourcedata=False, include_derivatives=True, include_code=True, include_analysis=False, exclude_subject=None,
         exclude_session=None, exclude_modality=None, exclude_acq=None, exclude_task=None, scrub_mri_json=False,
         scrub_group=None, phenotype_bridge=False, repository_mode=None, validation_mode="ignore", where=None,
     )
@@ -290,3 +290,15 @@ def test_the_phenotype_bridge_does_not_read_linked_files_outside_the_project(tmp
 
     with zipfile.ZipFile(tmp_path / "out.zip") as archive:
         assert not any(b"SECRETVALUE" in archive.read(name) for name in archive.namelist())
+
+
+def test_the_command_leaves_out_code_and_derivatives_unless_asked_like_studio():
+    from src.cli.parser import build_prism_tools_parsers
+    from src.cli.services.export_args import export_data_from_args
+
+    parser, _ = build_prism_tools_parsers(Path(__file__).resolve().parents[1] / "app")
+    base = ["export", "project", "--project", "x"]
+    data = export_data_from_args(parser.parse_args(base))
+    assert (data["include_code"], data["include_derivatives"]) == (False, False)
+    data = export_data_from_args(parser.parse_args([*base, "--include-code", "--include-derivatives"]))
+    assert (data["include_code"], data["include_derivatives"]) == (True, True)

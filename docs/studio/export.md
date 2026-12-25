@@ -50,7 +50,11 @@ needs the raw project.
 
 Writes a plain, DataLad-free folder copy instead of a ZIP. For DataLad projects, annex
 content is materialized into a temporary clone first so the copy contains real files,
-not symlinks.
+not symlinks. Anonymization, question masking and the validation mode apply as in the
+Standard Export. The Git LFS export works the same way.
+
+An anonymized export lists files that may still name a participant (for example an ID
+written without `sub-` in a script). Check them before you share the export.
 
 ## Template Export
 
@@ -89,13 +93,15 @@ Snapshots are on the [DataLad page](datalad.md); sending them to the lab's DataL
 ## CLI equivalents
 
 ```bash
+python prism_tools.py export project --project /path/to/project --include-derivatives
+python prism_tools.py export folder --project /path/to/project --output-folder /path/to/out
 python prism_tools.py anonymize --dataset /path/to/project --output /path/to/out --random --mask-questions
 python prism_tools.py template-export --project /path/to/project --output /path/to/out.zip
 python prism_tools.py recipes surveys --prism /path/to/project --format flat
 ```
 
-There is currently no CLI equivalent for ANC export or openMINDS export — both are
-Studio/web-only workflows.
+`export anc` and `export openminds` run the other two exports. `code/`, `derivatives/`, `sourcedata/` and `analysis/`
+are left out unless you add the `--include-...` flag, as with the check boxes in Studio.
 
 ## Common failures
 

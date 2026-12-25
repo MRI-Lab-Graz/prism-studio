@@ -221,6 +221,46 @@ def _run_column_names(df, task_items) -> set[str]:
     return {n for n in names if not any(_norm_col(n) in task for task in present)}
 
 
+def _value_notes(df, participant_ids, task_to_template: dict, task_to_items: dict) -> list[str]:
+    """Warnings for values the template does not allow (999, a comma decimal, text); they are imported as they are."""
+    from src.cleaning_notes import shown_examples
+
+    columns = {_norm_col(c): c for c in df.columns}
+    out_of_range: list[str] = []
+    not_numbers: list[str] = []
+    for task, items in task_to_items.items():
+        for item in items:
+            definition = task_to_template[task].get(item)
+            column = columns.get(_norm_col(item))
+            if column is None or not isinstance(definition, dict):
+                continue
+            low, high = (_as_number(definition.get(key)) for key in ("MinValue", "MaxValue"))
+            if low is None and high is None:
+                continue  # the template does not say the item is a number
+            for participant, value in zip(participant_ids, df[column]):
+                text = str(value).strip()
+                if not participant or text.lower() in {"", "n/a", "na", "nan", "none", "<na>"}:
+                    continue
+                number = _as_number(text)
+                if number is None:
+                    not_numbers.append(f"{participant} {item}={text}")
+                elif (low is not None and number < low) or (high is not None and number > high):
+                    out_of_range.append(f"{participant} {item}={text}")
+    notes = []
+    if out_of_range:
+        notes.append(f"{len(out_of_range)} value(s) are outside the range of the template: {shown_examples(out_of_range)}. They are imported as they are.")
+    if not_numbers:
+        notes.append(f"{len(not_numbers)} value(s) are not a number (use a decimal point): {shown_examples(not_numbers)}. They are imported as they are.")
+    return notes
+
+
+def _as_number(value: Any) -> float | None:
+    try:
+        return float(str(value).strip())
+    except ValueError:
+        return None
+
+
 def convert_biometrics_table_to_prism_dataset(
     *,
     input_path: str | Path,
@@ -420,6 +460,7 @@ def convert_biometrics_table_to_prism_dataset(
         cleaning_note(raw_sessions, [session_ids[session_label(v)] for v in raw_sessions], "session label", "ses-"),
         *session_warnings,
         *map_notes,
+        *_value_notes(df, normalized_ids, task_to_template, task_to_items),
     ]
     notes = [note for note in notes if note]
 

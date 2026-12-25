@@ -79,3 +79,87 @@ def test_without_anonymize_everything_is_copied_unchanged(tmp_path):
         names = z.namelist()
         assert "derivatives/survey/scores.xlsx" in names
         assert REAL.encode() in z.read("derivatives/survey/scores.csv")
+
+
+LEDGER = '{"responses": {"sub-001": {"ses-1": ["TOKEN9"]}}}'
+
+
+def _with_private_files(tmp_path):
+    p = _project(tmp_path)
+    (p / "project.json").write_text("{}", encoding="utf-8")
+    (p / "README.md").write_text("sub-001 withdrew\n", encoding="utf-8")
+    (p / "CHANGES").write_text("removed sub-001\n", encoding="utf-8")
+    (p / "scores.xlsx").write_bytes(b"PK binary sub-001")
+    (p / "code" / "mapping").mkdir(parents=True)
+    (p / "code" / "survey_imports.json").write_text(LEDGER, encoding="utf-8")
+    (p / "code" / "mapping" / "survey_code_map.tsv").write_text("code\tparticipant_id\nMUELLER\tsub-001\n", encoding="utf-8")
+    (p / "code" / "notes.json").write_text('{"sub-001": {"note": "x"}}', encoding="utf-8")
+    (p / "code" / "plot.py").write_text("drop = ['sub-001']\n", encoding="utf-8")
+    (p / "task-x_survey.json").write_text('{"v": {"Description": "Secret question"}}', encoding="utf-8")
+    return p
+
+
+def _leaks(files):
+    return [name for name, data in files.items() if any(s in name.encode() + data.replace(b"sub-0010", b"") for s in (b"sub-001", b"MUELLER", b"TOKEN9"))]
+
+
+def _tree(root):
+    return {f.relative_to(root).as_posix(): f.read_bytes() for f in root.rglob("*") if f.is_file()}
+
+
+def test_the_zip_has_no_id_in_root_files_json_keys_or_scripts(tmp_path):
+    out = tmp_path / "out.zip"
+    export_project(_with_private_files(tmp_path), out, include_code=True)
+    with zipfile.ZipFile(out) as z:
+        assert _leaks({n: z.read(n) for n in z.namelist()}) == []
+
+
+def test_the_folder_and_git_lfs_exports_anonymize_like_the_zip(tmp_path):
+    from src.export_options import run_folder_export, run_git_lfs_export
+
+    project = _with_private_files(tmp_path)
+    export_project(project, tmp_path / "earlier.zip")  # leaves the key in code/
+    for n, run in enumerate((run_folder_export, run_git_lfs_export)):
+        result = run(project, {"output_folder": str(tmp_path / f"o{n}"), "include_code": True, "init_git_lfs_repo": False, "validation_mode": "ignore"})
+        assert result["success"], result
+        files = _tree(Path(result["output_path"]))
+        assert _leaks(files) == [] and "code/anonymization_map.json" not in files
+        assert b"Secret question" not in files["task-x_survey.json"]
+        assert any(name.startswith("sub-") for name in files)
+
+
+def test_a_folder_export_with_anonymization_off_keeps_ids_but_never_the_key(tmp_path):
+    from src.export_options import run_folder_export
+
+    project = _with_private_files(tmp_path)
+    export_project(project, tmp_path / "earlier.zip")
+    result = run_folder_export(project, {"output_folder": str(tmp_path / "o"), "anonymize": False, "mask_questions": False, "include_code": True, "validation_mode": "ignore"})
+    files = _tree(Path(result["output_path"]))
+    assert f"{REAL}/{REAL}_task-x_survey.tsv" in files and "code/anonymization_map.json" not in files
+
+
+def test_a_folder_export_stops_on_validation_errors_like_the_zip(tmp_path):
+    from src.export_options import run_folder_export
+
+    result = run_folder_export(_with_private_files(tmp_path), {"output_folder": str(tmp_path / "o"), "validation_mode": "prism"})
+    assert result["success"] is False and "Export blocked" in result["error"] and not (tmp_path / "o").exists()
+
+
+def test_the_anonymize_command_leaves_out_ledger_code_maps_and_the_key(tmp_path):
+    from types import SimpleNamespace
+
+    from src.cli.commands.anonymize import cmd_anonymize
+
+    project = _with_private_files(tmp_path)
+    cmd_anonymize(SimpleNamespace(dataset=str(project), output=str(tmp_path / "anon"), mapping=None, id_length=6, random=False, force=False, mask_questions=False))
+    files = _tree(tmp_path / "anon")
+    assert "participants.tsv" in files and _leaks(files) == []
+    assert (project / "code" / "anonymization_map.json").is_file()
+
+
+def test_labels_that_may_still_identify_someone_are_reported(tmp_path):
+    project = _project(tmp_path)
+    (project / "participants.tsv").write_text("participant_id\tage\nsub-KARLX01\t30\n", encoding="utf-8")
+    (project / "derivatives" / "survey" / "helper.R").write_text("d <- d[d$id != 'KARLX01', ]\n", encoding="utf-8")
+    stats, _ = _export(project, tmp_path)
+    assert stats["files_still_naming_participants"] == ["derivatives/survey/helper.R"]

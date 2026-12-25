@@ -313,8 +313,8 @@ export function createSurveyWorkflowPreviewController({
                     appendLog(`✓ Sessions auto-detected: ${data.detected_sessions.join(', ')}`, 'success');
                     if (Array.isArray(data.detected_sessions) && data.detected_sessions.length > 1) {
                         appendLog(
-                            `⚠ This file has ${data.detected_sessions.length} sessions. Each Convert run imports ONE selected session — pick a session above, convert, then repeat for the others (${data.detected_sessions.join(', ')}).`,
-                            'warning'
+                            `This file has ${data.detected_sessions.length} sessions (${data.detected_sessions.join(', ')}). All of them are imported unless you pick one above.`,
+                            'info'
                         );
                     }
                 } else if (data.session_column) {

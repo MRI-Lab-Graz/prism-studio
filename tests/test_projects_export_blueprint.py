@@ -1410,6 +1410,7 @@ def test_project_folder_export_route_uses_project_manager_and_output_folder(tmp_
                 json={
                     "project_path": str(project_dir),
                     "output_folder": str(out_dir),
+                    "validation_mode": "ignore",
                 },
             )
 
@@ -1421,6 +1422,8 @@ def test_project_folder_export_route_uses_project_manager_and_output_folder(tmp_
     mock_export.assert_called_once_with(
         project_dir,
         output_root=str(out_dir),
+        anonymize=True,
+        mask_questions=True,
     )
 
 
@@ -1449,6 +1452,7 @@ def test_project_git_lfs_export_route_uses_project_manager_and_output_folder(tmp
                 json={
                     "project_path": str(project_dir),
                     "output_folder": str(out_dir),
+                    "validation_mode": "ignore",
                 },
             )
 
@@ -1460,6 +1464,8 @@ def test_project_git_lfs_export_route_uses_project_manager_and_output_folder(tmp
     mock_export.assert_called_once_with(
         project_dir,
         output_root=str(out_dir),
+        anonymize=True,
+        mask_questions=True,
         init_git_lfs_repo=True,
     )
 
@@ -1481,6 +1487,7 @@ def test_project_git_lfs_export_route_forwards_init_repo_false(tmp_path):
                 json={
                     "project_path": str(project_dir),
                     "init_git_lfs_repo": False,
+                    "validation_mode": "ignore",
                 },
             )
 
@@ -1488,6 +1495,8 @@ def test_project_git_lfs_export_route_forwards_init_repo_false(tmp_path):
     mock_export.assert_called_once_with(
         project_dir,
         output_root=None,
+        anonymize=True,
+        mask_questions=True,
         init_git_lfs_repo=False,
     )
 
@@ -1516,6 +1525,7 @@ def test_project_folder_export_route_forwards_scope_filters(tmp_path):
                 json={
                     "project_path": str(project_dir),
                     "output_folder": str(out_dir),
+                    "validation_mode": "ignore",
                     "include_derivatives": False,
                     "include_sourcedata": True,
                     "include_code": True,
@@ -1534,6 +1544,8 @@ def test_project_folder_export_route_forwards_scope_filters(tmp_path):
     mock_export.assert_called_once_with(
         project_dir,
         output_root=str(out_dir),
+        anonymize=True,
+        mask_questions=True,
         include_derivatives=False,
         include_sourcedata=True,
         include_code=True,
@@ -1570,6 +1582,7 @@ def test_project_folder_export_route_forwards_mri_scrub_options(tmp_path):
                 json={
                     "project_path": str(project_dir),
                     "output_folder": str(out_dir),
+                    "validation_mode": "ignore",
                     "scrub_mri_json": True,
                     "scrub_mri_json_groups": ["scanner_site", "timestamps"],
                 },
@@ -1581,6 +1594,8 @@ def test_project_folder_export_route_forwards_mri_scrub_options(tmp_path):
     mock_export.assert_called_once_with(
         project_dir,
         output_root=str(out_dir),
+        anonymize=True,
+        mask_questions=True,
         scrub_mri_json=True,
         scrub_mri_json_groups={"scanner_site", "timestamps"},
     )
@@ -1610,6 +1625,7 @@ def test_project_folder_export_route_forwards_subject_scope_filter(tmp_path):
                 json={
                     "project_path": str(project_dir),
                     "output_folder": str(out_dir),
+                    "validation_mode": "ignore",
                     "exclude_subjects": ["sub-002", ""],
                 },
             )
@@ -1620,6 +1636,8 @@ def test_project_folder_export_route_forwards_subject_scope_filter(tmp_path):
     mock_export.assert_called_once_with(
         project_dir,
         output_root=str(out_dir),
+        anonymize=True,
+        mask_questions=True,
         exclude_subjects={"sub-002"},
         include_derivatives=True,
         include_sourcedata=False,

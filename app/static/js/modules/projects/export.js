@@ -465,6 +465,9 @@ function buildFolderExportRequestData(currentProjectPath) {
     const scrubGroups = getSelectedMriScrubGroups();
     return {
         project_path: currentProjectPath,
+        anonymize: getById('exportAnonymize')?.checked || false,
+        mask_questions: getById('exportMaskQuestions')?.checked || false,
+        validation_mode: getSelectedExportValidationMode(),
         output_folder: (getById('exportOutputFolder')?.value || '').trim() || null,
         scrub_mri_json: getById('exportScrubMriJson')?.checked || false,
         scrub_mri_json_groups: scrubGroups.length ? scrubGroups : null,
@@ -2261,6 +2264,10 @@ async function handlePlainFolderExport(e) {
                     + missingPreviewHtml
                     + `</div>`
                 : '';
+            const notes = Array.isArray(result.notes) ? result.notes : [];
+            const notesHtml = notes.length
+                ? `<div class="alert alert-warning mb-2">${notes.map((note) => `<p class="mb-1">${escapeHtml(note)}</p>`).join('')}</div>`
+                : '';
             const gitLfsResult = result.git_lfs && typeof result.git_lfs === 'object' ? result.git_lfs : null;
             const gitLfsHtml = gitLfsResult
                 ? `<div class="alert ${gitLfsResult.warning ? 'alert-warning' : 'alert-info'} mb-2">`
@@ -2280,6 +2287,7 @@ async function handlePlainFolderExport(e) {
                     ${materializationHtml}
                     ${excludedMetadataHtml}
                     ${gitLfsHtml}
+                    ${notesHtml}
                     ${warningHtml}
                     <p class="mb-0">Folder saved to:<br>
                     <code class="user-select-all">${escapeHtml(savedPath)}</code></p>

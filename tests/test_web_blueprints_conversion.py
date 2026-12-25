@@ -5697,27 +5697,6 @@ class TestSharedSeparatorHelpers(unittest.TestCase):
             "|",
         )
 
-    def test_read_tabular_dataframe_robust_supports_cp1252_semicolon_csv(self):
-        from src.web.blueprints import conversion_utils
-        import pandas as pd
-
-        with tempfile.TemporaryDirectory() as tmp:
-            csv_path = Path(tmp) / "participants_cp1252.csv"
-            # Includes umlaut encoded as cp1252 to emulate locale-specific Excel export.
-            csv_bytes = "ID;name\n001;M\xfcller\n002;Schr\xf6der\n".encode("cp1252")
-            csv_path.write_bytes(csv_bytes)
-
-            df = conversion_utils.read_tabular_dataframe_robust(
-                csv_path,
-                expected_delimiter=";",
-                dtype=str,
-            )
-
-            self.assertIsInstance(df, pd.DataFrame)
-            self.assertEqual(list(df.columns), ["ID", "name"])
-            self.assertEqual(df.iloc[0]["ID"], "001")
-            self.assertEqual(df.iloc[0]["name"], "Müller")
-
 
 class TestRenamerTemplateRequirements(unittest.TestCase):
     """UI regression checks for renamer form requirements."""

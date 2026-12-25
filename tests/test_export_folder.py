@@ -12,9 +12,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from src import export_options as eo  # noqa: E402
 
 
-def test_only_the_options_that_were_sent_are_passed_on():
-    assert eo.build_folder_export_kwargs({}) == {"output_root": None}
-    assert eo.build_folder_export_kwargs({"output_folder": "/x"}) == {"output_root": "/x"}
+def test_only_the_options_that_were_sent_are_passed_on_but_anonymizing_is_the_default():
+    protected = {"anonymize": True, "mask_questions": True}
+    assert eo.build_folder_export_kwargs({}) == {"output_root": None, **protected}
+    assert eo.build_folder_export_kwargs({"output_folder": "/x"}) == {"output_root": "/x", **protected}
+    assert eo.build_folder_export_kwargs({"anonymize": False})["anonymize"] is False
 
 
 def test_mri_scrubbing_and_the_phenotype_bridge_are_passed_when_sent():
@@ -41,7 +43,7 @@ def test_the_command_and_studios_route_hand_the_manager_the_same_arguments(tmp_p
     project.mkdir()
     args = SimpleNamespace(
         project=str(project), output_folder=str(tmp_path / "out"), no_anonymize=False, no_mask_questions=False, preset="standard",
-        include_sourcedata=True, no_derivatives=False, no_code=False, include_analysis=False, exclude_subject=["sub-01"],
+        include_sourcedata=True, include_derivatives=True, include_code=True, include_analysis=False, exclude_subject=["sub-01"],
         exclude_session=None, exclude_modality=None, exclude_acq=["anat=a"], exclude_task=None, scrub_mri_json=True,
         scrub_group=["a"], phenotype_bridge=True, repository_mode=None, validation_mode="ignore", materialize_annex_content=False,
     )
@@ -62,7 +64,7 @@ def test_the_command_and_studios_route_hand_the_manager_the_same_arguments(tmp_p
 
 
 def test_the_git_lfs_export_has_no_materialize_option_and_initializes_the_repo_by_default():
-    assert eo.build_git_lfs_export_kwargs({}) == {"output_root": None, "init_git_lfs_repo": True}
+    assert eo.build_git_lfs_export_kwargs({}) == {"output_root": None, "anonymize": True, "mask_questions": True, "init_git_lfs_repo": True}
     kwargs = eo.build_git_lfs_export_kwargs({"init_git_lfs_repo": False, "exclude_sessions": ["ses-2"], "materialize_annex_content": True})
     assert kwargs["init_git_lfs_repo"] is False and kwargs["exclude_sessions"] == {"ses-2"} and "materialize_annex_content" not in kwargs
 
@@ -89,7 +91,7 @@ def test_the_command_and_studios_route_hand_the_manager_the_same_arguments_for_l
     project.mkdir()
     args = SimpleNamespace(
         project=str(project), output_folder=str(tmp_path / "out"), no_anonymize=False, no_mask_questions=False, preset="standard",
-        include_sourcedata=True, no_derivatives=False, no_code=False, include_analysis=False, exclude_subject=["sub-01"],
+        include_sourcedata=True, include_derivatives=True, include_code=True, include_analysis=False, exclude_subject=["sub-01"],
         exclude_session=None, exclude_modality=None, exclude_acq=["anat=a"], exclude_task=None, scrub_mri_json=False,
         scrub_group=None, phenotype_bridge=False, repository_mode=None, validation_mode="ignore", materialize_annex_content=False,
         no_init_repo=False, json=False,

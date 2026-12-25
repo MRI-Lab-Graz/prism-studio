@@ -43,10 +43,15 @@ from typing import Callable, Dict, List, Any, Optional, Set, Tuple, Union
 from urllib.parse import urlparse
 
 from src.fixer import DatasetFixer
-from src.survey_dates import IMPORT_LEDGER_PARTS, strip_survey_dates_in_tree
-from src.code_maps import find_code_map_files, is_code_map, left_out_message
+from src.anonymizer import create_participant_mapping, project_mapping_path
+from src.survey_dates import strip_survey_dates_in_tree
+from src.code_maps import find_code_map_files, left_out_message
 from src.folder_create import is_windows_reserved_name
 from src.project_export import (
+    anonymization_notes,
+    anonymize_folder,
+    collect_participant_ids,
+    is_private_file,
     leaves_project,
     outside_links,
     outside_links_message,
@@ -2144,8 +2149,12 @@ class ProjectManager:
         exclude_tasks: Optional[Dict[str, set[str]]] = None,
         materialize_annex_content: bool = False,
         export_phenotype_bridge: bool = False,
+        anonymize: bool = False,
+        mask_questions: bool = False,
     ) -> Dict[str, Any]:
-        """Export a project to a plain folder copy without Git/DataLad metadata."""
+        """Export a project to a plain folder copy without Git/DataLad metadata.
+
+        ``src.export_options`` calls this with anonymizing and masking on unless the user switched them off."""
         project_path = Path(path)
         status = self.get_datalad_status(project_path)
         result: Dict[str, Any] = {
@@ -2763,9 +2772,7 @@ class ProjectManager:
         def _should_exclude_export_entry(rel_parts: tuple[str, ...], *, is_dir: bool) -> bool:
             if not rel_parts:
                 return False
-            if rel_parts == IMPORT_LEDGER_PARTS:  # response dates, LimeSurvey tokens and answers
-                return True
-            if not is_dir and is_code_map(rel_parts):
+            if is_private_file(rel_parts):
                 return True
 
             if rel_parts[0].startswith("sub-") and rel_parts[0] in normalized_exclude_subjects:
@@ -3139,6 +3146,20 @@ class ProjectManager:
 
         strip_survey_dates_in_tree(export_path)  # survey dates identify people
 
+        if anonymize or mask_questions:
+            try:
+                mapping: Dict[str, str] = {}
+                if anonymize and (participant_ids := collect_participant_ids(project_path)):
+                    mapping = create_participant_mapping(
+                        list(participant_ids), project_mapping_path(project_path), id_length=8
+                    )
+                    result["mapping_file"] = str(project_mapping_path(project_path))
+                result.update(anonymize_folder(export_path, mapping, mask_questions=mask_questions))
+            except Exception as exc:
+                remove_tree(export_path, ignore_errors=True)  # a half-anonymized copy must not stay
+                result["error"] = f"Could not anonymize the exported folder, so it was removed: {exc}"
+                return result
+
         result["success"] = True
         result["output_path"] = str(export_path)
         if scrub_mri_json:
@@ -3149,13 +3170,13 @@ class ProjectManager:
         result["excluded_repository_metadata"] = sorted(ignored_names)
         result["message"] = f"Project folder export created at {export_path} without Git/DataLad metadata."
         result["outside_links_left_out"] = outside_links(project_path)
-        if result["outside_links_left_out"]:
-            note = outside_links_message(result["outside_links_left_out"])
-            result["message"] = f"{result['message']} {note}"
-            self._emit_backend_progress(note)
         result["code_maps_left_out"] = find_code_map_files(project_path) if include_code else []
+        result["notes"] = anonymization_notes(result)
         if result["code_maps_left_out"]:
-            note = left_out_message(result["code_maps_left_out"])
+            result["notes"].insert(0, left_out_message(result["code_maps_left_out"]))
+        if result["outside_links_left_out"]:
+            result["notes"].insert(0, outside_links_message(result["outside_links_left_out"]))
+        for note in result["notes"]:
             result["message"] = f"{result['message']} {note}"
             self._emit_backend_progress(note)
         if bidsignore_rules_added:
@@ -3217,6 +3238,8 @@ class ProjectManager:
         exclude_tasks: Optional[Dict[str, set[str]]] = None,
         init_git_lfs_repo: bool = True,
         export_phenotype_bridge: bool = False,
+        anonymize: bool = False,
+        mask_questions: bool = False,
     ) -> Dict[str, Any]:
         """Export a project to a Git LFS-ready folder copy.
 
@@ -3243,6 +3266,8 @@ class ProjectManager:
             exclude_tasks=exclude_tasks,
             materialize_annex_content=True,
             export_phenotype_bridge=export_phenotype_bridge,
+            anonymize=anonymize,
+            mask_questions=mask_questions,
         )
         if not result.get("success"):
             return result

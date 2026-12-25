@@ -7,6 +7,7 @@ with optional anonymization of participant IDs and copyright-protected content.
 
 import os
 import json
+import re
 import zipfile
 import gzip
 import io
@@ -89,6 +90,16 @@ def _masked_like(value: Any, masked_text: str) -> Any:
     return masked_text
 
 
+def _mask_question_text(data: Dict[str, Any]) -> None:
+    for question_num, item in enumerate(get_survey_item_map(data).values(), start=1):
+        if not isinstance(item, dict):
+            continue
+        if "Description" in item:
+            item["Description"] = _masked_like(item.get("Description"), f"Question {question_num}")
+        if "QuestionText" in item:
+            item["QuestionText"] = _masked_like(item.get("QuestionText"), "[MASKED]")
+
+
 # Per-participant tabular files PRISM cannot rewrite: with anonymisation on they
 # are left out of the ZIP (and reported) instead of shipping real IDs.
 _UNANONYMIZABLE_EXTS = (".xlsx", ".xls", ".ods", ".sav", ".zsav", ".rds", ".rdata", ".parquet", ".feather")
@@ -140,59 +151,12 @@ def anonymize_json_file(
         data = update_intendedfor_paths(data, participant_mapping)
 
     if mask_questions and isinstance(data, dict):
-        for question_num, item in enumerate(
-            get_survey_item_map(data).values(), start=1
-        ):
-            if not isinstance(item, dict):
-                continue
-            if "Description" in item:
-                item["Description"] = _masked_like(
-                    item.get("Description"), f"Question {question_num}"
-                )
-            if "QuestionText" in item:
-                item["QuestionText"] = _masked_like(
-                    item.get("QuestionText"), "[MASKED]"
-                )
+        _mask_question_text(data)
 
     # Write anonymized JSON
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
-
-
-def anonymize_tsv_file(
-    tsv_path: Path, output_path: Path, participant_mapping: Dict[str, str]
-) -> None:
-    """
-    Anonymize a TSV file by replacing participant IDs.
-
-    Args:
-        tsv_path: Input TSV file
-        output_path: Output TSV file
-        participant_mapping: Dict mapping original_id → random_id
-    """
-    import csv
-
-    with open(tsv_path, "r", encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        header = list(reader.fieldnames or [])
-        rows = list(reader)
-
-    # Update participant IDs
-    for row in rows:
-        for id_field in ["participant_id", "subject_id", "sub"]:
-            if id_field in row and row[id_field]:
-                original = row[id_field]
-                row[id_field] = participant_mapping.get(original, original)
-
-    # Write anonymized file
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(
-            f, fieldnames=header, delimiter="\t", lineterminator="\n"
-        )
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 def collect_participant_ids(project_path: Path) -> Set[str]:
@@ -233,6 +197,153 @@ def refuse_destination_inside_project(project_path: Path, destination: Path) -> 
     target = Path(destination).expanduser().resolve()
     if any(folder.exists() and folder.samefile(project_path) for folder in (target, *target.parents)):
         raise ValueError(f"The export destination is inside the project ({target}). Choose a folder outside it.")
+
+_ID_COLUMNS = ("participant_id", "subject_id", "sub", "subject")
+
+
+def is_private_file(rel_parts: tuple[str, ...]) -> bool:
+    """A file no export contains: the pseudonym key, code maps, the import ledger (dates, tokens, answers) and session
+    logs (absolute paths, user names). ``rel_parts`` is the path from the project root."""
+    return (
+        rel_parts[-1] in ("participants_mapping.json", "anonymization_map.json")
+        or is_code_map(rel_parts)
+        or rel_parts == IMPORT_LEDGER_PARTS
+        or rel_parts[:2] == ("code", "logs")
+    )
+
+
+def _json_bytes(
+    source_file: Path, participant_mapping: Dict[str, str], mask_questions: bool,
+    scrub_mri_json: bool = False, scrub_mri_json_groups: Optional[Set[str]] = None,
+) -> bytes:
+    from src.anonymizer import update_intendedfor_paths
+
+    try:
+        data = json.loads(source_file.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"{source_file} is not valid JSON: {exc}") from exc
+    if participant_mapping:
+        data = update_intendedfor_paths(data, participant_mapping)
+    if scrub_mri_json:
+        from src.mri_json_scrubber import detect_modality_from_path, is_mri_json_sidecar, scrub_sensitive_json_fields
+
+        if is_mri_json_sidecar(source_file):
+            data, _removed = scrub_sensitive_json_fields(
+                data, modality=detect_modality_from_path(source_file), selected_groups=scrub_mri_json_groups
+            )
+    if isinstance(data, dict):
+        drop_survey_date_sidecar(data)  # dates identify people; never exported
+        if mask_questions:
+            _mask_question_text(data)
+    return json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
+
+
+def _tsv_bytes(source_file: Path, participant_mapping: Dict[str, str]) -> bytes:
+    import csv
+
+    with open(source_file, "r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f, delimiter="\t")
+        header = [h for h in (reader.fieldnames or []) if h != SURVEY_DATE_COLUMN]
+        rows = list(reader)
+    for row in rows:
+        row.pop(SURVEY_DATE_COLUMN, None)
+        # IDs also hide in other cells (e.g. scans.tsv `filename`).
+        for key, value in row.items():
+            if isinstance(value, str) and value:
+                row[key] = replace_participant_ids_in_text(value, participant_mapping)
+                if key in _ID_COLUMNS and f"sub-{value}" in participant_mapping:  # a label without its prefix
+                    row[key] = participant_mapping[f"sub-{value}"].removeprefix("sub-")
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=header, delimiter="\t", lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return buf.getvalue().encode("utf-8")
+
+
+def _text_bytes(source_file: Path, participant_mapping: Dict[str, str]) -> Optional[bytes]:
+    """The file with participant IDs replaced; ``None`` when it is not text."""
+    known_text = source_file.name.lower().endswith(_TEXT_EXTS)
+    if not known_text:
+        with open(source_file, "rb") as f:
+            if b"\0" in f.read(8192):
+                return None
+    raw = source_file.read_bytes()
+    try:
+        return replace_participant_ids_in_text(raw.decode("utf-8"), participant_mapping).encode("utf-8")
+    except UnicodeDecodeError:
+        if not known_text:
+            return None  # binary: a replacement of another length would damage it
+        return replace_participant_ids_in_text(raw.decode("latin-1"), participant_mapping).encode("latin-1")
+
+
+def shareable_bytes(
+    source_file: Path, participant_mapping: Dict[str, str], *, mask_questions: bool,
+    scrub_mri_json: bool = False, scrub_mri_json_groups: Optional[Set[str]] = None,
+) -> Optional[bytes]:
+    """What an export writes instead of ``source_file``: IDs replaced, question texts masked, survey dates dropped.
+
+    ``None``: the file is copied as it is. The ZIP, the folder and Git LFS exports and ``anonymize`` all ask here."""
+    if source_file.name.endswith(".json"):
+        return _json_bytes(source_file, participant_mapping, mask_questions, scrub_mri_json, scrub_mri_json_groups)
+    if source_file.name.endswith(".tsv") and (participant_mapping or has_survey_date(source_file)):
+        return _tsv_bytes(source_file, participant_mapping)
+    return _text_bytes(source_file, participant_mapping) if participant_mapping else None
+
+
+def names_a_participant(content: Optional[bytes], source_file: Path, participant_mapping: Dict[str, str]) -> bool:
+    """Whether an exported file still shows a real ID: a label without ``sub-``, or an ID in a binary file's header.
+
+    ponytail: only labels with letters and digits, 4+ characters (``01`` is everywhere), and 8 KB of a binary file."""
+    if not participant_mapping:
+        return False
+    if content is None:
+        with open(source_file, "rb") as f:
+            content = f.read(8192)
+    labels = [pid.removeprefix("sub-") for pid in participant_mapping]
+    wanted = [label for label in labels if len(label) >= 4 and re.search("[A-Za-z]", label) and re.search("[0-9]", label)]
+    pattern = "|".join(map(re.escape, [*participant_mapping, *wanted]))
+    return bool(re.search(rf"(?<![A-Za-z0-9])(?:{pattern})(?![A-Za-z0-9])".encode(), content))
+
+
+def anonymize_folder(folder: Path, participant_mapping: Dict[str, str], *, mask_questions: bool) -> Dict[str, list[str]]:
+    """Turn an exported copy into a shareable one, in place; returns the files left out and those to check by hand."""
+    folder = Path(folder)
+    found: Dict[str, list[str]] = {"unanonymizable_files_skipped": [], "files_still_naming_participants": []}
+    for root, dirs, files in os.walk(folder, topdown=False):
+        for name in files:
+            path = Path(root) / name
+            if participant_mapping and name.lower().endswith(_UNANONYMIZABLE_EXTS):
+                path.unlink()
+                found["unanonymizable_files_skipped"].append(path.relative_to(folder).as_posix())
+                continue
+            content = shareable_bytes(path, participant_mapping, mask_questions=mask_questions)
+            if names_a_participant(content, path, participant_mapping):
+                found["files_still_naming_participants"].append(path.relative_to(folder).as_posix())
+            if content is not None:
+                path.chmod(0o644)  # git-annex content is copied read-only
+                path.write_bytes(content)
+        for name in (*files, *dirs):
+            new_name = anonymize_filename(name, participant_mapping)
+            if new_name != name and (Path(root) / name).exists():
+                (Path(root) / name).rename(Path(root) / new_name)
+    return {key: sorted(paths) for key, paths in found.items()}
+
+
+def anonymization_notes(stats: Dict[str, Any]) -> list[str]:
+    """What the user must know about an anonymized export, in words."""
+    notes = []
+    if left_out := stats.get("unanonymizable_files_skipped"):
+        notes.append(
+            f"[WARN]  Left out {len(left_out)} file(s) that cannot be anonymized (.xlsx/.sav/...); export with "
+            "anonymization off, or convert them to .csv/.tsv first."
+        )
+    if naming := stats.get("files_still_naming_participants"):
+        more = f" (and {len(naming) - 5} more)" if len(naming) > 5 else ""
+        notes.append(
+            f"[WARN]  {len(naming)} file(s) may still name a participant, check them before sharing: "
+            f"{', '.join(naming[:5])}{more}"
+        )
+    return notes
 
 
 def leaves_project(path: Path, project_root: Path) -> bool:
@@ -530,6 +641,7 @@ def export_project(
         "files_skipped_unfetched": 0,
         "unfetched_files": [],
         "unanonymizable_files_skipped": [],
+        "files_still_naming_participants": [],
         "participant_count": len(participant_ids) if participant_mapping else 0,
         "mapping_file": str(_saved_mapping_file) if _saved_mapping_file else None,
     }
@@ -555,88 +667,14 @@ def export_project(
         parts = [anonymize_filename(p, participant_mapping) for p in rel_parts]
         return str(Path(*parts))
 
-    def _json_bytes(source_file: Path) -> bytes:
-        """Return (possibly anonymised/scrubbed) JSON as UTF-8 bytes, fully in-memory."""
-        from src.anonymizer import update_intendedfor_paths
-
-        try:
-            with open(source_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except ValueError as exc:
-            raise ValueError(f"{source_file} is not valid JSON: {exc}") from exc
-        if participant_mapping:
-            data = update_intendedfor_paths(data, participant_mapping)
-        if scrub_mri_json:
-            from src.mri_json_scrubber import (
-                is_mri_json_sidecar,
-                detect_modality_from_path,
-                scrub_sensitive_json_fields,
-            )
-
-            if is_mri_json_sidecar(source_file):
-                modality = detect_modality_from_path(source_file)
-                data, _removed = scrub_sensitive_json_fields(
-                    data,
-                    modality=modality,
-                    selected_groups=scrub_mri_json_groups,
-                )
-        if isinstance(data, dict):
-            drop_survey_date_sidecar(data)  # dates identify people; never exported
-        if mask_questions and isinstance(data, dict):
-            for question_num, item in enumerate(
-                get_survey_item_map(data).values(), start=1
-            ):
-                if not isinstance(item, dict):
-                    continue
-                if "Description" in item:
-                    item["Description"] = _masked_like(
-                        item.get("Description"), f"Question {question_num}"
-                    )
-                if "QuestionText" in item:
-                    item["QuestionText"] = _masked_like(
-                        item.get("QuestionText"), "[MASKED]"
-                    )
-        return json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
-
-    def _tsv_bytes(source_file: Path) -> bytes:
-        """Return anonymised TSV as bytes, fully in-memory."""
-        import csv
-        import io
-
-        with open(source_file, "r", encoding="utf-8", newline="") as f:
-            reader = csv.DictReader(f, delimiter="\t")
-            header = [h for h in (reader.fieldnames or []) if h != SURVEY_DATE_COLUMN]
-            rows = list(reader)
-        for row in rows:
-            row.pop(SURVEY_DATE_COLUMN, None)
-            for id_field in ["participant_id", "subject_id", "sub"]:
-                if id_field in row and row[id_field]:
-                    row[id_field] = participant_mapping.get(
-                        row[id_field], row[id_field]
-                    )
-            # IDs also hide in other cells (e.g. scans.tsv `filename`).
-            for key, value in row.items():
-                if isinstance(value, str) and value:
-                    row[key] = replace_participant_ids_in_text(value, participant_mapping)
-        buf = io.StringIO()
-        writer = csv.DictWriter(
-            buf, fieldnames=header, delimiter="\t", lineterminator="\n"
+    def _shareable(source_file: Path, arcname: str) -> Optional[bytes]:
+        content = shareable_bytes(
+            source_file, participant_mapping, mask_questions=mask_questions,
+            scrub_mri_json=scrub_mri_json, scrub_mri_json_groups=scrub_mri_json_groups,
         )
-        writer.writeheader()
-        writer.writerows(rows)
-        return buf.getvalue().encode("utf-8")
-
-    def _text_bytes(source_file: Path) -> bytes:
-        """Return a text file with participant IDs replaced (utf-8, else latin-1)."""
-        raw = source_file.read_bytes()
-        try:
-            return replace_participant_ids_in_text(
-                raw.decode("utf-8"), participant_mapping
-            ).encode("utf-8")
-        except UnicodeDecodeError:
-            return replace_participant_ids_in_text(
-                raw.decode("latin-1"), participant_mapping
-            ).encode("latin-1")
+        if names_a_participant(content, source_file, participant_mapping):
+            stats["files_still_naming_participants"].append(Path(arcname).as_posix())
+        return content
 
     def _fmt_size(path: Path) -> str:
         """Return human-readable size of a file, or empty string if unavailable."""
@@ -715,16 +753,7 @@ def export_project(
                 _dirs[:] = []
                 continue
             for filename in files:
-                # Keep participants mapping and anonymization map out of share ZIPs.
-                if filename in ("participants_mapping.json", "anonymization_map.json"):
-                    continue
-                if is_code_map(Path(arc_prefix, *rel_parts, filename).parts):
-                    continue
-                # The import ledger holds response start dates, LimeSurvey tokens and answers.
-                if Path(arc_prefix, *rel_parts, filename).parts == IMPORT_LEDGER_PARTS:
-                    continue
-                # Session logs record absolute paths and usernames.
-                if arc_prefix == "code" and tuple(rel_parts[:1]) == ("logs",):
+                if is_private_file(Path(arc_prefix, *rel_parts, filename).parts):
                     continue
                 _file_subject, _file_session, _cur_modality = _resolve_export_subject_scope(
                     rel_parts + (filename,),
@@ -766,7 +795,7 @@ def export_project(
                 anonymizing = bool(anonymize and participant_mapping)
                 if anonymizing and filename.lower().endswith(_UNANONYMIZABLE_EXTS):
                     stats["unanonymizable_files_skipped"].append(
-                        str((Path(rel_root) / filename).as_posix())
+                        Path(arc_prefix, rel_root, filename).as_posix()
                     )
                     continue
 
@@ -797,18 +826,9 @@ def export_project(
                     )
 
                 # Write to ZIP (no staging copy for binary files)
-                if filename.endswith(".json"):
-                    zipf.writestr(arcname, _json_bytes(resolved_source_file))
-                    if participant_mapping or mask_questions:
-                        stats["files_anonymized"] += 1
-                elif filename.endswith(".tsv") and (
-                    (anonymize and participant_mapping)
-                    or has_survey_date(resolved_source_file)
-                ):
-                    zipf.writestr(arcname, _tsv_bytes(resolved_source_file))
-                    stats["files_anonymized"] += 1
-                elif anonymizing and filename.lower().endswith(_TEXT_EXTS):
-                    zipf.writestr(arcname, _text_bytes(resolved_source_file))
+                content = _shareable(resolved_source_file, arcname)
+                if content is not None:
+                    zipf.writestr(arcname, content)
                     stats["files_anonymized"] += 1
                 elif (
                     filename.lower().endswith(".nii.gz")
@@ -925,7 +945,7 @@ def export_project(
                     (source_file.name,)
                 ):
                     continue
-                if source_file.name == "participants_mapping.json":
+                if is_private_file((source_file.name,)):
                     continue
                 if leaves_project(source_file, export_tree_root):
                     continue
@@ -937,16 +957,17 @@ def export_project(
                     task_label = _extract_export_task_label(filename, "survey")
                     if task_label and task_label in exclude_tasks["survey"]:
                         continue
-                if filename.endswith(".json"):
-                    zipf.writestr(filename, _json_bytes(source_file))
-                elif filename.endswith(".tsv") and (
-                    (anonymize and participant_mapping) or has_survey_date(source_file)
-                ):
-                    zipf.writestr(filename, _tsv_bytes(source_file))
+                if participant_mapping and filename.lower().endswith(_UNANONYMIZABLE_EXTS):
+                    stats["unanonymizable_files_skipped"].append(filename)
+                    continue
+                arcname = anonymize_filename(filename, participant_mapping)
+                content = _shareable(source_file, arcname)
+                if content is not None:
+                    zipf.writestr(arcname, content)
                 elif filename.lower().endswith(".nii.gz") and clean_nifti_gzip_headers:
-                    zipf.writestr(filename, _clean_nifti_gzip_bytes(source_file))
+                    zipf.writestr(arcname, _clean_nifti_gzip_bytes(source_file))
                 else:
-                    zipf.write(source_file, filename)
+                    zipf.write(source_file, arcname)
                 stats["files_processed"] += 1
 
         final_size = _fmt_size(output_zip)
@@ -959,19 +980,14 @@ def export_project(
         if stats["outside_links_left_out"]:
             _report(99, outside_links_message(stats["outside_links_left_out"]))
             print(outside_links_message(stats["outside_links_left_out"]))
-        left_out_note = ""
-        if stats["unanonymizable_files_skipped"]:
-            left_out_note = (
-                f"[WARN]  Left out {len(stats['unanonymizable_files_skipped'])} file(s) "
-                "that cannot be anonymized (.xlsx/.sav/...); export with anonymization "
-                "off, or convert them to .csv/.tsv first."
-            )
-            _report(99, left_out_note)
+        notes = anonymization_notes(stats)
+        for note in notes:
+            _report(99, note)
         _report(100, f"Export complete{size_part}")
         print(f"✓ Export complete: {output_zip}")
         print(f"  Processed {stats['files_processed']} files")
-        if left_out_note:
-            print(f"  {left_out_note}")
+        for note in notes:
+            print(f"  {note}")
         if anonymize:
             print(f"  Anonymized {stats['files_anonymized']} files/folders")
             if stats["mapping_file"]:

@@ -6,21 +6,10 @@ from typing import Any
 from flask import current_app, jsonify, request, send_file
 
 from src.cross_platform import normalize_path
-from src.runtime_dependencies import has_pyreadstat_write_support
+from src.recipes_existing_outputs import existing_outputs_message, normalize_output_format
 from src.web.backend_monitoring import emit_backend_action
 
 from .tools_helpers import _global_recipes_root
-
-
-def _pyreadstat_available() -> bool:
-    return has_pyreadstat_write_support()
-
-
-def _normalize_output_format(out_format: str | None) -> str:
-    normalized = str(out_format or "").strip().lower()
-    if normalized in {"save", "spss"}:
-        return "sav"
-    return normalized
 
 
 def _parse_id_length(raw_value: object, *, default: int = 8) -> tuple[int, str | None]:
@@ -49,79 +38,6 @@ def _parse_id_length(raw_value: object, *, default: int = 8) -> tuple[int, str |
     return parsed, None
 
 
-def _find_existing_recipe_output_files(
-    *,
-    derivatives_dir: Path,
-    out_format: str,
-    merge_all: bool,
-    modality: str,
-    pyreadstat_available: bool,
-) -> list[Path]:
-    out_format = _normalize_output_format(out_format)
-
-    if not derivatives_dir.exists():
-        return []
-
-    if merge_all:
-        out_stem = f"combined_{modality}"
-        expected_names: set[str] = set()
-
-        if out_format == "csv":
-            expected_names.update(
-                {
-                    f"{out_stem}.csv",
-                    f"{out_stem}_codebook.json",
-                    f"{out_stem}_codebook.tsv",
-                }
-            )
-        elif out_format == "xlsx":
-            expected_names.add(f"{out_stem}.xlsx")
-        elif out_format == "sav":
-            expected_names.update(
-                {
-                    f"{out_stem}.sav",
-                    f"{out_stem}_codebook.json",
-                    f"{out_stem}_codebook.tsv",
-                }
-            )
-            if not pyreadstat_available:
-                expected_names.add(f"{out_stem}.csv")
-        else:
-            expected_names.add(f"{out_stem}.csv")
-
-        return [
-            derivatives_dir / name
-            for name in sorted(expected_names)
-            if (derivatives_dir / name).exists()
-        ]
-
-    existing_files: list[Path] = []
-    format_exts = {
-        "csv": [".csv"],
-        "xlsx": [".xlsx"],
-        "sav": [".sav"],
-    }
-    codebook_suffixes = {
-        "csv": ["_codebook.json", "_codebook.tsv"],
-        "xlsx": [],
-        "sav": ["_codebook.json"],
-    }
-
-    exts = format_exts.get(out_format, [".csv"])
-    suffixes = codebook_suffixes.get(out_format, [])
-
-    if out_format == "sav" and not pyreadstat_available:
-        exts = list(set(exts + [".csv"]))
-        suffixes = list(set(suffixes + ["_codebook.json", "_codebook.tsv"]))
-
-    for ext in exts:
-        existing_files.extend(derivatives_dir.glob(f"*{ext}"))
-    for suffix in suffixes:
-        existing_files.extend(derivatives_dir.glob(f"*{suffix}"))
-
-    return existing_files
-
-
 def handle_api_recipes_surveys(data: dict):
     """Run survey-recipes generation inside an existing PRISM dataset."""
     if not isinstance(data, dict):
@@ -148,7 +64,7 @@ def handle_api_recipes_surveys(data: dict):
     dataset_path = (data.get("dataset_path") or "").strip()
     recipe_dir = (data.get("recipe_dir") or "").strip()
     modality = (data.get("modality") or "survey").strip().lower() or "survey"
-    out_format = _normalize_output_format((data.get("format") or "sav").strip().lower() or "sav")
+    out_format = normalize_output_format((data.get("format") or "sav").strip().lower() or "sav")
     survey_filter = (data.get("survey") or "").strip() or None
     sessions = (data.get("sessions") or "").strip() or None
     where = [str(t).strip() for t in (data.get("where") or []) if str(t).strip()] or None
@@ -175,41 +91,18 @@ def handle_api_recipes_surveys(data: dict):
     ):
         return jsonify({"error": "Invalid dataset path"}), 400
 
-    # Build config-based subfolder: {layout}_{lang} or {layout}_{lang}_anon
-    subfolder_name = f"{layout}_{lang}"
-    if anonymize:
-        subfolder_name += "_anon"
-
-    derivatives_dir = (
-        Path(dataset_path)
-        / "derivatives"
-        / ("survey" if modality == "survey" else "biometrics")
-        / subfolder_name
-    )
-    if derivatives_dir.exists() and not force_overwrite:
-        existing_files = _find_existing_recipe_output_files(
-            derivatives_dir=derivatives_dir,
-            out_format=out_format,
-            merge_all=merge_all,
-            modality=modality,
-            pyreadstat_available=_pyreadstat_available(),
+    if not force_overwrite:
+        msg, existing_files = existing_outputs_message(
+            Path(dataset_path), modality=modality, layout=layout, lang=lang, anonymized=anonymize,
+            out_format=out_format, merge_all=merge_all,
         )
-
         if existing_files:
-            file_names = [f.name for f in existing_files[:10]]
-            more_count = len(existing_files) - 10 if len(existing_files) > 10 else 0
-            # Show the relative path from derivatives/ for clarity
-            modality_folder = "survey" if modality == "survey" else "biometrics"
-            relative_path = f"{modality_folder}/{subfolder_name}"
-            msg = f"Output files already exist in {relative_path}/: {', '.join(file_names)}"
-            if more_count > 0:
-                msg += f" (and {more_count} more)"
             return (
                 jsonify(
                     {
                         "confirm_overwrite": True,
                         "message": msg,
-                        "existing_files": file_names,
+                        "existing_files": [f.name for f in existing_files[:10]],
                         "total_existing": len(existing_files),
                     }
                 ),

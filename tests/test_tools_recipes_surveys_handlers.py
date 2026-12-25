@@ -21,6 +21,8 @@ def _build_app() -> Flask:
     app_root = Path(__file__).resolve().parents[1] / "app"
     return Flask(__name__, root_path=str(app_root))
 
+from src.recipes_existing_outputs import find_existing_recipe_outputs  # noqa: E402
+
 
 def test_combined_output_check_ignores_single_file_exports(tmp_path: Path) -> None:
     handlers = _import_handlers_module()
@@ -32,7 +34,7 @@ def test_combined_output_check_ignores_single_file_exports(tmp_path: Path) -> No
     )
     (out_dir / "ads_codebook.json").write_text("{}", encoding="utf-8")
 
-    existing = handlers._find_existing_recipe_output_files(
+    existing = find_existing_recipe_outputs(
         derivatives_dir=out_dir,
         out_format="sav",
         merge_all=True,
@@ -54,7 +56,7 @@ def test_combined_output_check_only_flags_combined_targets(tmp_path: Path) -> No
     combined_codebook.write_text("variable\tlabel\n", encoding="utf-8")
     (out_dir / "ads.sav").write_text("single", encoding="utf-8")
 
-    existing = handlers._find_existing_recipe_output_files(
+    existing = find_existing_recipe_outputs(
         derivatives_dir=out_dir,
         out_format="sav",
         merge_all=True,

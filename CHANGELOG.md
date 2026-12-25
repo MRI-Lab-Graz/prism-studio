@@ -7,7 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **`export project`, `folder` and `git-lfs` leave out `code/` and `derivatives/` by default**, like Studio. Add
+  `--include-code` / `--include-derivatives` to a script that needs them (`--no-code` and `--no-derivatives` still work).
+- **`recipes surveys` and `recipes biometrics` stop when results already exist**, where Studio asks. Add `--force`.
+
 ### Fixed
+- **Folder and Git LFS export now anonymize.** Studio showed "Randomize Participant IDs" and "Mask question text" as on,
+  but these two exports copied the real IDs and texts and skipped the validation. **Check folders you have already
+  shared.** Both now do what the ZIP does, and never contain the pseudonym key (`code/anonymization_map.json`).
+- **The ANC export no longer contains the pseudonym key, the import ledger or session logs**, and the template export no
+  longer contains the ledger or logs. **Check ANC packages you have already uploaded.**
+- **A separator at the end of each line no longer shifts the columns.** In such a CSV (Excel and some survey tools write
+  them) the answers to the first question became the participant IDs. Extra empty cells are now ignored, rows with extra
+  values are refused. **If you imported such a file, check the `sub-` folders.**
+- **`survey convert` imports all sessions.** Without `--session`, it kept only the alphabetically first session label and
+  dropped the participants of the others without an error. Studio was not affected.
+- **`anonymize` no longer puts identifying files into its output**: the import ledger, code maps and its own key. The key
+  is now `code/anonymization_map.json` of the project. `sourcedata/` is left out, and `--mask-questions` works. Delete
+  output folders of earlier runs and create them again.
+- **Anonymized exports also replace IDs in `README.md`, `CHANGES`, scripts, JSON keys and other text files**, and name
+  the files that may still show an ID without `sub-`. Spreadsheets in the project root are left out like the others.
+- **Reverse-scored answers outside the recipe's scale are reported**; they silently became missing.
+- **Biometrics import reports values outside the template's range and values that are not numbers.**
+- **The validator reports a column name that appears twice.**
+- **`dataset rename-subjects` has `--add-text` and `--add-position`**, like Studio.
+- **`participants convert` writes the same descriptions as Studio, and `prism.py` the same code (`PRISM999`) for a
+  finding without a code of its own.**
 - **One pseudonym per participant.** The project ZIP and anonymized recipe outputs (SPSS etc.) now share
   `code/anonymization_map.json`; a pseudonym once given stays. Outputs shared earlier may carry other pseudonyms.
 - **Studio masks question text by default when exporting**, like the command line, and says when files that cannot
