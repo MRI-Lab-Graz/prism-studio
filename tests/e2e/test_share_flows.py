@@ -92,7 +92,7 @@ def test_preferences_that_arrive_late_keep_the_choices_already_made(app_page, st
     expect(subject).not_to_be_checked()
 
 
-def test_the_anc_button_writes_an_anonymized_folder_next_to_the_project(app_page, studio_url, project):
+def test_the_anc_button_validates_first_and_writes_an_anonymized_folder_next_to_the_project(app_page, studio_url, project):
     (project / "sub-001").mkdir()
     (project / "sub-001" / "sub-001_task-x_survey.tsv").write_text("v\n1\n", encoding="utf-8")
     (project / "participants.tsv").write_text("participant_id\tage\nsub-001\t30\n", encoding="utf-8")
@@ -104,7 +104,11 @@ def test_the_anc_button_writes_an_anonymized_folder_next_to_the_project(app_page
     app_page.locator('[data-bs-target="#ancExportCollapse"]').click()
     app_page.get_by_label("Convert to Git LFS").check()
     app_page.get_by_role("button", name="Export for ANC").click()
+    expect(app_page.locator("#exportResult")).to_contain_text("Export blocked: validation found", timeout=30000)
+    assert not (project.parent / "study_anc_export").exists()
 
+    app_page.select_option("#exportValidationMode", "ignore")
+    app_page.get_by_role("button", name="Export for ANC").click()
     expect(app_page.locator("#exportResult")).to_contain_text("ANC Export Successful", timeout=30000)
     expect(app_page.locator("#exportResult")).to_contain_text("sourcedata/ was left out")
     out = project.parent / "study_anc_export"

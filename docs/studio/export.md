@@ -71,8 +71,8 @@ portal (`upload.anc.plus.ac.at`), which the section links to. Two options in the
 
 Participant IDs are randomized and question texts masked, as in the other exports, and `sourcedata/` is left out. Clear
 the check boxes above (`--no-anonymize`, `--no-mask-questions`) to keep the real IDs with `sourcedata/`, or the texts.
-The result lists files to check by hand. Each run writes to a new folder. The output folder, the content filters and the
-validation setting do not apply to this export: validate the project first. In a DataLad project, get all files first
+The result lists files to check by hand. Each run writes to a new folder. The validation mode applies
+(`--validation-mode`): errors stop the export. The output folder and the content filters do not. In a DataLad project, get all files first
 (`datalad get -r .`).
 
 ## Back up to a server (rsync)

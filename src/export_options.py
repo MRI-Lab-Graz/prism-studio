@@ -165,7 +165,7 @@ def run_pre_export_validation(project_path: Path, validation_mode: str) -> str |
     return (
         f"Export blocked: validation found {errors} {'error' if errors == 1 else 'errors'} "
         f"in {export_validation_mode_label(validation_mode)} checks{warning_suffix}. "
-        "Fix the validation errors or choose 'Ignore validation' in the export options."
+        "Fix the validation errors or choose 'No validation' as validation mode (--validation-mode ignore)."
     )
 
 
@@ -352,10 +352,12 @@ def run_anc_export(project_path, data: dict) -> dict:
     """Export to the ANC (Austrian NeuroCloud) layout, ``<project>_anc_export`` next to the project.
 
     Anonymized and masked unless switched off, like the other exports. A folder of an earlier run is never reused: its
-    files would stay, with the real IDs if that run kept them."""
+    files would stay, with the real IDs if that run kept them. Validation errors stop it, like the other exports."""
     from src.converters.anc_export import ANCExporter
 
     project = Path(project_path)
+    if blocked := run_pre_export_validation(project, data.get("validation_mode", "both")):
+        return {"success": False, "error": blocked}
     anonymize = bool(data.get("anonymize", True))
     target = project.parent / f"{project.name}_anc_export"
     number = 2

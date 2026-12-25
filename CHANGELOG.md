@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but these two exports copied the real IDs and texts and skipped the validation. **Check folders you have already
   shared.** Both now do what the ZIP does, and never contain the pseudonym key (`code/anonymization_map.json`).
 - **Studio shows the "Export for ANC" button again**, with its Git LFS and CI options; nothing on the page could make it visible.
+- **The ANC export validates first and stops on errors**, like the other exports; `--validation-mode ignore` exports anyway.
 - **The ANC export anonymizes and masks by default**, like the other exports, and then leaves out `sourcedata/`; add
   `--no-anonymize` / `--no-mask-questions` to keep them. Survey dates are always removed. A second run writes to a new
   folder (`..._anc_export_2`) instead of mixing with the old one.

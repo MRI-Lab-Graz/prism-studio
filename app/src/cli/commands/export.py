@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from pathlib import Path
 
@@ -99,8 +100,9 @@ def _print_result(result: dict, args, done: str) -> None:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
     elif result.get("success"):
         print(f"✅ {done}")
-    if not result.get("success"):
+    else:
         print(f"Error: {result.get('error') or 'failed'}")
+    if not result.get("success"):
         sys.exit(1)
 
 
@@ -179,14 +181,15 @@ def cmd_export_anc(args) -> None:
             metadata[key.strip()] = value.strip()
     data = {"convert_to_git_lfs": bool(getattr(args, "convert_to_git_lfs", False)),
             "include_ci_examples": bool(getattr(args, "include_ci_examples", False)), "metadata": metadata,
-            "anonymize": not getattr(args, "no_anonymize", False), "mask_questions": not getattr(args, "no_mask_questions", False)}
+            "anonymize": not getattr(args, "no_anonymize", False), "mask_questions": not getattr(args, "no_mask_questions", False),
+            "validation_mode": getattr(args, "validation_mode", "both")}
     try:
-        result = run_anc_export(_project_or_exit(args), data)
+        project = _project_or_exit(args)
+        with contextlib.redirect_stdout(sys.stderr):  # validation prints progress; --json must stay readable
+            result = run_anc_export(project, data)
     except Exception as exc:  # noqa: BLE001
         print(f"Error: {exc}")
         sys.exit(1)
-    if getattr(args, "json", False):
-        _emit(result)
-    else:
-        print(f"✅ {result['message']}: {result['output_path']}")
+    _print_result(result, args, f"{result.get('message')}: {result.get('output_path')}")
+    if not getattr(args, "json", False):
         _print_notes(result)

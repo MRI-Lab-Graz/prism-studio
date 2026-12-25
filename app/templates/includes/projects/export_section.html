@@ -333,7 +333,7 @@ Avoid SA / NC variants if you want your data indexed in major repositories."
                                         <div class="accordion-body">
                                             <p class="mb-2">
                                                 <strong>Export for ANC</strong> (button below) writes a new folder next to your project, with the README, citation and validator files ANC asks for.
-                                                It follows "Randomize Participant IDs" and "Mask Copyrighted Question Text" above; the output folder, the content filters and the validation setting do not apply, so validate the project first.
+                                                It follows "Randomize Participant IDs" and "Mask Copyrighted Question Text" above and the validation mode below; the output folder and the content filters do not apply.
                                                 <code>sourcedata/</code> is left out unless you keep the real IDs.
                                             </p>
                                             <div class="form-check mb-2">
@@ -374,7 +374,7 @@ Avoid SA / NC variants if you want your data indexed in major repositories."
 
                         <div class="col-12 mt-3">
                             <label class="form-label fw-bold" for="exportValidationMode">
-                                <i class="fas fa-shield-alt me-1"></i>Validation mode (Standard Export)
+                                <i class="fas fa-shield-alt me-1"></i>Validation mode
                             </label>
                             <select class="form-select" id="exportValidationMode">
                                 <option value="both" selected>PRISM + BIDS (recommended)</option>
@@ -383,7 +383,7 @@ Avoid SA / NC variants if you want your data indexed in major repositories."
                                 <option value="ignore">No validation (export anyway)</option>
                             </select>
                             <div class="form-text">
-                                Standard export runs the selected validation mode before zipping and stops only when errors are found. Warnings do not block export.
+                                Every export runs the selected validation first and stops only when errors are found. Warnings do not block export.
                             </div>
                         </div>
 

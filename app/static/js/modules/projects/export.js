@@ -2627,12 +2627,13 @@ async function handleAndExport(e) {
 
     if (progressDiv) show(progressDiv);
     if (resultDiv) hide(resultDiv);
-    if (statusText) statusText.textContent = 'Preparing ANC export...';
+    if (statusText) statusText.textContent = getExportValidationStatusText(getSelectedExportValidationMode());
 
     const data = {
         project_path: currentProjectPath,
         anonymize: getById('exportAnonymize')?.checked || false,
         mask_questions: getById('exportMaskQuestions')?.checked || false,
+        validation_mode: getSelectedExportValidationMode(),
         convert_to_git_lfs: getById('ancConvertGitLfs')?.checked || false,
         include_ci_examples: getById('ancIncludeCiExamples')?.checked || false
     };

@@ -581,7 +581,7 @@ def _contents(result):
 def test_the_anc_export_anonymizes_by_default(tmp_path):
     from src.export_options import run_anc_export
 
-    result = run_anc_export(_study(tmp_path), {})
+    result = run_anc_export(_study(tmp_path), {"validation_mode": "ignore"})
     everything = b"".join(name.encode() + data for name, data in _contents(result).items())
     assert not [s for s in (b"sub-001", b"Mueller", b"Secret question", b"2026-01-02") if s in everything]
     assert any("sourcedata" in note for note in result["notes"])
@@ -591,9 +591,9 @@ def test_the_real_ids_stay_in_the_anc_export_only_when_asked_and_a_rerun_never_m
     from src.export_options import run_anc_export
 
     ds = _study(tmp_path)
-    real = run_anc_export(ds, {"anonymize": False, "mask_questions": False})
+    real = run_anc_export(ds, {"anonymize": False, "mask_questions": False, "validation_mode": "ignore"})
     assert "sub-001/sub-001_task-x_survey.tsv" in _contents(real) and "sourcedata/raw.csv" in _contents(real)
-    again = run_anc_export(ds, {})
+    again = run_anc_export(ds, {"validation_mode": "ignore"})
     assert again["output_path"] != real["output_path"]
     assert not [name for name in _contents(again) if "sub-001" in name]
 
@@ -607,7 +607,7 @@ def test_an_anc_export_that_fails_half_way_leaves_no_copy_with_real_ids(tmp_path
     monkeypatch.setattr(ANCExporter, "_generate_bids_validator_config", broken)
     ds = _study(tmp_path)
     with pytest.raises(OSError, match="disk full"):
-        run_anc_export(ds, {})
+        run_anc_export(ds, {"validation_mode": "ignore"})
     assert [p.name for p in tmp_path.iterdir()] == ["study"]
 
 
@@ -620,4 +620,4 @@ def test_the_anc_export_names_files_that_are_not_downloaded(tmp_path):
     except OSError:
         pytest.skip("no symlinks here")
     with pytest.raises(ValueError, match=r"sub-001/sub-001_T1w\.nii\.gz.*datalad get"):
-        run_anc_export(ds, {})
+        run_anc_export(ds, {"validation_mode": "ignore"})
