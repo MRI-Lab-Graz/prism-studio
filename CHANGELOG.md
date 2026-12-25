@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.27.2] - 2026-12-25
+
 ### Removed
 - **The openMINDS export**, in Studio and on the command line (`export openminds`, `export openminds-tasks`). To make
   openMINDS metadata, run [bids2openminds](https://github.com/openMetadataInitiative/bids2openminds) on the project.
@@ -15,18 +17,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`export project`, `folder` and `git-lfs` leave out `code/` and `derivatives/` by default**, like Studio. Add
   `--include-code` / `--include-derivatives` to a script that needs them (`--no-code` and `--no-derivatives` still work).
 - **`recipes surveys` and `recipes biometrics` stop when results already exist**, where Studio asks. Add `--force`.
+- **The ANC export anonymizes and masks by default**, like the other exports, and then leaves out `sourcedata/`; add
+  `--no-anonymize` / `--no-mask-questions` to keep them. Survey dates are always removed. A second run writes to a new
+  folder (`..._anc_export_2`) instead of mixing with the old one.
+- **`python -m src.converters.anc_export` is gone**; it skipped these options. Use `prism_tools.py export anc`.
+- **The ANC export validates first and stops on errors**, like the other exports; `--validation-mode ignore` exports anyway.
+- **Birth dates and IP addresses are not imported into `participants.tsv` by default.** Check older imports for them.
+
+### Added
+- **The validator no longer reports declared dropouts and missing data as missing.** It reads *Missing Files* on the
+  project page: a participant who withdrew or was excluded is not expected from the named session on, other reasons
+  cover that session only. Data found after a withdrawal is reported (`PRISM604`). In `methods.md`, a participant who
+  dropped out later in the study now stays in the sample count.
 
 ### Fixed
 - **Folder and Git LFS export now anonymize.** Studio showed "Randomize Participant IDs" and "Mask question text" as on,
   but these two exports copied the real IDs and texts and skipped the validation. **Check folders you have already
   shared.** Both now do what the ZIP does, and never contain the pseudonym key (`code/anonymization_map.json`).
+  `--no-anonymize`, `--no-mask-questions` and `--validation-mode` switch this off on the command line.
 - **Studio shows the "Export for ANC" button again**, with its Git LFS and CI options; nothing on the page could make it visible.
 - **The ANC export no longer copies nested Git/DataLad history** (`derivatives/.../.git`), which still held the real IDs. It
   follows the MRI JSON scrubbing setting (`--scrub-mri-json`) and warns about scans that are not defaced.
-- **The ANC export validates first and stops on errors**, like the other exports; `--validation-mode ignore` exports anyway.
-- **The ANC export anonymizes and masks by default**, like the other exports, and then leaves out `sourcedata/`; add
-  `--no-anonymize` / `--no-mask-questions` to keep them. Survey dates are always removed. A second run writes to a new
-  folder (`..._anc_export_2`) instead of mixing with the old one.
 - **The ANC export no longer contains the pseudonym key, the import ledger or session logs**, and the template export no
   longer contains the ledger or logs. **Check ANC packages you have already uploaded.**
 - **A separator at the end of each line no longer shifts the columns.** In such a CSV (Excel and some survey tools write
@@ -65,7 +76,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Nothing disappears silently any more.** An unreadable recipe stops the scoring instead of dropping its
   questionnaire; a repeated answer column and a biometrics file without any known column are refused; the survey
   import reports rows without an ID and changed participant labels; an import says when it replaces other answers.
-- **Birth dates and IP addresses are not imported into `participants.tsv` by default.** Check older imports for them.
 - **The validator reports damaged project files** (`project.json`, `sessions.json`, library templates) by name, and
   warns about a survey file with several rows and about text in an item that has a unit.
 - **Imports check write access before the first copy**, an export to an impossible folder ends with an error, project
@@ -80,14 +90,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Scales labelled only at their ends are no longer reported as incomplete.** The validator now follows the template
   editor: empty labels between two labelled ends are not warned about. Exports keep the two end labels, and the
   Jamovi/R helper keeps answers without a label as their code instead of turning them into `NA`.
-
-### Added
-- **The validator no longer reports declared dropouts and missing data as missing.** It reads *Missing Files* on the
-  project page: a participant who withdrew or was excluded is not expected from the named session on, other reasons
-  cover that session only. Data found after a withdrawal is reported (`PRISM604`). In `methods.md`, a participant who
-  dropped out later in the study now stays in the sample count.
-
-### Fixed
 - **Re-annotating levels with NeuroBagel replaces their old term codes, and a level that already carries the term of a
   listed option shows that option.** Before, saving a column whose new levels have no term (e.g. education) left the old
   `TermURL`s in `participants.json`, and "Keep dataset code" was shown next to a level that had a term.

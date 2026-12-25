@@ -1,4 +1,5 @@
 import json
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -612,7 +613,7 @@ def test_an_anc_export_that_fails_half_way_leaves_no_copy_with_real_ids(tmp_path
 
 
 @pytest.mark.parametrize("name", ["sub-001/sub-001_T1w.nii.gz", "manual.pdf"])
-def test_the_anc_export_names_files_that_are_not_downloaded(tmp_path, name):
+def test_the_anc_export_names_files_that_are_not_downloaded(tmp_path, name, monkeypatch):
     from src.export_options import run_anc_export
 
     ds = _study(tmp_path)
@@ -620,6 +621,14 @@ def test_the_anc_export_names_files_that_are_not_downloaded(tmp_path, name):
         (ds / name).symlink_to(ds / ".git/annex/objects/missing")
     except OSError:
         pytest.skip("no symlinks here")
+    copy = shutil.copy2
+
+    def like_windows(source, *args, **kwargs):  # its error does not say which file is missing
+        if not Path(source).exists():
+            raise FileNotFoundError("The system cannot find the path specified")
+        return copy(source, *args, **kwargs)
+
+    monkeypatch.setattr(shutil, "copy2", like_windows)
     with pytest.raises(ValueError, match=f"{name}.*datalad get"):
         run_anc_export(ds, {"validation_mode": "ignore"})
 

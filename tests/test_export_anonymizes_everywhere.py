@@ -172,7 +172,7 @@ def test_an_odd_file_does_not_stop_the_folder_export(tmp_path):
     project = _project(tmp_path)
     odd = project / "derivatives" / "survey"
     (odd / "bom.json").write_bytes(b'\xef\xbb\xbf{"IntendedFor": "sub-001/x"}')
-    (odd / "extra.tsv").write_text('participant_id\tnote\nsub-001\t"open quote\t\n001\tx\n', encoding="utf-8")
+    (odd / "extra.tsv").write_text('participant_id\tnote\nsub-001\t"open quote\t\n001\tx\n', encoding="utf-8", newline="\n")
     (odd / "old.tsv").write_bytes("participant_id\tnote\nsub-001\tM\xfcller\n".encode("cp1252"))
     result = run_folder_export(project, {"output_folder": str(tmp_path / "o"), "include_derivatives": True, "validation_mode": "ignore"})
     assert result["success"], result
@@ -187,7 +187,7 @@ def test_an_id_without_sub_is_replaced_in_id_columns_only(tmp_path):
     from src.project_export import anonymize_filename, shareable_bytes
 
     data = tmp_path / "data.tsv"
-    data.write_text("participant_id\titem1\n1\t1\n", encoding="utf-8")
+    data.write_text("participant_id\titem1\n1\t1\n", encoding="utf-8", newline="\n")
     sidecar = tmp_path / "data.json"
     sidecar.write_text('{"item1": {"Levels": {"1": "1 cup"}}}', encoding="utf-8")
     mapping = {"1": "sub-AAAA"}

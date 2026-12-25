@@ -583,6 +583,10 @@ def build_prism_tools_parsers(
     parser_export_git_lfs.add_argument("--project", required=True, help="Project root or project.json path")
     parser_export_git_lfs.add_argument("--output-folder", default=None, help="Folder to export into (default: next to the project)")
     add_export_filter_flags(parser_export_git_lfs)
+    parser_export_git_lfs.add_argument("--no-anonymize", action="store_true", help="Keep the real participant IDs")
+    parser_export_git_lfs.add_argument("--no-mask-questions", action="store_true", help="Keep copyrighted question texts")
+    parser_export_git_lfs.add_argument("--validation-mode", choices=["both", "bids", "prism", "ignore"], default="both",
+                                       help="Validation that must pass before exporting (default: both)")
     parser_export_git_lfs.add_argument("--scrub-mri-json", action="store_true", help="Scrub identifying fields from MRI JSON sidecars and clean NIfTI headers")
     parser_export_git_lfs.add_argument("--scrub-group", action="append", metavar="GROUP", help="With --scrub-mri-json: only this field group (repeatable)")
     parser_export_git_lfs.add_argument("--phenotype-bridge", action="store_true", help="Also write the phenotype/ bridge")
