@@ -122,3 +122,17 @@ def test_the_structure_command_lists_what_studios_export_page_offers(tmp_path, c
     cmd_export_structure(SimpleNamespace(project=str(project), json=True))
     structure = json.loads(capsys.readouterr().out)
     assert "sessions" in structure and "modalities" in structure
+
+
+@pytest.mark.parametrize("command", ["folder", "git-lfs"])
+def test_the_protections_of_a_folder_export_can_be_switched_off_on_the_command_line(command):
+    from src.cli.parser import build_prism_tools_parsers
+    from src.cli.services.export_args import export_data_from_args
+
+    parser, _parsers = build_prism_tools_parsers(Path(__file__).resolve().parents[1] / "app")
+    on = export_data_from_args(parser.parse_args(["export", command, "--project", "x"]))
+    off = export_data_from_args(parser.parse_args(
+        ["export", command, "--project", "x", "--no-anonymize", "--no-mask-questions", "--validation-mode", "ignore"]
+    ))
+    assert (on["anonymize"], on["mask_questions"], on["validation_mode"]) == (True, True, "both")
+    assert (off["anonymize"], off["mask_questions"], off["validation_mode"]) == (False, False, "ignore")
