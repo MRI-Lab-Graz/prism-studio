@@ -75,9 +75,9 @@ route runs the command in a subprocess.
 ### Export - done: the CLI drives it, Studio triggers it
 Every export route of Studio's page runs a backend function that a command runs too: `export project` (zip, with the validation
 gate), `export folder`, `export git-lfs`, `export annex-availability`, `export structure`, `export deface-report|deface-preflight|deface`
-(the run defaces a copy, never the project), `export anc`, `export openminds` and `openminds-tasks`, and `template-export`
+(the run defaces a copy, never the project), `export anc`, and `template-export`
 (which now validates first and names its zip like Studio). The code is `src/export_options.py`, `src/export_defacing.py`,
-`src/export_openminds.py` and `src/project_export.py` (moved out of Studio's tree). Tests run each command against Studio's
+`src/project_export.py` (moved out of Studio's tree). Tests run each command against Studio's
 real route. Still open: the async job's status/download/cancel routes are job plumbing in the GUI (the work they run is the
 shared function), and the pre-export validation reaches two helpers in Studio's validation module (see `ponytail:` in
 `src/export_options.py`).

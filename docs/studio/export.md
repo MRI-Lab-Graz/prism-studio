@@ -1,7 +1,7 @@
 # Share / Export
 
 Share & Archive is where a project leaves Studio — as an anonymized ZIP, a plain
-folder copy, an ANC upload package, or openMINDS metadata. It's distinct from
+folder copy, or an ANC upload package. It's distinct from
 scored derivatives, which stay inside the project (see
 [Recipe Builder](recipe_builder.md)).
 
@@ -71,16 +71,6 @@ export to Git LFS. The page links out to the ANC upload portal
 (`upload.anc.plus.ac.at`) for the actual upload step — Studio only prepares the
 package.
 
-## openMINDS Metadata Export
-
-Accordion section, badge "Optional". Requires `bids2openminds`
-(`pip install bids2openminds`) to be available server-side. Enable via checkbox,
-choose single `.jsonld` vs. multiple-files-per-node output, optionally include empty
-properties, optionally add an Ethics Assessment Category and per-task Behavioral
-Protocol Descriptions (saved to `openminds_supplements.json`). **Export to
-openMINDS** writes `<project>_openminds.jsonld` (or a `<project>_openminds/`
-directory in multiple-file mode) next to the project.
-
 ## Back up to a server (rsync)
 
 Accordion section on the same page: copy the project to an SSH server or a local or mounted drive as a plain
@@ -100,14 +90,13 @@ python prism_tools.py template-export --project /path/to/project --output /path/
 python prism_tools.py recipes surveys --prism /path/to/project --format flat
 ```
 
-`export anc` and `export openminds` run the other two exports. `code/`, `derivatives/`, `sourcedata/` and `analysis/`
+`export anc` runs the ANC export. `code/`, `derivatives/`, `sourcedata/` and `analysis/`
 are left out unless you add the `--include-...` flag, as with the check boxes in Studio.
 
 ## Common failures
 
 - **Export blocked by validation errors** — fix them or relax the validation mode,
   understanding that relaxing it may ship a non-compliant dataset.
-- **openMINDS export unavailable** — install `bids2openminds` on the server.
 - **Anonymization map missing after export** — check `code/anonymization_map.json`
   in the *source* project, not inside the exported ZIP; it's deliberately excluded
   from the export itself.

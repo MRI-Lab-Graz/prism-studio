@@ -1,4 +1,4 @@
-from flask import Blueprint, current_app, jsonify, request, session
+from flask import Blueprint, current_app, jsonify, request
 from pathlib import Path
 import atexit
 import os
@@ -22,7 +22,6 @@ from src.export_options import (
     run_project_export,
     run_template_export,
 )
-from src.export_openminds import OpenMindsError, openminds_tasks, run_openminds_export
 from src.export_defacing import defacing_preflight, defacing_report, run_defacing
 from .projects_helpers import _resolve_project_root_path
 
@@ -459,38 +458,6 @@ def template_export_project():
             "message": "Template export completed successfully",
             "stats": stats,
         })
-    except Exception as e:
-        traceback.print_exc()
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@projects_export_bp.route("/api/projects/openminds-tasks", methods=["GET"])
-def openminds_get_tasks():
-    """Return task names from the current project for the openMINDS pre-flight form."""
-    try:
-        resolved = _resolve_project_root_path(request.args.get("project_path") or session.get("current_project_path"))
-        if resolved is None:
-            return jsonify({"success": False, "error": "No active project"}), 400
-        return jsonify({"success": True, "tasks": openminds_tasks(resolved)})
-    except Exception as e:
-        traceback.print_exc()
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@projects_export_bp.route("/api/projects/openminds-export", methods=["POST"])
-def openminds_export_project():
-    """Export the current project to openMINDS metadata format using bids2openminds."""
-    try:
-        data = request.get_json() or {}
-        if not data:
-            return jsonify({"success": False, "error": "No data provided"}), 400
-        resolved = _resolve_project_root_path(data.get("project_path"))
-        if resolved is None:
-            return jsonify({"success": False, "error": "Invalid project path"}), 400
-        try:
-            return jsonify(run_openminds_export(resolved, data))
-        except OpenMindsError as exc:
-            return jsonify({"success": False, "error": str(exc)}), 500
     except Exception as e:
         traceback.print_exc()
         return jsonify({"success": False, "error": str(e)}), 500

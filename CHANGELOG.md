@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- **The openMINDS export**, in Studio and on the command line (`export openminds`, `export openminds-tasks`). To make
+  openMINDS metadata, run [bids2openminds](https://github.com/openMetadataInitiative/bids2openminds) on the project.
+
 ### Changed
 - **`export project`, `folder` and `git-lfs` leave out `code/` and `derivatives/` by default**, like Studio. Add
   `--include-code` / `--include-derivatives` to a script that needs them (`--no-code` and `--no-derivatives` still work).
@@ -27,7 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is now `code/anonymization_map.json` of the project. `sourcedata/` is left out, and `--mask-questions` works. Delete
   output folders of earlier runs and create them again.
 - **Anonymized exports also replace IDs in `README.md`, `CHANGES`, scripts, JSON keys and other text files**, and name
-  the files that may still show an ID without `sub-`. Spreadsheets in the project root are left out like the others.
+  the files that may still show an ID without `sub-`. An ID such as `1` is replaced in ID columns only; the ZIP also
+  replaced equal answers. Spreadsheets in the project root are left out like the others.
 - **Reverse-scored answers outside the recipe's scale are reported**; they silently became missing.
 - **Biometrics import reports values outside the template's range and values that are not numbers.**
 - **The validator reports a column name that appears twice.**

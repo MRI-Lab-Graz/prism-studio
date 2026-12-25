@@ -334,14 +334,6 @@ class TestProjectsWorkflowWiring(unittest.TestCase):
             "const response = await fetchWithApiFallback('/api/projects/anc-export', {",
             content,
         )
-        self.assertIn(
-            "const response = await fetchWithApiFallback(`/api/projects/openminds-tasks${params}`);",
-            content,
-        )
-        self.assertIn(
-            "const response = await fetchWithApiFallback('/api/projects/openminds-export', {",
-            content,
-        )
 
     def test_export_template_button_is_present_in_projects_export_section(self):
         content = EXPORT_SECTION_TEMPLATE.read_text(encoding="utf-8")

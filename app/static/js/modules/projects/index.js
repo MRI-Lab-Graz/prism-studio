@@ -71,7 +71,7 @@ export const {
     renderRecentProjects, 
     selectProjectType
 } = core;
-export const { showExportCard, initExportForm, initAndExport, initOpenMindsExport, loadExportPreferences, initializeProjectsExport } = exportModule;
+export const { showExportCard, initExportForm, initAndExport, loadExportPreferences, initializeProjectsExport } = exportModule;
 export const { showRsyncServerCard, initRsyncServerSection } = rsyncServerModule;
 export const {
     addAuthorRow,
