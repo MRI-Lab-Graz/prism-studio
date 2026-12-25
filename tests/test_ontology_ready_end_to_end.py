@@ -47,6 +47,8 @@ def test_the_address_of_the_item_resolves_live():
             assert response.status == 200
             assert response.url.endswith("/library/survey/survey-dass21.json")
     except urllib.error.HTTPError as error:
+        if error.code == 429 or error.code >= 500:  # their outage, not a broken address
+            pytest.skip(f"server unavailable: {error}")
         pytest.fail(f"{_iri(ITEM)} answered {error.code}")
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         pytest.skip(f"offline: {error}")
