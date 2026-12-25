@@ -619,6 +619,8 @@ def build_prism_tools_parsers(
     parser_export_anc.add_argument("--project", required=True, help="Project root or project.json path")
     parser_export_anc.add_argument("--no-anonymize", action="store_true", help="Keep the real participant IDs, and sourcedata/")
     parser_export_anc.add_argument("--no-mask-questions", action="store_true", help="Keep copyrighted question texts")
+    parser_export_anc.add_argument("--scrub-mri-json", action="store_true", help="Scrub identifying fields from MRI JSON sidecars")
+    parser_export_anc.add_argument("--scrub-group", action="append", metavar="GROUP", help="With --scrub-mri-json: only this field group (repeatable)")
     parser_export_anc.add_argument("--validation-mode", choices=["both", "bids", "prism", "ignore"], default="both",
                                    help="Validation that must pass before exporting (default: both)")
     parser_export_anc.add_argument("--convert-to-git-lfs", action="store_true", help="Convert the data to Git LFS")

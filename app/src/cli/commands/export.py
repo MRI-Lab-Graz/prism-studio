@@ -182,7 +182,8 @@ def cmd_export_anc(args) -> None:
     data = {"convert_to_git_lfs": bool(getattr(args, "convert_to_git_lfs", False)),
             "include_ci_examples": bool(getattr(args, "include_ci_examples", False)), "metadata": metadata,
             "anonymize": not getattr(args, "no_anonymize", False), "mask_questions": not getattr(args, "no_mask_questions", False),
-            "validation_mode": getattr(args, "validation_mode", "both")}
+            "validation_mode": getattr(args, "validation_mode", "both"),
+            "scrub_mri_json": bool(getattr(args, "scrub_mri_json", False)), "scrub_mri_json_groups": list(getattr(args, "scrub_group", None) or [])}
     try:
         project = _project_or_exit(args)
         with contextlib.redirect_stdout(sys.stderr):  # validation prints progress; --json must stay readable

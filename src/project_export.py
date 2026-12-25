@@ -280,7 +280,10 @@ def names_a_participant(content: Optional[bytes], source_file: Path, participant
     return bool(re.search(rf"(?<![A-Za-z0-9])(?:{pattern})(?![A-Za-z0-9])".encode(), content))
 
 
-def anonymize_folder(folder: Path, participant_mapping: Dict[str, str], *, mask_questions: bool) -> Dict[str, list[str]]:
+def anonymize_folder(
+    folder: Path, participant_mapping: Dict[str, str], *, mask_questions: bool,
+    scrub_mri_json: bool = False, scrub_mri_json_groups: Optional[Set[str]] = None,
+) -> Dict[str, list[str]]:
     """Turn an exported copy into a shareable one, in place; returns the files left out and those to check by hand."""
     folder = Path(folder)
     found: Dict[str, list[str]] = {"unanonymizable_files_skipped": [], "files_still_naming_participants": []}
@@ -291,7 +294,10 @@ def anonymize_folder(folder: Path, participant_mapping: Dict[str, str], *, mask_
                 path.unlink()
                 found["unanonymizable_files_skipped"].append(path.relative_to(folder).as_posix())
                 continue
-            content = shareable_bytes(path, participant_mapping, mask_questions=mask_questions)
+            content = shareable_bytes(
+                path, participant_mapping, mask_questions=mask_questions,
+                scrub_mri_json=scrub_mri_json, scrub_mri_json_groups=scrub_mri_json_groups,
+            )
             if names_a_participant(content, path, participant_mapping):
                 found["files_still_naming_participants"].append(
                     anonymize_filename(path.relative_to(folder).as_posix(), participant_mapping)  # its name from now on
@@ -306,23 +312,30 @@ def anonymize_folder(folder: Path, participant_mapping: Dict[str, str], *, mask_
     return {key: sorted(paths) for key, paths in found.items()}
 
 
-def make_copy_shareable(project_path: Path, copy: Path, *, anonymize: bool, mask_questions: bool) -> Dict[str, Any]:
+def make_copy_shareable(
+    project_path: Path, copy: Path, *, anonymize: bool, mask_questions: bool,
+    scrub_mri_json: bool = False, scrub_mri_json_groups: Optional[Set[str]] = None,
+) -> Dict[str, Any]:
     """Make an exported ``copy`` of a project fit for sharing, in place; a copy that fails half-way is removed."""
     from src.anonymizer import create_participant_mapping, project_mapping_path
 
-    strip_survey_dates_in_tree(copy)  # survey dates identify people
-    if not (anonymize or mask_questions):
-        return {}
     result: Dict[str, Any] = {}
     try:
+        strip_survey_dates_in_tree(copy)  # survey dates identify people
+        if not (anonymize or mask_questions or scrub_mri_json):
+            return {}
         mapping: Dict[str, str] = {}
         if anonymize and (participant_ids := collect_participant_ids(project_path)):
             mapping_file = project_mapping_path(project_path)
             mapping = create_participant_mapping(list(participant_ids), mapping_file, id_length=8)
             result["mapping_file"] = str(mapping_file)
-        return {**result, **anonymize_folder(copy, mapping, mask_questions=mask_questions)}
-    except Exception as exc:
+        return {**result, **anonymize_folder(
+            copy, mapping, mask_questions=mask_questions, scrub_mri_json=scrub_mri_json, scrub_mri_json_groups=scrub_mri_json_groups
+        )}
+    except BaseException as exc:  # also Ctrl+C: the copy still has real IDs
         remove_tree(copy, ignore_errors=True)
+        if not isinstance(exc, Exception):
+            raise
         raise ValueError(f"Could not anonymize the exported folder, so it was removed: {exc}") from exc
 
 

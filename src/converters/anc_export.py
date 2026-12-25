@@ -19,15 +19,10 @@ import shutil
 import logging
 from typing import Dict, Optional, Any, List
 from datetime import datetime
-import sys
 import yaml
 from urllib.parse import urlparse
 
-from src.project_export import is_private_file, leaves_project
-
-# Add parent directory to path for imports
-if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+from src.project_export import VERSION_CONTROL_METADATA_DIRS, is_private_file, leaves_project
 
 try:
     from src.readme_generator import ReadmeGenerator
@@ -137,6 +132,7 @@ class ANCExporter:
             for n in names
             if leaves_project(Path(folder) / n, self.dataset_path)
             or is_private_file((*rel, n))
+            or n in VERSION_CONTROL_METADATA_DIRS  # a nested dataset's history still has the real IDs
         ]
 
     def _copy_dataset_structure(self, leave_out: tuple[str, ...] = ()):

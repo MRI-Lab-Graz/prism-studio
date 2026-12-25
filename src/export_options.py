@@ -373,22 +373,28 @@ def run_anc_export(project_path, data: dict) -> dict:
             copy_data=True,
             leave_out=leave_out,
         )
-    except shutil.Error as exc:
+    except (shutil.Error, FileNotFoundError) as exc:
         remove_tree(target, ignore_errors=True)
-        absent = [Path(source).relative_to(project).as_posix() for source, *_ in exc.args[0] if not Path(source).exists()]
+        sources = [exc.filename] if isinstance(exc, FileNotFoundError) else [source for source, *_ in exc.args[0]]
+        absent = [path.relative_to(project).as_posix() for path in map(Path, filter(None, sources))
+                  if path.is_relative_to(project) and not path.exists()]
         if not absent:
             raise
         raise ValueError(
             f"{len(absent)} file(s) are not on this computer, for example {absent[0]}. "
             "Run 'datalad get -r .' in the project folder, then export again."
         ) from exc
-    except Exception:
+    except BaseException:  # also Ctrl+C
         remove_tree(target, ignore_errors=True)  # a half-finished copy still has the real IDs
         raise
     shared = make_copy_shareable(
-        project, result_path, anonymize=anonymize, mask_questions=bool(data.get("mask_questions", True))
+        project, result_path, anonymize=anonymize, mask_questions=bool(data.get("mask_questions", True)),
+        scrub_mri_json=bool(data.get("scrub_mri_json", False)),
+        scrub_mri_json_groups=normalize_scrub_group_ids(data.get("scrub_mri_json_groups")),
     )
     notes = anonymization_notes(shared)
+    if faces := build_export_defacing_warning(project):
+        notes.append(faces["message"])
     if leave_out and (project / "sourcedata").exists():
         notes.insert(0, "sourcedata/ was left out: raw data cannot be anonymized.")
     left_out = find_code_map_files(project)

@@ -81,12 +81,13 @@ class _FakeANC:
 def test_the_anc_command_and_studios_route_run_the_same_export(project, capsys):
     import src.cli.commands.export as export_commands
 
-    args = SimpleNamespace(project=str(project), convert_to_git_lfs=True, include_ci_examples=False, metadata=["DATASET_NAME=My Study", "CONTACT_EMAIL=a@b.c"], json=True, no_anonymize=True, no_mask_questions=False, validation_mode="ignore")
+    args = SimpleNamespace(project=str(project), convert_to_git_lfs=True, include_ci_examples=False, metadata=["DATASET_NAME=My Study", "CONTACT_EMAIL=a@b.c"], json=True, no_anonymize=True, no_mask_questions=False, validation_mode="ignore", scrub_mri_json=True, scrub_group=["patient_subject"])
     with patch("src.converters.anc_export.ANCExporter", _FakeANC):
         export_commands.cmd_export_anc(args)
         cli = json.loads(capsys.readouterr().out)
         studio = _client().post("/api/projects/anc-export", json={
             "project_path": str(project), "convert_to_git_lfs": True, "include_ci_examples": False, "anonymize": False, "mask_questions": True, "validation_mode": "ignore",
+            "scrub_mri_json": True, "scrub_mri_json_groups": ["patient_subject"],
             "metadata": {"DATASET_NAME": "My Study", "CONTACT_EMAIL": "a@b.c"},
         }).get_json()
     first, second = _FakeANC.calls[:2], _FakeANC.calls[2:4]

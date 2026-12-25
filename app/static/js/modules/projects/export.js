@@ -461,6 +461,12 @@ function renderDefacingTable(reportDiv, counts, report) {
     reportDiv.style.display = 'block';
 }
 
+/** Template and ANC export are one request: no percentage to show and nothing to cancel. */
+function setProgressControlsVisible(visible) {
+    getById('exportCancelBtn')?.classList.toggle('d-none', !visible);
+    getById('exportProgressBar')?.parentElement.classList.toggle('d-none', !visible);
+}
+
 function exportNotesHtml(result) {
     const notes = Array.isArray(result.notes) ? result.notes : [];
     return notes.length
@@ -2013,6 +2019,7 @@ async function handleTemplateExport(e) {
     const statusText = getById('exportStatusText');
 
     if (progressDiv) show(progressDiv);
+    setProgressControlsVisible(false);
     if (resultDiv) hide(resultDiv);
     if (statusText) statusText.textContent = getExportValidationStatusText(getSelectedExportValidationMode());
 
@@ -2057,6 +2064,7 @@ async function handleTemplateExport(e) {
             `);
         }
     } finally {
+        setProgressControlsVisible(true);
         setButtonLoading(btn, false, null, originalText);
     }
 }
@@ -2626,6 +2634,7 @@ async function handleAndExport(e) {
     const statusText = getById('exportStatusText');
 
     if (progressDiv) show(progressDiv);
+    setProgressControlsVisible(false);
     if (resultDiv) hide(resultDiv);
     if (statusText) statusText.textContent = getExportValidationStatusText(getSelectedExportValidationMode());
 
@@ -2633,6 +2642,8 @@ async function handleAndExport(e) {
         project_path: currentProjectPath,
         anonymize: getById('exportAnonymize')?.checked || false,
         mask_questions: getById('exportMaskQuestions')?.checked || false,
+        scrub_mri_json: getById('exportScrubMriJson')?.checked || false,
+        scrub_mri_json_groups: getSelectedMriScrubGroups(),
         validation_mode: getSelectedExportValidationMode(),
         convert_to_git_lfs: getById('ancConvertGitLfs')?.checked || false,
         include_ci_examples: getById('ancIncludeCiExamples')?.checked || false
@@ -2727,6 +2738,7 @@ async function handleAndExport(e) {
             `;
         }
     } finally {
+        setProgressControlsVisible(true);
         setButtonLoading(btn, false, null, originalText);
     }
 }

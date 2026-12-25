@@ -72,7 +72,9 @@ portal (`upload.anc.plus.ac.at`), which the section links to. Two options in the
 Participant IDs are randomized and question texts masked, as in the other exports, and `sourcedata/` is left out. Clear
 the check boxes above (`--no-anonymize`, `--no-mask-questions`) to keep the real IDs with `sourcedata/`, or the texts.
 The result lists files to check by hand. Each run writes to a new folder. The validation mode applies
-(`--validation-mode`): errors stop the export. The output folder and the content filters do not. In a DataLad project, get all files first
+(`--validation-mode`): errors stop the export. MRI sidecar scrubbing applies too
+(`--scrub-mri-json`, `--scrub-group`). The output folder and the content filters do not. Scans are not defaced: the
+result warns about scans that still need it. In a DataLad project, get all files first
 (`datalad get -r .`).
 
 ## Back up to a server (rsync)

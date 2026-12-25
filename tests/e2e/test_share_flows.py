@@ -103,7 +103,13 @@ def test_the_anc_button_validates_first_and_writes_an_anonymized_folder_next_to_
         app_page.locator('[data-bs-target="#exportSection"]').click()
     app_page.locator('[data-bs-target="#ancExportCollapse"]').click()
     app_page.get_by_label("Convert to Git LFS").check()
+    held = []
+    app_page.route("**/api/projects/anc-export", lambda route: held.append(route))
     app_page.get_by_role("button", name="Export for ANC").click()
+    expect(app_page.locator("#exportStatusText")).to_be_visible()
+    expect(app_page.locator("#exportCancelBtn")).to_be_hidden()  # this export cannot be cancelled
+    held[0].continue_()
+    app_page.unroute("**/api/projects/anc-export")
     expect(app_page.locator("#exportResult")).to_contain_text("Export blocked: validation found", timeout=30000)
     assert not (project.parent / "study_anc_export").exists()
 
