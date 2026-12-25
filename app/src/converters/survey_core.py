@@ -535,20 +535,7 @@ def _filter_rows_by_selected_session(
         print(
             f"[PRISM INFO] Filtered {rows_before_filter} rows → {len(df)} rows for session '{session}'"
         )
-    elif (
-        res_ses_col
-        and not session
-        and detected_sessions
-        and duplicate_handling == "error"
-    ):
-        first_session = detected_sessions[0]
-        df_filtered = df[df[res_ses_col].astype(str).str.strip() == first_session]
-        if len(df_filtered) > 0:
-            df = df_filtered
-            print(
-                f"[PRISM INFO] Auto-filtering to first session '{first_session}' for preview ({rows_before_filter} rows → {len(df)} rows)"
-            )
-    elif session == "all" and res_ses_col:
+    elif res_ses_col:
         print(f"[PRISM INFO] Processing all sessions from '{res_ses_col}'")
 
     return df

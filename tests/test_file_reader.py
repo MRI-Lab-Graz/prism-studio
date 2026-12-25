@@ -452,3 +452,19 @@ def test_an_empty_first_excel_sheet_names_the_other_sheets(tmp_path):
 
     with pytest.raises(ValueError, match="Notes.*empty.*Data"):
         read_tabular_file(f)
+
+
+def test_a_trailing_delimiter_does_not_shift_the_columns(tmp_path):
+    """pandas would take the first column as an index: answers became participant IDs."""
+    f = tmp_path / "data.csv"
+    f.write_text("participant_id,A,B\nsub-001,0,1,\nsub-002,1,0,\n", encoding="utf-8")
+
+    assert read_tabular_file(f).df.to_dict("list") == {"participant_id": ["sub-001", "sub-002"], "A": ["0", "1"], "B": ["1", "0"]}
+
+
+def test_rows_with_more_values_than_the_header_are_refused(tmp_path):
+    f = tmp_path / "data.csv"
+    f.write_text("participant_id,A,B\nsub-001,0,1,9\nsub-002,1,0,9\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="more cells than the header"):
+        read_tabular_file(f)

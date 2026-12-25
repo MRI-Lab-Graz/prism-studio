@@ -1410,6 +1410,7 @@ def test_project_folder_export_route_uses_project_manager_and_output_folder(tmp_
                 json={
                     "project_path": str(project_dir),
                     "output_folder": str(out_dir),
+                    "validation_mode": "ignore",
                 },
             )
 
@@ -1421,6 +1422,8 @@ def test_project_folder_export_route_uses_project_manager_and_output_folder(tmp_
     mock_export.assert_called_once_with(
         project_dir,
         output_root=str(out_dir),
+        anonymize=True,
+        mask_questions=True,
     )
 
 
@@ -1449,6 +1452,7 @@ def test_project_git_lfs_export_route_uses_project_manager_and_output_folder(tmp
                 json={
                     "project_path": str(project_dir),
                     "output_folder": str(out_dir),
+                    "validation_mode": "ignore",
                 },
             )
 
@@ -1460,6 +1464,8 @@ def test_project_git_lfs_export_route_uses_project_manager_and_output_folder(tmp
     mock_export.assert_called_once_with(
         project_dir,
         output_root=str(out_dir),
+        anonymize=True,
+        mask_questions=True,
         init_git_lfs_repo=True,
     )
 
@@ -1481,6 +1487,7 @@ def test_project_git_lfs_export_route_forwards_init_repo_false(tmp_path):
                 json={
                     "project_path": str(project_dir),
                     "init_git_lfs_repo": False,
+                    "validation_mode": "ignore",
                 },
             )
 
@@ -1488,6 +1495,8 @@ def test_project_git_lfs_export_route_forwards_init_repo_false(tmp_path):
     mock_export.assert_called_once_with(
         project_dir,
         output_root=None,
+        anonymize=True,
+        mask_questions=True,
         init_git_lfs_repo=False,
     )
 
@@ -1516,6 +1525,7 @@ def test_project_folder_export_route_forwards_scope_filters(tmp_path):
                 json={
                     "project_path": str(project_dir),
                     "output_folder": str(out_dir),
+                    "validation_mode": "ignore",
                     "include_derivatives": False,
                     "include_sourcedata": True,
                     "include_code": True,
@@ -1534,6 +1544,8 @@ def test_project_folder_export_route_forwards_scope_filters(tmp_path):
     mock_export.assert_called_once_with(
         project_dir,
         output_root=str(out_dir),
+        anonymize=True,
+        mask_questions=True,
         include_derivatives=False,
         include_sourcedata=True,
         include_code=True,
@@ -1570,6 +1582,7 @@ def test_project_folder_export_route_forwards_mri_scrub_options(tmp_path):
                 json={
                     "project_path": str(project_dir),
                     "output_folder": str(out_dir),
+                    "validation_mode": "ignore",
                     "scrub_mri_json": True,
                     "scrub_mri_json_groups": ["scanner_site", "timestamps"],
                 },
@@ -1581,6 +1594,8 @@ def test_project_folder_export_route_forwards_mri_scrub_options(tmp_path):
     mock_export.assert_called_once_with(
         project_dir,
         output_root=str(out_dir),
+        anonymize=True,
+        mask_questions=True,
         scrub_mri_json=True,
         scrub_mri_json_groups={"scanner_site", "timestamps"},
     )
@@ -1610,6 +1625,7 @@ def test_project_folder_export_route_forwards_subject_scope_filter(tmp_path):
                 json={
                     "project_path": str(project_dir),
                     "output_folder": str(out_dir),
+                    "validation_mode": "ignore",
                     "exclude_subjects": ["sub-002", ""],
                 },
             )
@@ -1620,6 +1636,8 @@ def test_project_folder_export_route_forwards_subject_scope_filter(tmp_path):
     mock_export.assert_called_once_with(
         project_dir,
         output_root=str(out_dir),
+        anonymize=True,
+        mask_questions=True,
         exclude_subjects={"sub-002"},
         include_derivatives=True,
         include_sourcedata=False,
@@ -1752,151 +1770,6 @@ def test_project_annex_availability_route_forwards_subject_scope_filter(tmp_path
         exclude_acq=None,
         exclude_tasks=None,
     )
-
-
-def test_openminds_get_tasks_returns_sorted_task_names(tmp_path):
-    app = _build_app()
-
-    project_dir = tmp_path / "study"
-    project_dir.mkdir(parents=True, exist_ok=True)
-    (project_dir / "project.json").write_text(
-        '{"TaskDefinitions": {"rest": {}, "nback": {}}}', encoding="utf-8"
-    )
-
-    with app.test_client() as client:
-        response = client.get(
-            "/api/projects/openminds-tasks",
-            query_string={"project_path": str(project_dir)},
-        )
-
-    assert response.status_code == 200
-    payload = response.get_json() or {}
-    assert payload.get("success") is True
-    assert payload.get("tasks") == ["nback", "rest"]
-
-
-def test_openminds_get_tasks_returns_empty_list_without_project_json(tmp_path):
-    app = _build_app()
-
-    project_dir = tmp_path / "study"
-    project_dir.mkdir(parents=True, exist_ok=True)
-
-    with app.test_client() as client:
-        response = client.get(
-            "/api/projects/openminds-tasks",
-            query_string={"project_path": str(project_dir)},
-        )
-
-    assert response.status_code == 200
-    payload = response.get_json() or {}
-    assert payload.get("success") is True
-    assert payload.get("tasks") == []
-
-
-def test_openminds_get_tasks_rejects_invalid_project_path():
-    app = _build_app()
-
-    with app.test_client() as client:
-        response = client.get(
-            "/api/projects/openminds-tasks",
-            query_string={"project_path": "/does/not/exist"},
-        )
-
-    assert response.status_code == 400
-    payload = response.get_json() or {}
-    assert payload.get("success") is False
-
-
-def test_openminds_export_reports_missing_cli_with_actionable_error(tmp_path):
-    app = _build_app()
-
-    project_dir = tmp_path / "study"
-    project_dir.mkdir(parents=True, exist_ok=True)
-    (project_dir / "project.json").write_text("{}", encoding="utf-8")
-
-    # Force both the direct venv-bin-dir lookup and the PATH fallback to miss,
-    # regardless of whether bids2openminds happens to be installed in the
-    # environment running this test suite.
-    with patch("pathlib.Path.is_file", return_value=False), patch(
-        "shutil.which",
-        return_value=None,
-    ):
-        with app.test_client() as client:
-            response = client.post(
-                "/api/projects/openminds-export",
-                json={"project_path": str(project_dir)},
-            )
-
-    assert response.status_code == 500
-    payload = response.get_json() or {}
-    assert payload.get("success") is False
-    assert "bids2openminds" in payload.get("error", "")
-    assert "pip install" in payload.get("error", "")
-
-
-def test_openminds_export_runs_bids2openminds_and_reports_success(tmp_path):
-    app = _build_app()
-
-    project_dir = tmp_path / "study"
-    project_dir.mkdir(parents=True, exist_ok=True)
-    (project_dir / "project.json").write_text("{}", encoding="utf-8")
-
-    def fake_run(cmd, **kwargs):
-        # bids2openminds writes its output file as a side effect of running.
-        output_path = Path(cmd[cmd.index("-o") + 1])
-        output_path.write_text("{}", encoding="utf-8")
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-    with patch(
-        "shutil.which",
-        return_value="/usr/bin/bids2openminds",
-    ), patch(
-        "subprocess.run",
-        side_effect=fake_run,
-    ):
-        with app.test_client() as client:
-            response = client.post(
-                "/api/projects/openminds-export",
-                json={
-                    "project_path": str(project_dir),
-                    "single_file": True,
-                    "include_empty": False,
-                },
-            )
-
-    assert response.status_code == 200
-    payload = response.get_json() or {}
-    assert payload.get("success") is True
-    assert payload.get("output_path", "").endswith("_openminds.jsonld")
-    assert Path(payload["output_path"]).exists()
-
-
-def test_openminds_export_reports_bids2openminds_failure(tmp_path):
-    app = _build_app()
-
-    project_dir = tmp_path / "study"
-    project_dir.mkdir(parents=True, exist_ok=True)
-    (project_dir / "project.json").write_text("{}", encoding="utf-8")
-
-    with patch(
-        "shutil.which",
-        return_value="/usr/bin/bids2openminds",
-    ), patch(
-        "subprocess.run",
-        return_value=SimpleNamespace(
-            returncode=1, stdout="", stderr="conversion failed: unsupported BIDS layout"
-        ),
-    ):
-        with app.test_client() as client:
-            response = client.post(
-                "/api/projects/openminds-export",
-                json={"project_path": str(project_dir)},
-            )
-
-    assert response.status_code == 500
-    payload = response.get_json() or {}
-    assert payload.get("success") is False
-    assert "conversion failed" in payload.get("error", "")
 
 
 def test_an_impossible_output_folder_ends_the_job_with_an_error(tmp_path):

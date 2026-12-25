@@ -13,8 +13,12 @@ _LINK_HELP = "Link the new term to an external vocabulary as VOCABULARY=URL, for
 def add_export_filter_flags(parser) -> None:
     """The export's scope flags (what comes along, what is left out); the export commands share them."""
     parser.add_argument("--include-sourcedata", action="store_true", help="Also export sourcedata/")
-    parser.add_argument("--no-derivatives", action="store_true", help="Leave out derivatives/")
-    parser.add_argument("--no-code", action="store_true", help="Leave out code/")
+    parser.add_argument("--include-derivatives", action="store_true", help="Also export derivatives/")
+    parser.add_argument("--include-code", action="store_true", help="Also export code/")
+    # the default since 2026-12; accepted so that existing scripts keep working
+    parser.add_argument("--no-derivatives", dest="include_derivatives", action="store_false", help=argparse.SUPPRESS)
+    parser.add_argument("--no-code", dest="include_code", action="store_false", help=argparse.SUPPRESS)
+    parser.set_defaults(include_derivatives=False, include_code=False)
     parser.add_argument("--include-analysis", action="store_true", help="Also export the analysis folder")
     parser.add_argument("--exclude-subject", action="append", metavar="SUB", help="Leave out a subject (repeatable)")
     parser.add_argument("--where", action="append", metavar="TERM", help="Export only these subjects, by a participants.tsv column: column=value[,value], or column<number (<=, >, >=) for a number column; quote it. Repeatable; all terms must match")
@@ -613,21 +617,17 @@ def build_prism_tools_parsers(
 
     parser_export_anc = export_subparsers.add_parser("anc", help="Export to the ANC (Austrian NeuroCloud) layout")
     parser_export_anc.add_argument("--project", required=True, help="Project root or project.json path")
+    parser_export_anc.add_argument("--no-anonymize", action="store_true", help="Keep the real participant IDs, and sourcedata/")
+    parser_export_anc.add_argument("--no-mask-questions", action="store_true", help="Keep copyrighted question texts")
+    parser_export_anc.add_argument("--scrub-mri-json", action="store_true", help="Scrub identifying fields from MRI JSON sidecars")
+    parser_export_anc.add_argument("--scrub-group", action="append", metavar="GROUP", help="With --scrub-mri-json: only this field group (repeatable)")
+    parser_export_anc.add_argument("--validation-mode", choices=["both", "bids", "prism", "ignore"], default="both",
+                                   help="Validation that must pass before exporting (default: both)")
     parser_export_anc.add_argument("--convert-to-git-lfs", action="store_true", help="Convert the data to Git LFS")
     parser_export_anc.add_argument("--include-ci-examples", action="store_true", help="Add CI example files")
     parser_export_anc.add_argument("--metadata", action="append", metavar="KEY=VALUE",
                                    help="README/CITATION fields, e.g. DATASET_NAME, CONTACT_EMAIL, AUTHOR_GIVEN_NAME, AUTHOR_FAMILY_NAME, DATASET_ABSTRACT (repeatable)")
     parser_export_anc.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
-
-    parser_export_openminds = export_subparsers.add_parser("openminds", help="Export to openMINDS metadata (bids2openminds)")
-    parser_export_openminds.add_argument("--project", required=True, help="Project root or project.json path")
-    parser_export_openminds.add_argument("--multiple-files", action="store_true", help="One file per node instead of a single .jsonld")
-    parser_export_openminds.add_argument("--include-empty", action="store_true", help="Keep empty properties")
-    parser_export_openminds.add_argument("--protocol-description", action="append", metavar="TASK=TEXT", help="Description of a behavioral protocol (repeatable)")
-    parser_export_openminds.add_argument("--ethics-category", default=None, help="Ethics assessment, written to a supplements file")
-    parser_export_openminds.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
-    parser_export_openminds_tasks = export_subparsers.add_parser("openminds-tasks", help="The project's task names for the openMINDS form (JSON)")
-    parser_export_openminds_tasks.add_argument("--project", required=True, help="Project root or project.json path")
 
     parser_rawdata = subparsers.add_parser(
         "rawdata", help="Close or reopen the rawdata of a project (RawData in project.json)"
@@ -1561,6 +1561,9 @@ def build_prism_tools_parsers(
         help="Combine all matched recipes into one output file",
     )
     parser_deriv_surveys.add_argument(
+        "--force", action="store_true", help="Replace results of an earlier run (without it, the command stops)"
+    )
+    parser_deriv_surveys.add_argument(
         "--no-recipe-prefix",
         dest="include_recipe_prefix",
         action="store_false",
@@ -1673,6 +1676,9 @@ def build_prism_tools_parsers(
         "--merge-all",
         action="store_true",
         help="Combine all matched recipes into one output file",
+    )
+    parser_deriv_biometrics.add_argument(
+        "--force", action="store_true", help="Replace results of an earlier run (without it, the command stops)"
     )
     parser_deriv_biometrics.add_argument(
         "--no-recipe-prefix",
@@ -2053,6 +2059,15 @@ def build_prism_tools_parsers(
         "(e.g. 003)",
     )
     parser_dataset_rename_subjects.add_argument(
+        "--add-text", default=None, help="Text to add to every affected subject ID (with --mode example_keep)"
+    )
+    parser_dataset_rename_subjects.add_argument(
+        "--add-position",
+        choices=["prepend", "append"],
+        default=None,
+        help="Where --add-text goes (default: prepend)",
+    )
+    parser_dataset_rename_subjects.add_argument(
         "--allow-many-to-one",
         action="store_true",
         help="Allow multiple source subject IDs to map to one target ID (safe merge only)",
@@ -2240,7 +2255,7 @@ def build_prism_tools_parsers(
     )
     parser_anonymize.add_argument(
         "--mapping",
-        help="Path to save/load the ID mapping file (default: <output>/code/anonymization_map.json)",
+        help="Path to save/load the ID mapping file (default: code/anonymization_map.json of the project itself, never in the output)",
     )
     parser_anonymize.add_argument(
         "--id-length",
@@ -2256,7 +2271,7 @@ def build_prism_tools_parsers(
     parser_anonymize.add_argument(
         "--force",
         action="store_true",
-        help="Force creation of new mapping even if one exists",
+        help="No effect (kept for existing scripts): a pseudonym once given stays, new participants are added",
     )
     parser_anonymize.add_argument(
         "--mask-questions",

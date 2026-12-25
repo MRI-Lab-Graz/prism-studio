@@ -559,3 +559,105 @@ def test_anc_export_leaves_out_links_that_leave_the_dataset(tmp_path):
 
     assert not (tmp_path / "out" / "code" / "notes.txt").exists()
     assert not (tmp_path / "out" / "notes.txt").exists()
+
+
+def _study(tmp_path):
+    ds = tmp_path / "study"
+    (ds / "sub-001").mkdir(parents=True)
+    (ds / "sourcedata").mkdir()
+    (ds / "sourcedata" / "raw.csv").write_text("name,code\nMueller,sub-001\n", encoding="utf-8")
+    (ds / "dataset_description.json").write_text('{"Name": "S", "BIDSVersion": "1.9.0"}', encoding="utf-8")
+    (ds / "participants.tsv").write_text("participant_id\tage\nsub-001\t30\n", encoding="utf-8")
+    (ds / "sub-001" / "sub-001_task-x_survey.tsv").write_text("v\tSurveyStartDate\n1\t2026-01-02\n", encoding="utf-8")
+    (ds / "task-x_survey.json").write_text('{"v": {"Description": "Secret question"}}', encoding="utf-8")
+    return ds
+
+
+def _contents(result):
+    root = Path(result["output_path"])
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def test_the_anc_export_anonymizes_by_default(tmp_path):
+    from src.export_options import run_anc_export
+
+    result = run_anc_export(_study(tmp_path), {"validation_mode": "ignore"})
+    everything = b"".join(name.encode() + data for name, data in _contents(result).items())
+    assert not [s for s in (b"sub-001", b"Mueller", b"Secret question", b"2026-01-02") if s in everything]
+    assert any("sourcedata" in note for note in result["notes"])
+
+
+def test_the_real_ids_stay_in_the_anc_export_only_when_asked_and_a_rerun_never_mixes_the_two(tmp_path):
+    from src.export_options import run_anc_export
+
+    ds = _study(tmp_path)
+    real = run_anc_export(ds, {"anonymize": False, "mask_questions": False, "validation_mode": "ignore"})
+    assert "sub-001/sub-001_task-x_survey.tsv" in _contents(real) and "sourcedata/raw.csv" in _contents(real)
+    again = run_anc_export(ds, {"validation_mode": "ignore"})
+    assert again["output_path"] != real["output_path"]
+    assert not [name for name in _contents(again) if "sub-001" in name]
+
+
+def test_an_anc_export_that_fails_half_way_leaves_no_copy_with_real_ids(tmp_path, monkeypatch):
+    from src.export_options import run_anc_export
+
+    def broken(self, *args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ANCExporter, "_generate_bids_validator_config", broken)
+    ds = _study(tmp_path)
+    with pytest.raises(OSError, match="disk full"):
+        run_anc_export(ds, {"validation_mode": "ignore"})
+    assert [p.name for p in tmp_path.iterdir()] == ["study"]
+
+
+@pytest.mark.parametrize("name", ["sub-001/sub-001_T1w.nii.gz", "manual.pdf"])
+def test_the_anc_export_names_files_that_are_not_downloaded(tmp_path, name):
+    from src.export_options import run_anc_export
+
+    ds = _study(tmp_path)
+    try:
+        (ds / name).symlink_to(ds / ".git/annex/objects/missing")
+    except OSError:
+        pytest.skip("no symlinks here")
+    with pytest.raises(ValueError, match=f"{name}.*datalad get"):
+        run_anc_export(ds, {"validation_mode": "ignore"})
+
+
+def test_the_anc_export_leaves_out_nested_git_history(tmp_path):
+    from src.export_options import run_anc_export
+
+    ds = _study(tmp_path)
+    (ds / "derivatives" / "prep" / ".git").mkdir(parents=True)
+    (ds / "derivatives" / "prep" / ".git" / "packed").write_bytes(b"\0history of sub-001")
+    (ds / "derivatives" / "prep" / "scores.tsv").write_text("v\n1\n", encoding="utf-8")
+    names = _contents(run_anc_export(ds, {"validation_mode": "ignore"}))
+    assert "derivatives/prep/scores.tsv" in names and not [name for name in names if "/.git/" in name]
+
+
+def test_the_anc_export_scrubs_mri_sidecars_when_asked_and_warns_about_faces(tmp_path):
+    from src.export_options import run_anc_export
+
+    ds = _study(tmp_path)
+    (ds / "sub-001" / "anat").mkdir()
+    (ds / "sub-001" / "anat" / "sub-001_T1w.json").write_text('{"PatientName": "Mueller", "EchoTime": 1}', encoding="utf-8")
+    (ds / "sub-001" / "anat" / "sub-001_T1w.nii.gz").write_bytes(b"scan")
+    result = run_anc_export(ds, {"validation_mode": "ignore", "scrub_mri_json": True})
+    sidecar = next(data for name, data in _contents(result).items() if name.endswith("T1w.json"))
+    assert b"EchoTime" in sidecar and b"Mueller" not in sidecar
+    assert any("not defaced" in note for note in result["notes"])
+
+
+@pytest.mark.parametrize("step", ["strip_survey_dates_in_tree", "anonymize_folder"])
+def test_an_interrupted_anc_export_leaves_no_copy_with_real_ids(tmp_path, monkeypatch, step):
+    from src import project_export
+    from src.export_options import run_anc_export
+
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(project_export, step, interrupted)
+    ds = _study(tmp_path)
+    with pytest.raises(KeyboardInterrupt):
+        run_anc_export(ds, {"validation_mode": "ignore"})
+    assert [p.name for p in tmp_path.iterdir()] == ["study"]

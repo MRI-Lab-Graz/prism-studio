@@ -153,3 +153,21 @@ def test_write_participants_outputs_raises_on_conversion_failure():
                 existing_files=[],
                 log_msg=lambda level, message: None,
             )
+
+
+def test_the_command_and_studio_describe_participant_columns_the_same(tmp_path):
+    import json
+    import sys
+    from pathlib import Path
+
+    from src.cli.commands.participants import cmd_participants_convert
+    from src.cli.parser import build_prism_tools_parsers
+
+    (tmp_path / "project.json").write_text("{}", encoding="utf-8")
+    source = tmp_path / "people.csv"
+    source.write_text("participant_id,age,hand\nsub-1,20,R\n", encoding="utf-8")
+    parser, _ = build_prism_tools_parsers(Path(__file__).resolve().parents[1] / "app")
+    cmd_participants_convert(parser.parse_args(["participants", "convert", "--input", str(source), "--project", str(tmp_path)]))
+    described = json.loads((tmp_path / "participants.json").read_text(encoding="utf-8"))
+    assert described["participant_id"]["Description"] == "Participant identifier (sub-<label>)"
+    assert described["age"]["Description"] == "Age of participant"

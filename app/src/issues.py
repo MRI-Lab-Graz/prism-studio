@@ -668,7 +668,7 @@ def issues_to_dict(issues: List[Issue]) -> List[Dict[str, Any]]:
     return [issue.to_dict() for issue in issues]
 
 
-def tuple_to_issue(t: tuple, default_code: str = "PRISM901") -> Issue:
+def tuple_to_issue(t: tuple, default_code: str = "PRISM999") -> Issue:
     """
     Convert a legacy (severity, message[, path]) tuple to an Issue.
 

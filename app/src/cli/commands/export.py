@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from pathlib import Path
 
@@ -17,7 +18,6 @@ from src.export_options import (
     apply_where,
 )
 from src.cli.services.export_args import export_data_from_args
-from src.code_maps import left_out_message
 
 
 def cmd_export_project(args) -> None:
@@ -67,16 +67,12 @@ def cmd_export_folder(args) -> None:
         print(f"Error: {result.get('error') or 'folder export failed'}")
         sys.exit(1)
     print(f"✅ Exported to {result.get('output_path') or result.get('output_root') or args.output_folder or 'the default folder'}")
-    _print_left_out(result)
+    _print_notes(result)
 
 
-def _print_left_out(result: dict) -> None:
-    if result.get("outside_links_left_out"):
-        from src.project_export import outside_links_message
-
-        print(outside_links_message(result["outside_links_left_out"]))
-    if result.get("code_maps_left_out"):
-        print(left_out_message(result["code_maps_left_out"]))
+def _print_notes(result: dict) -> None:
+    for note in result.get("notes") or []:
+        print(note)
 
 
 def _project_or_exit(args) -> Path:
@@ -104,8 +100,9 @@ def _print_result(result: dict, args, done: str) -> None:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
     elif result.get("success"):
         print(f"✅ {done}")
-    if not result.get("success"):
+    else:
         print(f"Error: {result.get('error') or 'failed'}")
+    if not result.get("success"):
         sys.exit(1)
 
 
@@ -114,7 +111,7 @@ def cmd_export_git_lfs(args) -> None:
     result = run_git_lfs_export(project := _project_or_exit(args), _export_data(project, args))
     _print_result(result, args, f"Exported to {result.get('output_path') or result.get('output_root') or 'the default folder'}")
     if not getattr(args, "json", False):
-        _print_left_out(result)
+        _print_notes(result)
 
 
 def cmd_export_annex_availability(args) -> None:
@@ -183,45 +180,17 @@ def cmd_export_anc(args) -> None:
         if key.strip():
             metadata[key.strip()] = value.strip()
     data = {"convert_to_git_lfs": bool(getattr(args, "convert_to_git_lfs", False)),
-            "include_ci_examples": bool(getattr(args, "include_ci_examples", False)), "metadata": metadata}
+            "include_ci_examples": bool(getattr(args, "include_ci_examples", False)), "metadata": metadata,
+            "anonymize": not getattr(args, "no_anonymize", False), "mask_questions": not getattr(args, "no_mask_questions", False),
+            "validation_mode": getattr(args, "validation_mode", "both"),
+            "scrub_mri_json": bool(getattr(args, "scrub_mri_json", False)), "scrub_mri_json_groups": list(getattr(args, "scrub_group", None) or [])}
     try:
-        result = run_anc_export(_project_or_exit(args), data)
+        project = _project_or_exit(args)
+        with contextlib.redirect_stdout(sys.stderr):  # validation prints progress; --json must stay readable
+            result = run_anc_export(project, data)
     except Exception as exc:  # noqa: BLE001
         print(f"Error: {exc}")
         sys.exit(1)
-    if getattr(args, "json", False):
-        _emit(result)
-    else:
-        print(f"✅ {result['message']}: {result['output_path']}")
-
-
-def cmd_export_openminds(args) -> None:
-    """Export to openMINDS metadata with bids2openminds (protocol descriptions as NAME=TEXT)."""
-    from src.export_openminds import OpenMindsError, run_openminds_export
-
-    descriptions = {}
-    for item in getattr(args, "protocol_description", None) or []:
-        name, _, text = str(item).partition("=")
-        if name.strip():
-            descriptions[name.strip()] = text
-    data = {
-        "single_file": not getattr(args, "multiple_files", False),
-        "include_empty": bool(getattr(args, "include_empty", False)),
-        "supplements": {"protocol_descriptions": descriptions, "ethics_category": getattr(args, "ethics_category", None) or ""},
-    }
-    try:
-        result = run_openminds_export(_project_or_exit(args), data)
-    except OpenMindsError as exc:
-        print(f"Error: {exc}")
-        sys.exit(1)
-    if getattr(args, "json", False):
-        _emit(result)
-    else:
-        print(f"✅ {result['message']}: {result['output_path']}")
-
-
-def cmd_export_openminds_tasks(args) -> None:
-    """The project's task names (what the openMINDS pre-flight form lists)."""
-    from src.export_openminds import openminds_tasks
-
-    _emit({"success": True, "tasks": openminds_tasks(_project_or_exit(args))})
+    _print_result(result, args, f"{result.get('message')}: {result.get('output_path')}")
+    if not getattr(args, "json", False):
+        _print_notes(result)

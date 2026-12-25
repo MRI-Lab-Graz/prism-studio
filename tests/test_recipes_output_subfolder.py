@@ -1474,3 +1474,24 @@ class TestMissingExportPolicy:
         rows = list(csv.DictReader(csv_file.open(encoding="utf-8")))
         assert len(rows) == 1
         assert rows[0]["Total"] == "-99.0"
+
+
+def test_the_command_asks_before_it_replaces_existing_results(tmp_path, capsys):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+    from src.cli.commands.recipes import cmd_recipes_surveys
+    from src.cli.parser import build_prism_tools_parsers
+
+    project_root, recipe_dir = _setup_minimal_project(tmp_path)
+    parser, _ = build_prism_tools_parsers(Path(__file__).resolve().parents[1] / "app")
+    base = ["recipes", "surveys", "--prism", str(project_root), "--recipes", str(recipe_dir), "--format", "csv"]
+    cmd_recipes_surveys(parser.parse_args(base))
+    result = next((project_root / "derivatives" / "survey" / "long_en").glob("*[!k].csv"))
+    result.write_text("my edit", encoding="utf-8")
+
+    with pytest.raises(SystemExit):
+        cmd_recipes_surveys(parser.parse_args(base))
+    assert result.read_text(encoding="utf-8") == "my edit" and "--force" in capsys.readouterr().out
+    cmd_recipes_surveys(parser.parse_args([*base, "--force"]))
+    assert result.read_text(encoding="utf-8") != "my edit"

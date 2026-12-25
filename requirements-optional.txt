@@ -4,10 +4,6 @@
 # Neuroimaging tooling
 Nibabel
 
-# Optional export formats
-# openMINDS metadata export (BIDS → openMINDS schema)
-bids2openminds
-
 # HED (Hierarchical Event Descriptor) validation for events.json sidecars
 # (see docs on annotating task-<label>_events.json with HED tags). Not
 # imported by core app/validator startup, only by tooling that checks or

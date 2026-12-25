@@ -1934,7 +1934,9 @@ def load_id_mapping(map_path):
 
     try:
         sep = "\t" if path.suffix.lower() == ".tsv" else ","
-        df = pd.read_csv(path, sep=sep, dtype=str)
+        from src.converters.file_reader import read_csv_unshifted
+
+        df = read_csv_unshifted(path, sep=sep, dtype=str)
 
         # Try to find standard columns, else take first two
         src_col = next(
@@ -1970,6 +1972,8 @@ def load_id_mapping(map_path):
         # If mapping has '123', code adds 'sub-'.
         # So we just pass the value as is.
         return mapping
+    except ValueError as e:  # going on without the map would turn the raw codes into participant IDs
+        raise ValueError(f"ID map {path}: {e}") from e
     except Exception as e:
         print(f"Error loading ID map {path}: {e}")
         return None

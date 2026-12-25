@@ -181,7 +181,8 @@ def import_session_order(
         if kind in (".xlsx", ".xls"):
             df = pd.read_excel(file, dtype=str)
         else:
-            df = pd.read_csv(file, dtype=str, sep=None, engine="python", encoding="utf-8-sig")
+            # index_col=False: a delimiter at the end of the lines must not shift the columns
+            df = pd.read_csv(file, index_col=False, dtype=str, sep=None, engine="python", encoding="utf-8-sig")
     except (OSError, ValueError) as exc:
         raise SessionOrderError(f"{file} could not be read: {exc}") from exc
     _check_columns(df.columns, str(file))

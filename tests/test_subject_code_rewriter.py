@@ -583,3 +583,17 @@ def test_subject_rewrite_renames_broken_symlink_binary_files(tmp_path):
     assert renamed_symlink.is_symlink()
     assert not (project_root / "sub-101" / "anat" / "sub-01_T1w.nii.gz").exists()
     assert not (project_root / "sub-101" / "anat" / "sub-01_T1w.nii.gz").is_symlink()
+
+
+def test_the_rename_subjects_command_can_add_text_like_studio(tmp_path):
+    from src.cli.commands.dataset import cmd_dataset_rename_subjects
+    from src.cli.parser import build_prism_tools_parsers
+
+    (tmp_path / "sub-01" / "survey").mkdir(parents=True)
+    (tmp_path / "sub-01" / "survey" / "sub-01_task-x_survey.tsv").write_text("a\n1\n")
+    parser, _ = build_prism_tools_parsers(Path(__file__).resolve().parents[1] / "app")
+    cmd_dataset_rename_subjects(parser.parse_args([
+        "dataset", "rename-subjects", "--project", str(tmp_path), "--mode", "example_keep", "--example-subject", "sub-01",
+        "--keep-fragment", "01", "--add-text", "AT", "--add-position", "prepend", "--yes",
+    ]))
+    assert (tmp_path / "sub-AT01" / "survey" / "sub-AT01_task-x_survey.tsv").is_file()

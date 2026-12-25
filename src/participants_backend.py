@@ -268,6 +268,16 @@ def merge_neurobagel_schema_for_columns(
     return base_schema, merged_count
 
 
+def add_missing_descriptions(schema: dict, columns) -> None:
+    """Every participants.tsv column gets a Description; one that is there stays."""
+    known = {"participant_id": "Participant identifier (sub-<label>)", "age": "Age of participant"}
+    for name in map(str, columns):
+        if not isinstance(schema.get(name), dict):
+            schema[name] = {}
+        if not str(schema[name].get("Description") or "").strip():
+            schema[name]["Description"] = known.get(name, f"Participant {name}")
+
+
 def merge_survey_selected_participants_schema(
     existing_schema: dict,
     selected_schema: dict,
@@ -1424,34 +1434,8 @@ def _build_merged_participants_schema(
         merged_schema["participant_id"] = {}
         schema_fields_added.append("participant_id")
 
-    for column in merged_columns:
-        if column in merged_schema:
-            field_schema = merged_schema.get(column)
-            if not isinstance(field_schema, dict):
-                merged_schema[column] = {}
-                field_schema = merged_schema[column]
-            if "Description" not in field_schema:
-                field_schema["Description"] = (
-                    "Unique participant identifier"
-                    if column == "participant_id"
-                    else f"Participant {column}"
-                )
-            continue
-
-        merged_schema[column] = {}
-        schema_fields_added.append(column)
-        merged_schema[column]["Description"] = (
-            "Unique participant identifier"
-            if column == "participant_id"
-            else f"Participant {column}"
-        )
-
-    participant_id_schema = merged_schema.get("participant_id")
-    if (
-        isinstance(participant_id_schema, dict)
-        and "Description" not in participant_id_schema
-    ):
-        participant_id_schema["Description"] = "Unique participant identifier"
+    schema_fields_added += [column for column in merged_columns if column not in merged_schema]
+    add_missing_descriptions(merged_schema, merged_columns)
 
     return merged_schema, schema_fields_added, neurobagel_merged
 

@@ -1,7 +1,7 @@
 # Share / Export
 
 Share & Archive is where a project leaves Studio — as an anonymized ZIP, a plain
-folder copy, an ANC upload package, or openMINDS metadata. It's distinct from
+folder copy, or an ANC upload package. It's distinct from
 scored derivatives, which stay inside the project (see
 [Recipe Builder](recipe_builder.md)).
 
@@ -50,7 +50,11 @@ needs the raw project.
 
 Writes a plain, DataLad-free folder copy instead of a ZIP. For DataLad projects, annex
 content is materialized into a temporary clone first so the copy contains real files,
-not symlinks.
+not symlinks. Anonymization, question masking and the validation mode apply as in the
+Standard Export. The Git LFS export works the same way.
+
+An anonymized export lists files that may still name a participant (for example an ID
+written without `sub-` in a script). Check them before you share the export.
 
 ## Template Export
 
@@ -60,22 +64,18 @@ template for a new study.
 
 ## ANC (Austrian NeuroCloud) Export
 
-Accordion section, badge "New". **Export for ANC** writes to a sibling folder
-`<project_path>_anc_export/`, including a generated `README.md`,
-`.bids-validator-config.json`, and `CITATION.cff`. An optional flag converts the
-export to Git LFS. The page links out to the ANC upload portal
-(`upload.anc.plus.ac.at`) for the actual upload step — Studio only prepares the
-package.
+**Export for ANC** (command line: `export anc --project /path/to/project`) writes `<project>_anc_export/` next to the
+project, with a generated `README.md`, `.bids-validator-config.json` and `CITATION.cff`. Upload the dataset at the ANC
+portal (`upload.anc.plus.ac.at`), which the section links to. Two options in the section: Git LFS
+(`--convert-to-git-lfs`) and CI example files (`--include-ci-examples`).
 
-## openMINDS Metadata Export
-
-Accordion section, badge "Optional". Requires `bids2openminds`
-(`pip install bids2openminds`) to be available server-side. Enable via checkbox,
-choose single `.jsonld` vs. multiple-files-per-node output, optionally include empty
-properties, optionally add an Ethics Assessment Category and per-task Behavioral
-Protocol Descriptions (saved to `openminds_supplements.json`). **Export to
-openMINDS** writes `<project>_openminds.jsonld` (or a `<project>_openminds/`
-directory in multiple-file mode) next to the project.
+Participant IDs are randomized and question texts masked, as in the other exports, and `sourcedata/` is left out. Clear
+the check boxes above (`--no-anonymize`, `--no-mask-questions`) to keep the real IDs with `sourcedata/`, or the texts.
+The result lists files to check by hand. Each run writes to a new folder. The validation mode applies
+(`--validation-mode`): errors stop the export. MRI sidecar scrubbing applies too
+(`--scrub-mri-json`, `--scrub-group`). The output folder and the content filters do not. Scans are not defaced: the
+result warns about scans that still need it. In a DataLad project, get all files first
+(`datalad get -r .`).
 
 ## Back up to a server (rsync)
 
@@ -89,19 +89,20 @@ Snapshots are on the [DataLad page](datalad.md); sending them to the lab's DataL
 ## CLI equivalents
 
 ```bash
+python prism_tools.py export project --project /path/to/project --include-derivatives
+python prism_tools.py export folder --project /path/to/project --output-folder /path/to/out
 python prism_tools.py anonymize --dataset /path/to/project --output /path/to/out --random --mask-questions
 python prism_tools.py template-export --project /path/to/project --output /path/to/out.zip
 python prism_tools.py recipes surveys --prism /path/to/project --format flat
 ```
 
-There is currently no CLI equivalent for ANC export or openMINDS export — both are
-Studio/web-only workflows.
+`export anc` runs the ANC export. `code/`, `derivatives/`, `sourcedata/` and `analysis/`
+are left out unless you add the `--include-...` flag, as with the check boxes in Studio.
 
 ## Common failures
 
 - **Export blocked by validation errors** — fix them or relax the validation mode,
   understanding that relaxing it may ship a non-compliant dataset.
-- **openMINDS export unavailable** — install `bids2openminds` on the server.
 - **Anonymization map missing after export** — check `code/anonymization_map.json`
   in the *source* project, not inside the exported ZIP; it's deliberately excluded
   from the export itself.

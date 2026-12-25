@@ -90,3 +90,34 @@ def test_preferences_that_arrive_late_keep_the_choices_already_made(app_page, st
     expect(app_page.locator("#exportValidationMode")).to_have_value("ignore")
     expect(app_page.locator("#exportRepositoryMode")).to_have_value("datalad_preserving")
     expect(subject).not_to_be_checked()
+
+
+def test_the_anc_button_validates_first_and_writes_an_anonymized_folder_next_to_the_project(app_page, studio_url, project):
+    (project / "sub-001").mkdir()
+    (project / "sub-001" / "sub-001_task-x_survey.tsv").write_text("v\n1\n", encoding="utf-8")
+    (project / "participants.tsv").write_text("participant_id\tage\nsub-001\t30\n", encoding="utf-8")
+    (project / "sourcedata").mkdir()
+    app_page.goto(f"{studio_url}/projects/share")
+    expect(app_page.locator("#exportProjectCard")).to_be_visible()
+    if not app_page.locator("#exportOutputFolder").is_visible():
+        app_page.locator('[data-bs-target="#exportSection"]').click()
+    app_page.locator('[data-bs-target="#ancExportCollapse"]').click()
+    app_page.get_by_label("Convert to Git LFS").check()
+    held = []
+    app_page.route("**/api/projects/anc-export", lambda route: held.append(route))
+    app_page.get_by_role("button", name="Export for ANC").click()
+    expect(app_page.locator("#exportStatusText")).to_be_visible()
+    expect(app_page.locator("#exportCancelBtn")).to_be_hidden()  # this export cannot be cancelled
+    held[0].continue_()
+    app_page.unroute("**/api/projects/anc-export")
+    expect(app_page.locator("#exportResult")).to_contain_text("Export blocked: validation found", timeout=30000)
+    assert not (project.parent / "study_anc_export").exists()
+
+    app_page.select_option("#exportValidationMode", "ignore")
+    app_page.get_by_role("button", name="Export for ANC").click()
+    expect(app_page.locator("#exportResult")).to_contain_text("ANC Export Successful", timeout=30000)
+    expect(app_page.locator("#exportResult")).to_contain_text("sourcedata/ was left out")
+    out = project.parent / "study_anc_export"
+    assert (out / "GIT_LFS_SETUP.md").is_file()
+    assert "sub-001" not in (out / "participants.tsv").read_text(encoding="utf-8")
+    assert not (out / "sub-001").exists()

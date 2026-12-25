@@ -81,15 +81,47 @@ class _FakeANC:
 def test_the_anc_command_and_studios_route_run_the_same_export(project, capsys):
     import src.cli.commands.export as export_commands
 
-    args = SimpleNamespace(project=str(project), convert_to_git_lfs=True, include_ci_examples=False, metadata=["DATASET_NAME=My Study", "CONTACT_EMAIL=a@b.c"], json=True)
+    args = SimpleNamespace(project=str(project), convert_to_git_lfs=True, include_ci_examples=False, metadata=["DATASET_NAME=My Study", "CONTACT_EMAIL=a@b.c"], json=True, no_anonymize=True, no_mask_questions=False, validation_mode="ignore", scrub_mri_json=True, scrub_group=["patient_subject"])
     with patch("src.converters.anc_export.ANCExporter", _FakeANC):
         export_commands.cmd_export_anc(args)
         cli = json.loads(capsys.readouterr().out)
         studio = _client().post("/api/projects/anc-export", json={
-            "project_path": str(project), "convert_to_git_lfs": True, "include_ci_examples": False,
+            "project_path": str(project), "convert_to_git_lfs": True, "include_ci_examples": False, "anonymize": False, "mask_questions": True, "validation_mode": "ignore",
+            "scrub_mri_json": True, "scrub_mri_json_groups": ["patient_subject"],
             "metadata": {"DATASET_NAME": "My Study", "CONTACT_EMAIL": "a@b.c"},
         }).get_json()
     first, second = _FakeANC.calls[:2], _FakeANC.calls[2:4]
     assert first == second and first[1][1]["metadata"] == {"DATASET_NAME": "My Study", "CONTACT_EMAIL": "a@b.c"}
     assert first[1][1]["convert_to_git_lfs"] is True and first[1][1]["copy_data"] is True
     assert cli == studio and cli["output_path"].endswith("study_anc_export")
+
+
+def test_the_anc_export_stops_on_validation_errors_in_the_command_and_in_studio(project, capsys):
+    from src.cli.entrypoint import main
+
+    (project / "project.json").write_text(json.dumps({
+        "Basics": {"Name": "S", "Authors": ["Bee, Ann"], "Keywords": ["a", "b", "c"]}, "StudyDesign": {"Timepoints": "single"},
+    }), encoding="utf-8")
+    seen = []
+
+    def blocked(_project, mode):
+        seen.append(mode)
+        return "Export blocked: 2 errors"
+
+    with patch.object(eo, "run_pre_export_validation", blocked):
+        with patch.object(sys, "argv", ["prism_tools.py", "export", "anc", "--project", str(project)]), pytest.raises(SystemExit) as stop:
+            main()
+        studio = _client().post("/api/projects/anc-export", json={"project_path": str(project), "validation_mode": "prism"}).get_json()
+    assert stop.value.code == 1 and "Export blocked" in capsys.readouterr().out
+    assert studio == {"success": False, "error": "Export blocked: 2 errors"}
+    assert seen == ["both", "prism"]
+    assert not list(project.parent.glob("*_anc_export*"))
+
+
+def test_the_validation_before_an_export_keeps_json_output_readable(project, capsys):
+    import src.cli.commands.export as export_commands
+
+    with pytest.raises(SystemExit):
+        export_commands.cmd_export_anc(SimpleNamespace(project=str(project), validation_mode="both", json=True))
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False and "No validation" in result["error"]

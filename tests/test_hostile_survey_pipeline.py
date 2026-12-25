@@ -117,14 +117,10 @@ def test_conflicting_duplicate_rows_keep_last_resolves_deterministically(
     assert result.tasks_included == ["rndsurvey1"]
 
 
-def test_multi_session_same_participant_requires_one_call_per_session(
+def test_multi_session_file_imports_every_session_or_the_chosen_one(
     tmp_path, library_dir, rawdata_dir
 ):
-    """By design (matching the documented multi_version_demo workflow),
-    one convert() call processes one session at a time. Without an
-    explicit session=, it silently auto-filters to the first detected
-    session — this test pins that exact behavior, then shows the correct
-    two-call workflow that imports both sessions."""
+    """Without session= every session is imported (as in Studio); with it, only that one."""
     source = rawdata_dir / "survey_multi_session_same_participant.csv"
 
     single_call_result = _run_pipeline_stage(
@@ -138,9 +134,8 @@ def test_multi_session_same_participant_requires_one_call_per_session(
         duplicate_handling="error",
     )
     assert single_call_result.detected_sessions == ["ses-1", "ses-2"]
-    # Only the first session was actually written despite both being detected.
     assert (tmp_path / "out_default" / "sub-multisession" / "ses-1").exists()
-    assert not (tmp_path / "out_default" / "sub-multisession" / "ses-2").exists()
+    assert (tmp_path / "out_default" / "sub-multisession" / "ses-2").exists()
 
     for session in ("ses-1", "ses-2"):
         _run_pipeline_stage(

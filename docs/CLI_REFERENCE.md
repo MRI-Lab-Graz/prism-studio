@@ -113,6 +113,8 @@ python prism_tools.py recipes surveys --prism /path/to/dataset --format prism
 python prism_tools.py recipes biometrics --prism /path/to/dataset --format xlsx
 ```
 
+The command stops when results of an earlier run exist; `--force` replaces them.
+
 `--where` scores only some subjects, by any `participants.tsv` column:
 `column=value[,value]` (the values are alternatives), or for a number column
 `column<number`, also `<=`, `>`, `>=` (quote the term, or the shell reads `<` as a file).
@@ -914,9 +916,10 @@ python prism_tools.py dataset renumber-runs --project /path/to/project --dry-run
 python prism_tools.py dataset undo --project /path/to/project --dry-run
 ```
 
-**`anonymize`** — randomize participant IDs and/or mask copyrighted question text,
-the CLI equivalent of Studio's Standard Export anonymization (see
-[Export](studio/export.md)). `recipes surveys/biometrics --anonymized` does the
+**`anonymize`** — copy a dataset's tables and metadata (`.tsv`, `.json`; not `sourcedata/`) with randomized
+participant IDs and, with `--mask-questions`, masked question text. The key stays in the project
+(`code/anonymization_map.json`), never in the output. For everything else in a project use
+`export project` or `export folder`, which anonymize too (see [Export](studio/export.md)). `recipes surveys/biometrics --anonymized` does the
 same participant-ID pseudonymization scoped to that command's output (plus
 `--mask-questions`/`--id-length`/`--random-ids`); `anonymize` operates on a whole
 dataset copy instead.

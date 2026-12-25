@@ -7,7 +7,6 @@ import json
 import re
 from pathlib import Path
 from flask import current_app
-import pandas as pd
 from src.converters.file_reader import (  # noqa: F401 - re-exported for blueprints
     SEPARATOR_MAP,
     expected_delimiter_for_suffix,
@@ -314,106 +313,6 @@ def parse_task_value_offsets(raw_value: str | None) -> dict[str, float]:
         )
 
     return offsets
-
-
-def read_tabular_dataframe_robust(
-    input_path: Path,
-    *,
-    expected_delimiter: str | None,
-    dtype=str,
-) -> pd.DataFrame:
-    """Read CSV/TSV robustly across BOM and delimiter mismatch cases.
-
-    This helper keeps parser behavior consistent across converter endpoints.
-    """
-    kind = infer_tabular_kind(input_path)
-    if kind is None:
-        kind = "tsv" if expected_delimiter == "\t" else "csv"
-
-    try:
-        result = read_tabular_file(
-            input_path,
-            kind=kind,
-            separator=expected_delimiter,
-        )
-        if kind != "xlsx" and looks_like_wrong_delimiter(result.df, expected_delimiter):
-            raise ValueError(
-                "Likely wrong delimiter; retrying with compatibility fallback"
-            )
-        return result.df
-    except ValueError as primary_error:
-        if kind in {"xlsx", "sav", "rds", "rdata"}:
-            raise
-
-        attempts: list[dict] = []
-
-        if expected_delimiter:
-            attempts.append({"sep": expected_delimiter})
-
-        for candidate in (",", "\t", ";"):
-            if candidate != expected_delimiter:
-                attempts.append({"sep": candidate})
-
-        attempts.append({"sep": None, "engine": "python"})
-
-        if expected_delimiter:
-            attempts.append(
-                {
-                    "sep": expected_delimiter,
-                    "engine": "python",
-                    "on_bad_lines": "skip",
-                }
-            )
-        for candidate in (",", "\t", ";"):
-            if candidate != expected_delimiter:
-                attempts.append(
-                    {
-                        "sep": candidate,
-                        "engine": "python",
-                        "on_bad_lines": "skip",
-                    }
-                )
-        attempts.append({"sep": None, "engine": "python", "on_bad_lines": "skip"})
-
-        last_error: Exception | None = None
-        for encoding in ("utf-8-sig", "cp1252", "latin-1"):
-            for read_kwargs in attempts:
-                try:
-                    df = pd.read_csv(
-                        input_path,
-                        dtype=dtype,
-                        encoding=encoding,
-                        **read_kwargs,
-                    )
-                except Exception as error:
-                    last_error = error
-                    continue
-
-                if looks_like_wrong_delimiter(df, read_kwargs.get("sep")):
-                    continue
-
-                return df
-
-        if last_error is not None:
-            raise ValueError(
-                "Could not parse tabular input. Check delimiter (CSV vs TSV), "
-                "encoding (UTF-8/CP1252), and header row integrity."
-            ) from last_error
-
-        raise primary_error
-
-
-def looks_like_wrong_delimiter(df: pd.DataFrame, used_delimiter: str | None) -> bool:
-    """Detect likely delimiter mismatch by inspecting single-column headers."""
-    if len(df.columns) != 1:
-        return False
-
-    header = str(df.columns[0])
-    candidate_delimiters = {",", "\t", ";"}
-    if used_delimiter in candidate_delimiters:
-        candidate_delimiters.remove(used_delimiter)
-
-    return any(delimiter in header for delimiter in candidate_delimiters)
 
 
 def upload_basename(filename: str | None) -> str:

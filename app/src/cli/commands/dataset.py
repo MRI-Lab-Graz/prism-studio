@@ -207,6 +207,8 @@ def cmd_dataset_rename_subjects(args) -> None:
             mode=args.mode,
             example_subject=args.example_subject,
             keep_fragment=args.keep_fragment,
+            add_text=args.add_text,
+            add_position=args.add_position,
             allow_many_to_one=args.allow_many_to_one,
         )
     except ValueError as error:
@@ -278,6 +280,8 @@ def cmd_dataset_rename_subjects(args) -> None:
             mode=args.mode,
             example_subject=args.example_subject,
             keep_fragment=args.keep_fragment,
+            add_text=args.add_text,
+            add_position=args.add_position,
             allow_many_to_one=args.allow_many_to_one,
             on_log=on_log,
             on_subject_progress=on_subject_progress,

@@ -248,6 +248,29 @@ def resolve_sheet_selection(
 # ---------------------------------------------------------------------------
 
 
+def read_csv_unshifted(source: Any, **kwargs: Any) -> Any:
+    """``pd.read_csv`` for people's own files: every cell stays under its header.
+
+    When rows have more cells than the header (a delimiter at the end of each line is enough), pandas takes the first
+    column as an index and moves all others: answers become participant IDs. Empty extra cells are dropped here, extra
+    values are refused."""
+    import pandas as pd
+
+    df = pd.read_csv(source, **kwargs)
+    if isinstance(df.index, pd.RangeIndex) or df.empty:
+        return df
+    extra = df.index.nlevels
+    tail = df.iloc[:, -extra:]
+    if (tail.notna() & tail.ne("")).any(axis=None):
+        raise ValueError(
+            f"the data rows have more cells than the header ({len(df.columns) + extra} instead of {len(df.columns)}), so "
+            "the values cannot be matched to the columns. Add the missing column names or remove the extra cells."
+        )
+    if hasattr(source, "seek"):
+        source.seek(0)
+    return pd.read_csv(source, index_col=False, **kwargs)
+
+
 def read_tabular_file(
     path: str | Path,
     kind: str | None = None,
@@ -393,7 +416,7 @@ def read_tabular_file(
     sep = separator if separator is not None else default_sep
 
     def _do_read(sep_: str) -> Any:
-        return pd.read_csv(io.StringIO(text), sep=sep_, dtype=str)
+        return read_csv_unshifted(io.StringIO(text), sep=sep_, dtype=str)
 
     try:
         df = _do_read(sep)

@@ -582,3 +582,11 @@ def test_add_survey_time_columns_bad_date_is_empty():
     df = pd.DataFrame({"startdate": ["not a date", ""], "submitdate": ["", ""]})
     add_survey_time_columns(df)
     assert list(df["SurveyStartDate"]) == ["", ""]
+
+
+def test_an_unreadable_id_map_stops_the_conversion(tmp_path):
+    """It was printed and ignored: the raw codes became participant IDs."""
+    f = tmp_path / "map.csv"
+    f.write_text("code,participant_id\nabc,sub-01,note\ndef,sub-02,note\n")
+    with pytest.raises(ValueError, match="more cells than the header"):
+        load_id_mapping(str(f))

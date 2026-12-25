@@ -40,6 +40,10 @@ def recipe_data_warnings(
 
     ``files`` are (participant/session label, row) pairs of the questionnaire data.
     """
+    invert = (recipe.get("Transforms") or {}).get("Invert") or {}
+    item_scales = {str(k).strip().lower(): v for k, v in (invert.get("ItemScales") or {}).items()}
+    inverted = {str(i).strip().lower() for i in invert.get("Items") or []}
+    not_reversible: list[str] = []
     participant = {str(v).lower() for v in participant_variables}
     scores = _scores(recipe)
     items = sorted({str(i) for s in scores for i in (s.get("Items") or [])})
@@ -57,12 +61,22 @@ def recipe_data_warnings(
                 not_numbers.append(f"{label} {item}={raw}")
             elif scale and not scale[0] <= number <= scale[1]:
                 out_of_range.append(f"{label} {item}={raw}")
+            if number is not None and item.strip().lower() in inverted:
+                limits = item_scales.get(item.strip().lower()) or invert.get("Scale") or {}
+                low, high = _number(limits.get("min")), _number(limits.get("max"))
+                if low is not None and high is not None and not low <= number <= high:
+                    not_reversible.append(f"{label} {item}={raw} (scale {low:g}-{high:g})")
 
     warnings: list[str] = []
     if out_of_range:
         warnings.append(
             f"{recipe_id}: {len(out_of_range)} answer(s) outside the scale of the questionnaire "
             f"- {shown_examples(out_of_range)}. They are scored as they are."
+        )
+    if not_reversible:
+        warnings.append(
+            f"{recipe_id}: {len(not_reversible)} answer(s) to reverse-scored items are outside the scale of the recipe "
+            f"- {shown_examples(not_reversible)}. They are counted as missing; check the scale in the recipe."
         )
     if not_numbers:
         warnings.append(

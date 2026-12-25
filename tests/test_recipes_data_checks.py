@@ -45,3 +45,9 @@ def test_items_without_levels_are_not_range_checked():
 
 def test_decimal_comma_and_whitespace_are_numbers():
     assert _warn([(" 3,0 ", "2", "3")]) == []
+
+
+def test_reverse_scored_answers_outside_the_recipe_scale_are_reported():
+    recipe = {**RECIPE, "Transforms": {"Invert": {"Scale": {"min": 0, "max": 3}, "Items": ["Q3"]}}}
+    (text,) = _warn([("1", "2", "4"), ("1", "2", "3")], recipe)
+    assert "reverse-scored" in text and "sub-P1 Q3=4" in text and "0-3" in text

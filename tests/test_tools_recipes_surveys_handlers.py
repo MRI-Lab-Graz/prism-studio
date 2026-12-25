@@ -21,6 +21,8 @@ def _build_app() -> Flask:
     app_root = Path(__file__).resolve().parents[1] / "app"
     return Flask(__name__, root_path=str(app_root))
 
+from src.recipes_existing_outputs import find_existing_recipe_outputs  # noqa: E402
+
 
 def test_combined_output_check_ignores_single_file_exports(tmp_path: Path) -> None:
     handlers = _import_handlers_module()
@@ -32,7 +34,7 @@ def test_combined_output_check_ignores_single_file_exports(tmp_path: Path) -> No
     )
     (out_dir / "ads_codebook.json").write_text("{}", encoding="utf-8")
 
-    existing = handlers._find_existing_recipe_output_files(
+    existing = find_existing_recipe_outputs(
         derivatives_dir=out_dir,
         out_format="sav",
         merge_all=True,
@@ -54,7 +56,7 @@ def test_combined_output_check_only_flags_combined_targets(tmp_path: Path) -> No
     combined_codebook.write_text("variable\tlabel\n", encoding="utf-8")
     (out_dir / "ads.sav").write_text("single", encoding="utf-8")
 
-    existing = handlers._find_existing_recipe_output_files(
+    existing = find_existing_recipe_outputs(
         derivatives_dir=out_dir,
         out_format="sav",
         merge_all=True,
@@ -396,3 +398,14 @@ def test_handle_api_recipes_surveys_logs_absolute_formatted_backend_command(
     assert "--format sav" in logged_message
     assert "--layout" not in logged_message
     assert "--lang" not in logged_message
+
+
+def test_the_overwrite_check_finds_what_the_flat_and_prism_formats_write(tmp_path):
+    scores = tmp_path / "recipe" / "sub-1" / "ses-1" / "survey" / "sub-1_task-x_desc-scores_survey.tsv"
+    scores.parent.mkdir(parents=True)
+    scores.write_text("a\n")
+    (tmp_path / "study_survey_scores.tsv").write_text("a\n")
+    options = {"derivatives_dir": tmp_path, "modality": "survey", "pyreadstat_available": True}
+    for merge_all in (False, True):
+        assert [f.name for f in find_existing_recipe_outputs(out_format="flat", merge_all=merge_all, **options)] == ["study_survey_scores.tsv"]
+        assert find_existing_recipe_outputs(out_format="prism", merge_all=merge_all, **options) == [scores]

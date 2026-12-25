@@ -99,7 +99,7 @@ def test_guard_installed_after_project_selection_hook():
 # ---- review round: the GUI exemption list follows the CLI gate and the spec ----
 
 @pytest.mark.parametrize("path", [
-    "/api/projects/anc-export", "/api/projects/openminds-export", "/api/projects/template-export",
+    "/api/projects/anc-export", "/api/projects/template-export",
     "/api/projects/export", "/api/projects/export/start", "/api/projects/export/deface",
     "/api/projects/export/git-lfs",
     "/api/projects/datalad/remove-scans-tsv", "/api/projects/participants",

@@ -7,7 +7,7 @@
                 <i class="fas fa-chevron-up text-muted" id="exportChevron"></i>
             </div>
             <small class="text-muted d-block mt-1 fw-normal">
-                Click to configure anonymization, content filters, ANC/openMINDS export, and destination — the summary below always shows what's currently set.
+                Click to configure anonymization, content filters, ANC export, and destination — the summary below always shows what's currently set.
             </small>
         </div>
 
@@ -331,120 +331,23 @@ Avoid SA / NC variants if you want your data indexed in major repositories."
                                          aria-labelledby="ancExportHeading"
                                          data-bs-parent="#exportOptionsAccordion">
                                         <div class="accordion-body">
-                                            <p class="mb-2">Upload your validated BIDS/PRISM dataset ZIP to the Austrian NeuroCloud portal:</p>
+                                            <p class="mb-2">
+                                                <strong>Export for ANC</strong> (button below) writes a new folder next to your project, with the README, citation and validator files ANC asks for.
+                                                It follows the ID, question text and MRI JSON scrubbing settings above and the validation mode below; the output folder and the content filters do not apply. Scans are not defaced by this export: deface them first.
+                                                <code>sourcedata/</code> is left out unless you keep the real IDs.
+                                            </p>
+                                            <div class="form-check mb-2">
+                                                <input class="form-check-input" type="checkbox" id="ancConvertGitLfs">
+                                                <label class="form-check-label" for="ancConvertGitLfs">Convert to Git LFS</label>
+                                            </div>
+                                            <div class="form-check mb-3">
+                                                <input class="form-check-input" type="checkbox" id="ancIncludeCiExamples">
+                                                <label class="form-check-label" for="ancIncludeCiExamples">Add CI example files (GitLab, GitHub Actions)</label>
+                                            </div>
+                                            <p class="mb-2">Then upload the dataset to the Austrian NeuroCloud portal:</p>
                                             <a href="https://upload.anc.plus.ac.at" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm">
                                                 <i class="fas fa-external-link-alt me-1"></i>upload.anc.plus.ac.at
                                             </a>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="accordion-item mt-2">
-                                    <h2 class="accordion-header" id="openmindsExportHeading">
-                                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                                                data-bs-target="#openmindsExportCollapse" aria-expanded="false"
-                                                aria-controls="openmindsExportCollapse">
-                                            <i class="fas fa-project-diagram me-2"></i>openMINDS Metadata Export
-                                            <span class="badge bg-secondary ms-2">Optional</span>
-                                            <span class="badge bg-secondary ms-2" id="exportOpenmindsHeaderBadge">Off</span>
-                                        </button>
-                                    </h2>
-                                    <div id="openmindsExportCollapse" class="accordion-collapse collapse"
-                                         aria-labelledby="openmindsExportHeading"
-                                         data-bs-parent="#exportOptionsAccordion">
-                                        <div class="accordion-body">
-                                            <div class="row g-3">
-                                                <div class="col-12">
-                                                    <div class="alert alert-secondary border-secondary beginner-help-block mb-0">
-                                                        <i class="fas fa-info-circle me-2"></i>
-                                                        <strong>openMINDS:</strong> Converts your BIDS dataset metadata to the
-                                                        <a href="https://github.com/openMetadataInitiative/openMINDS" target="_blank" rel="noopener">openMINDS schema</a>
-                                                        using <a href="https://github.com/openMetadataInitiative/bids2openminds" target="_blank" rel="noopener">bids2openminds</a>.
-                                                        Requires <code>pip install bids2openminds</code>.
-                                                    </div>
-                                                </div>
-
-                                                <div class="col-md-6">
-                                                    <div class="form-check mb-2">
-                                                        <input class="form-check-input" type="checkbox" id="openmindsEnableExport">
-                                                        <label class="form-check-label fw-bold" for="openmindsEnableExport">
-                                                            Enable openMINDS Export
-                                                        </label>
-                                                    </div>
-                                                    <div class="form-text ms-4">
-                                                        Generate an openMINDS <code>.jsonld</code> metadata file from your BIDS dataset.
-                                                    </div>
-                                                </div>
-
-                                                <div class="col-md-6" id="openmindsOptionsGroup" style="display: none;">
-                                                    <label class="form-label fw-bold">Output Format:</label>
-                                                    <div class="form-check">
-                                                        <input class="form-check-input" type="radio" name="openmindsOutputMode"
-                                                               id="openmindsModeSingle" value="single" checked>
-                                                        <label class="form-check-label" for="openmindsModeSingle">
-                                                            Single file <code>.jsonld</code> (default)
-                                                        </label>
-                                                    </div>
-                                                    <div class="form-check">
-                                                        <input class="form-check-input" type="radio" name="openmindsOutputMode"
-                                                               id="openmindsModeMultiple" value="multiple">
-                                                        <label class="form-check-label" for="openmindsModeMultiple">
-                                                            Multiple files (one per node)
-                                                        </label>
-                                                    </div>
-                                                    <div class="form-check mt-2">
-                                                        <input class="form-check-input" type="checkbox" id="openmindsIncludeEmpty">
-                                                        <label class="form-check-label" for="openmindsIncludeEmpty">
-                                                            Include empty properties
-                                                        </label>
-                                                    </div>
-                                                </div>
-
-                                                <div class="col-12" id="openmindsMetadataSection" style="display: none;">
-                                                    <button type="button" class="btn btn-sm btn-outline-secondary mb-3"
-                                                            data-bs-toggle="collapse" data-bs-target="#openmindsMetadataForm"
-                                                            aria-expanded="false">
-                                                        <i class="fas fa-edit me-1"></i>Complete Missing openMINDS Metadata (Optional)
-                                                    </button>
-                                                    <div class="collapse" id="openmindsMetadataForm">
-                                                        <div class="card border-secondary">
-                                                            <div class="card-body">
-                                                                <p class="text-muted small mb-3">
-                                                                    <i class="fas fa-info-circle me-1"></i>
-                                                                    Fields left blank are auto-filled from your BIDS metadata where possible.
-                                                                    Task descriptions replace the default <em>"To be defined"</em> placeholder.
-                                                                </p>
-
-                                                                <!-- Ethics Assessment Category -->
-                                                                <div class="mb-3">
-                                                                    <label class="form-label fw-bold small">Ethics Assessment Category</label>
-                                                                    <select class="form-select form-select-sm" id="openmindsEthicsCategory">
-                                                                        <option value="">— not specified —</option>
-                                                                        <option value="EU compliant">EU compliant</option>
-                                                                        <option value="Declaration of Helsinki">Declaration of Helsinki</option>
-                                                                        <option value="national legislation">national legislation</option>
-                                                                        <option value="institutional guidelines">institutional guidelines</option>
-                                                                        <option value="not required">not required</option>
-                                                                    </select>
-                                                                    <div class="form-text">Saved as <code>openminds_supplements.json</code> alongside the export.</div>
-                                                                </div>
-
-                                                                <!-- Behavioral Protocol Descriptions -->
-                                                                <div>
-                                                                    <label class="form-label fw-bold small">Behavioral Protocol Descriptions</label>
-                                                                    <div class="form-text mb-2">
-                                                                        One description per task. Auto-inserted into the <code>.jsonld</code> file, replacing "To be defined".
-                                                                    </div>
-                                                                    <div id="openmindsProtocolsContainer">
-                                                                        <div class="text-muted small fst-italic" id="openmindsProtocolsPlaceholder">
-                                                                            <i class="fas fa-spinner fa-spin me-1"></i>Loading tasks from project...
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -471,7 +374,7 @@ Avoid SA / NC variants if you want your data indexed in major repositories."
 
                         <div class="col-12 mt-3">
                             <label class="form-label fw-bold" for="exportValidationMode">
-                                <i class="fas fa-shield-alt me-1"></i>Validation mode (Standard Export)
+                                <i class="fas fa-shield-alt me-1"></i>Validation mode
                             </label>
                             <select class="form-select" id="exportValidationMode">
                                 <option value="both" selected>PRISM + BIDS (recommended)</option>
@@ -480,7 +383,7 @@ Avoid SA / NC variants if you want your data indexed in major repositories."
                                 <option value="ignore">No validation (export anyway)</option>
                             </select>
                             <div class="form-text">
-                                Standard export runs the selected validation mode before zipping and stops only when errors are found. Warnings do not block export.
+                                Every export runs the selected validation first and stops only when errors are found. Warnings do not block export.
                             </div>
                         </div>
 
@@ -530,15 +433,12 @@ Avoid SA / NC variants if you want your data indexed in major repositories."
                             <button type="button" class="btn btn-outline-warning btn-lg me-2" id="templateExportButton">
                                 <i class="fas fa-clone me-2"></i>Template Export
                             </button>
-                            <button type="button" class="btn btn-info btn-lg me-2" id="ancExportButton" style="display: none;">
+                            <button type="button" class="btn btn-info btn-lg me-2" id="ancExportButton">
                                 <i class="fas fa-cloud-upload-alt me-2"></i>Export for ANC
-                            </button>
-                            <button type="button" class="btn btn-secondary btn-lg" id="openmindsExportButton" style="display: none;">
-                                <i class="fas fa-project-diagram me-2"></i>Export to openMINDS
                             </button>
                             <div class="form-text mt-2">
                                 <i class="fas fa-info-circle me-1"></i>
-                                Folder export creates a normal folder copy without hidden Git/DataLad repository files and always materializes selected annex content first when needed. Standard export creates a shareable ZIP and follows the repository mode you choose above. Upload-ready ZIP strips <code>code/</code>, <code>derivatives/</code>, <code>analysis/</code>, and version-control metadata such as DataLad traces. Template export keeps metadata and removes participant-specific dataset content. ANC export creates a submission-ready dataset folder.
+                                Folder export creates a normal folder copy without hidden Git/DataLad repository files and always materializes selected annex content first when needed. Standard export creates a shareable ZIP and follows the repository mode you choose above. Upload-ready ZIP strips <code>code/</code>, <code>derivatives/</code>, <code>analysis/</code>, and version-control metadata such as DataLad traces. Template export keeps metadata and removes participant-specific dataset content. ANC export writes a dataset folder for the Austrian NeuroCloud next to the project.
                             </div>
                         </div>
                     </div>

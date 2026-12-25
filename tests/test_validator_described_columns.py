@@ -65,3 +65,14 @@ def test_the_strict_file_name_check_follows_described_columns(tmp_path):
     bad = "sub-01_bloodchemX.tsv"
     assert _filename_errors(tmp_path, bad, described_columns=True)
     assert not _filename_errors(tmp_path, bad, described_columns=False)
+
+
+def test_a_column_that_appears_twice_is_an_error(tmp_path):
+    folder = tmp_path / "sub-01" / "bloodwork"
+    folder.mkdir(parents=True)
+    data = folder / "sub-01_bloodchem.tsv"
+    data.write_text("fasting\tfasting\nyes\tno\n")
+    (folder / "sub-01_bloodchem.json").write_text(json.dumps({"fasting": {"Description": "Fasted"}}))
+    with use_specification(_spec(True)):
+        issues = DatasetValidator().validate_data_content(str(data), "bloodwork", str(tmp_path))
+    assert any(level == "ERROR" and "'fasting' appears more than once" in msg for level, msg in issues)

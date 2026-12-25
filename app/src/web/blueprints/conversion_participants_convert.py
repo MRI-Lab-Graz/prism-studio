@@ -5,7 +5,7 @@ from typing import Any
 
 from flask import Response, jsonify
 
-from src.participants_backend import convert_dataset_participants
+from src.participants_backend import add_missing_descriptions, convert_dataset_participants
 from src.participants_levels import add_missing_levels, complete_from_template
 from src.participants_backend import (
     merge_neurobagel_schema_for_columns as _merge_neurobagel_schema_for_columns,
@@ -122,19 +122,7 @@ def _write_participants_outputs(
         except Exception as e:
             log_msg("WARNING", f"Could not merge NeuroBagel schema: {str(e)}")
 
-    fallback_descriptions = {
-        "participant_id": "Participant identifier (sub-<label>)",
-        "age": "Age of participant",
-    }
-    for col in df.columns:
-        col_name = str(col)
-        field = participants_json_data.setdefault(col_name, {})
-        current_description = str(field.get("Description") or "").strip()
-        if current_description:
-            continue
-        field["Description"] = fallback_descriptions.get(
-            col_name, f"Participant {col_name}"
-        )
+    add_missing_descriptions(participants_json_data, df.columns)
 
     complete_from_template(
         participants_json_data, input_path, project_root, df=df, limesurvey=limesurvey

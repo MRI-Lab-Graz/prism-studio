@@ -13,7 +13,6 @@ from src.anonymizer import (
     generate_random_id,
     create_participant_mapping,
     create_question_mask_mapping,
-    anonymize_tsv_file,
     replace_participant_ids_in_text,
     update_intendedfor_paths,
     check_survey_copyright,
@@ -238,45 +237,6 @@ class TestUpdateIntendedforPaths:
     def test_non_string_scalars_unchanged(self):
         result = update_intendedfor_paths(42, {"sub-001": "sub-X"})
         assert result == 42
-
-
-# ---------------------------------------------------------------------------
-# anonymize_tsv_file
-# ---------------------------------------------------------------------------
-
-class TestAnonymizeTsvFile:
-    def _write_tsv(self, path, rows):
-        with open(path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()), delimiter="\t")
-            writer.writeheader()
-            writer.writerows(rows)
-
-    def test_participant_id_replaced(self, tmp_path):
-        src = tmp_path / "input.tsv"
-        dst = tmp_path / "output.tsv"
-        self._write_tsv(src, [{"participant_id": "sub-001", "score": "5"}])
-        anonymize_tsv_file(src, dst, {"sub-001": "sub-XYZ"})
-        with open(dst) as f:
-            content = f.read()
-        assert "sub-XYZ" in content
-        assert "sub-001" not in content
-
-    def test_question_mapping_renames_column(self, tmp_path):
-        src = tmp_path / "input.tsv"
-        dst = tmp_path / "output.tsv"
-        self._write_tsv(src, [{"participant_id": "sub-001", "ADS_01": "3"}])
-        anonymize_tsv_file(src, dst, {"sub-001": "sub-XYZ"}, {"ADS_01": "ADS Question 1"})
-        with open(dst) as f:
-            content = f.read()
-        assert "ADS Question 1" in content
-
-    def test_no_participant_id_column_safe(self, tmp_path):
-        src = tmp_path / "input.tsv"
-        dst = tmp_path / "output.tsv"
-        self._write_tsv(src, [{"score": "5", "item": "a"}])
-        # should not raise
-        anonymize_tsv_file(src, dst, {"sub-001": "sub-XYZ"})
-        assert dst.exists()
 
 
 # ---------------------------------------------------------------------------

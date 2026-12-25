@@ -6,12 +6,14 @@ repository mode, the scope filters), the validation that blocks an export and th
 
 from __future__ import annotations
 
+import shutil
 import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Set
 
 from src.code_maps import find_code_map_files, left_out_message
-from src.project_export import export_project
+from src.cross_platform import remove_tree
+from src.project_export import anonymization_notes, export_project, make_copy_shareable
 
 EXPORT_VALIDATION_MODES = {"both", "bids", "prism", "ignore", "none"}
 EXPORT_PRESETS = {"standard", "upload_ready"}
@@ -163,7 +165,7 @@ def run_pre_export_validation(project_path: Path, validation_mode: str) -> str |
     return (
         f"Export blocked: validation found {errors} {'error' if errors == 1 else 'errors'} "
         f"in {export_validation_mode_label(validation_mode)} checks{warning_suffix}. "
-        "Fix the validation errors or choose 'Ignore validation' in the export options."
+        "Fix the validation errors or choose 'No validation' as validation mode (--validation-mode ignore)."
     )
 
 
@@ -254,8 +256,12 @@ def _folder_scope(data: dict) -> dict:
 
 
 def _folder_kwargs(data: dict, extra_scope_keys: tuple = ()) -> dict:
-    """What the folder-style exports share: the output, MRI scrubbing, the phenotype bridge, and the scope when sent."""
-    kwargs: Dict[str, Any] = {"output_root": data.get("output_folder") or None}
+    """What the folder-style exports share: the output, anonymizing and masking (on unless switched off), MRI scrubbing, the phenotype bridge, and the scope when sent."""
+    kwargs: Dict[str, Any] = {
+        "output_root": data.get("output_folder") or None,
+        "anonymize": bool(data.get("anonymize", True)),
+        "mask_questions": bool(data.get("mask_questions", True)),
+    }
     if "scrub_mri_json" in data:
         kwargs["scrub_mri_json"] = bool(data.get("scrub_mri_json", False))
         if kwargs["scrub_mri_json"]:
@@ -270,7 +276,7 @@ def _folder_kwargs(data: dict, extra_scope_keys: tuple = ()) -> dict:
 def build_folder_export_kwargs(data: dict) -> dict:
     """The arguments of ``ProjectManager.export_project_to_plain_folder`` for an options dict.
 
-    Only what was sent is passed on; any scope option brings the folder export's own defaults with it."""
+    Only what was sent is passed on (anonymizing and masking always are); any scope option brings the folder export's own defaults with it."""
     kwargs = _folder_kwargs(data, ("materialize_annex_content",))
     if "include_derivatives" in kwargs:  # the scope was sent, so the folder export's own defaults apply
         kwargs["materialize_annex_content"] = bool(data.get("materialize_annex_content", False))
@@ -287,12 +293,16 @@ def build_annex_availability_kwargs(data: dict) -> dict:
     return _folder_scope(data)
 
 
-def _scoped(project_path, data: dict, build, run) -> dict:
-    """Apply --where, then run; a bad --where is the user's input: a failed result, not an exception."""
+def _scoped(project_path, data: dict, build, run, validate: bool = False) -> dict:
+    """Apply --where, pass the ZIP export's validation gate if asked, then run.
+
+    A bad --where and a blocked export are the user's to fix: a failed result, not an exception."""
     try:
         kwargs = build(apply_where(project_path, data))
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
+    if validate and (blocked := run_pre_export_validation(Path(project_path), data.get("validation_mode", "both"))):
+        return {"success": False, "error": blocked}
     return run(Path(project_path), **kwargs)
 
 
@@ -300,13 +310,13 @@ def run_folder_export(project_path, data: dict) -> dict:
     """Export the project to a plain folder (no Git/DataLad metadata); returns the manager's result dict."""
     from src.project_manager import ProjectManager
 
-    return _scoped(project_path, data, build_folder_export_kwargs, ProjectManager().export_project_to_plain_folder)
+    return _scoped(project_path, data, build_folder_export_kwargs, ProjectManager().export_project_to_plain_folder, validate=True)
 
 
 def run_git_lfs_export(project_path, data: dict) -> dict:
     from src.project_manager import ProjectManager
 
-    return _scoped(project_path, data, build_git_lfs_export_kwargs, ProjectManager().export_project_to_git_lfs_folder)
+    return _scoped(project_path, data, build_git_lfs_export_kwargs, ProjectManager().export_project_to_git_lfs_folder, validate=True)
 
 
 def run_annex_availability(project_path, data: dict) -> dict:
@@ -339,25 +349,64 @@ def run_template_export(project_path, data: dict, output_zip=None) -> dict:
 
 
 def run_anc_export(project_path, data: dict) -> dict:
-    """Export to the ANC (Austrian NeuroCloud) layout, ``<project>_anc_export`` next to the project."""
+    """Export to the ANC (Austrian NeuroCloud) layout, ``<project>_anc_export`` next to the project.
+
+    Anonymized and masked unless switched off, like the other exports. A folder of an earlier run is never reused: its
+    files would stay, with the real IDs if that run kept them. Validation errors stop it, like the other exports."""
     from src.converters.anc_export import ANCExporter
 
     project = Path(project_path)
-    result_path = ANCExporter(project, project.parent / f"{project.name}_anc_export").export(
-        metadata=data.get("metadata", {}),
-        convert_to_git_lfs=bool(data.get("convert_to_git_lfs", False)),
-        include_ci_examples=bool(data.get("include_ci_examples", False)),
-        copy_data=True,
+    if blocked := run_pre_export_validation(project, data.get("validation_mode", "both")):
+        return {"success": False, "error": blocked}
+    anonymize = bool(data.get("anonymize", True))
+    target = project.parent / f"{project.name}_anc_export"
+    number = 2
+    while target.exists():
+        target = project.parent / f"{project.name}_anc_export_{number}"
+        number += 1
+    leave_out = ("sourcedata",) if anonymize else ()  # raw data: names and codes that no ID replacement finds
+    try:
+        result_path = ANCExporter(project, target).export(
+            metadata=data.get("metadata", {}),
+            convert_to_git_lfs=bool(data.get("convert_to_git_lfs", False)),
+            include_ci_examples=bool(data.get("include_ci_examples", False)),
+            copy_data=True,
+            leave_out=leave_out,
+        )
+    except (shutil.Error, FileNotFoundError) as exc:
+        remove_tree(target, ignore_errors=True)
+        sources = [exc.filename] if isinstance(exc, FileNotFoundError) else [source for source, *_ in exc.args[0]]
+        absent = [path.relative_to(project).as_posix() for path in map(Path, filter(None, sources))
+                  if path.is_relative_to(project) and not path.exists()]
+        if not absent:
+            raise
+        raise ValueError(
+            f"{len(absent)} file(s) are not on this computer, for example {absent[0]}. "
+            "Run 'datalad get -r .' in the project folder, then export again."
+        ) from exc
+    except BaseException:  # also Ctrl+C
+        remove_tree(target, ignore_errors=True)  # a half-finished copy still has the real IDs
+        raise
+    shared = make_copy_shareable(
+        project, result_path, anonymize=anonymize, mask_questions=bool(data.get("mask_questions", True)),
+        scrub_mri_json=bool(data.get("scrub_mri_json", False)),
+        scrub_mri_json_groups=normalize_scrub_group_ids(data.get("scrub_mri_json_groups")),
     )
+    notes = anonymization_notes(shared)
+    if faces := build_export_defacing_warning(project):
+        notes.append(faces["message"])
+    if leave_out and (project / "sourcedata").exists():
+        notes.insert(0, "sourcedata/ was left out: raw data cannot be anonymized.")
     left_out = find_code_map_files(project)
-    message = "ANC export completed successfully"
     if left_out:
-        message += ". " + left_out_message(left_out)
+        notes.insert(0, left_out_message(left_out))
     return {
         "success": True,
         "output_path": str(result_path),
         "code_maps_left_out": left_out,
-        "message": message,
+        "message": "ANC export completed successfully",
+        "notes": notes,
+        **shared,
         "generated_files": {
             "readme": str(result_path / "README.md"),
             "citation": str(result_path / "CITATION.cff"),

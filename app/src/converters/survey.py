@@ -958,7 +958,9 @@ def _load_id_mapping(path: str | Path | None) -> dict[str, str] | None:
         sep = ","
 
     try:
-        df = pd.read_csv(p, sep=sep, engine="python", encoding="utf-8-sig", dtype=str)
+        from src.converters.file_reader import read_csv_unshifted
+
+        df = read_csv_unshifted(p, sep=sep, engine="python", encoding="utf-8-sig", dtype=str)
     except Exception:
         # Last attempt: sniff delimiter, then manual parse to avoid pandas edge cases on small files
         try:

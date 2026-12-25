@@ -461,10 +461,26 @@ function renderDefacingTable(reportDiv, counts, report) {
     reportDiv.style.display = 'block';
 }
 
+/** Template and ANC export are one request: no percentage to show and nothing to cancel. */
+function setProgressControlsVisible(visible) {
+    getById('exportCancelBtn')?.classList.toggle('d-none', !visible);
+    getById('exportProgressBar')?.parentElement.classList.toggle('d-none', !visible);
+}
+
+function exportNotesHtml(result) {
+    const notes = Array.isArray(result.notes) ? result.notes : [];
+    return notes.length
+        ? `<div class="alert alert-warning mb-2">${notes.map((note) => `<p class="mb-1">${escapeHtml(note)}</p>`).join('')}</div>`
+        : '';
+}
+
 function buildFolderExportRequestData(currentProjectPath) {
     const scrubGroups = getSelectedMriScrubGroups();
     return {
         project_path: currentProjectPath,
+        anonymize: getById('exportAnonymize')?.checked || false,
+        mask_questions: getById('exportMaskQuestions')?.checked || false,
+        validation_mode: getSelectedExportValidationMode(),
         output_folder: (getById('exportOutputFolder')?.value || '').trim() || null,
         scrub_mri_json: getById('exportScrubMriJson')?.checked || false,
         scrub_mri_json_groups: scrubGroups.length ? scrubGroups : null,
@@ -755,12 +771,6 @@ function updateContentFiltersStatusBadge() {
     setBadge('exportContentHeaderBadge', parts.join(' · '), 'info');
 }
 
-function updateOpenmindsStatusBadge() {
-    if (!getById('exportOpenmindsHeaderBadge')) return;
-    const enabled = getById('openmindsEnableExport')?.checked || false;
-    setBadge('exportOpenmindsHeaderBadge', enabled ? 'Enabled' : 'Off', enabled ? 'success' : 'secondary');
-}
-
 function updateExportSnapshotUi() {
     const currentProjectPath = resolveCurrentProjectPath();
     const scopeSummary = getById('exportScopeSummary');
@@ -872,7 +882,6 @@ function updateExportSnapshotUi() {
 
     updateAnonymizationStatus();
     updateContentFiltersStatusBadge();
-    updateOpenmindsStatusBadge();
 
     if (!currentProjectPath) {
         setExportChipState('exportSessionsChip', 'Sessions: waiting for active project', 'warning');
@@ -1984,7 +1993,6 @@ export function initializeProjectsExport() {
     exportModuleInitialized = true;
     initExportForm();
     initAndExport();
-    initOpenMindsExport();
     loadExportPreferences();
     loadExportLicense();
     updateExportSnapshotUi();
@@ -2011,6 +2019,7 @@ async function handleTemplateExport(e) {
     const statusText = getById('exportStatusText');
 
     if (progressDiv) show(progressDiv);
+    setProgressControlsVisible(false);
     if (resultDiv) hide(resultDiv);
     if (statusText) statusText.textContent = getExportValidationStatusText(getSelectedExportValidationMode());
 
@@ -2055,6 +2064,7 @@ async function handleTemplateExport(e) {
             `);
         }
     } finally {
+        setProgressControlsVisible(true);
         setButtonLoading(btn, false, null, originalText);
     }
 }
@@ -2261,6 +2271,7 @@ async function handlePlainFolderExport(e) {
                     + missingPreviewHtml
                     + `</div>`
                 : '';
+            const notesHtml = exportNotesHtml(result);
             const gitLfsResult = result.git_lfs && typeof result.git_lfs === 'object' ? result.git_lfs : null;
             const gitLfsHtml = gitLfsResult
                 ? `<div class="alert ${gitLfsResult.warning ? 'alert-warning' : 'alert-info'} mb-2">`
@@ -2280,6 +2291,7 @@ async function handlePlainFolderExport(e) {
                     ${materializationHtml}
                     ${excludedMetadataHtml}
                     ${gitLfsHtml}
+                    ${notesHtml}
                     ${warningHtml}
                     <p class="mb-0">Folder saved to:<br>
                     <code class="user-select-all">${escapeHtml(savedPath)}</code></p>
@@ -2596,22 +2608,6 @@ function _getUncheckedSubfiltersByKind(kind) {
  * Initialize ANC export
  */
 export function initAndExport() {
-    const ancEnableExport = getById('ancEnableExport');
-    if (ancEnableExport) {
-        ancEnableExport.addEventListener('change', function() {
-            const isEnabled = this.checked;
-            const optionsGroup = getById('ancOptionsGroup');
-            const optionsGroup2 = getById('ancOptionsGroup2');
-            const metadataSection = getById('ancMetadataSection');
-            const exportButton = getById('ancExportButton');
-
-            if (optionsGroup) optionsGroup.style.display = isEnabled ? 'block' : 'none';
-            if (optionsGroup2) optionsGroup2.style.display = isEnabled ? 'block' : 'none';
-            if (metadataSection) metadataSection.style.display = isEnabled ? 'block' : 'none';
-            if (exportButton) exportButton.style.display = isEnabled ? 'inline-block' : 'none';
-        });
-    }
-
     const ancExportButton = getById('ancExportButton');
     if (ancExportButton) {
         ancExportButton.addEventListener('click', handleAndExport);
@@ -2638,27 +2634,19 @@ async function handleAndExport(e) {
     const statusText = getById('exportStatusText');
 
     if (progressDiv) show(progressDiv);
+    setProgressControlsVisible(false);
     if (resultDiv) hide(resultDiv);
-    if (statusText) statusText.textContent = 'Preparing ANC export...';
-
-    const metadata = {};
-    const title = getById('ancDatasetTitle')?.value.trim() || '';
-    const email = getById('ancContactEmail')?.value.trim() || '';
-    const givenName = getById('ancAuthorGiven')?.value.trim() || '';
-    const familyName = getById('ancAuthorFamily')?.value.trim() || '';
-    const description = getById('ancDatasetDescription')?.value.trim() || '';
-
-    if (title) metadata.DATASET_NAME = title;
-    if (email) metadata.CONTACT_EMAIL = email;
-    if (givenName) metadata.AUTHOR_GIVEN_NAME = givenName;
-    if (familyName) metadata.AUTHOR_FAMILY_NAME = familyName;
-    if (description) metadata.DATASET_ABSTRACT = description;
+    if (statusText) statusText.textContent = getExportValidationStatusText(getSelectedExportValidationMode());
 
     const data = {
         project_path: currentProjectPath,
+        anonymize: getById('exportAnonymize')?.checked || false,
+        mask_questions: getById('exportMaskQuestions')?.checked || false,
+        scrub_mri_json: getById('exportScrubMriJson')?.checked || false,
+        scrub_mri_json_groups: getSelectedMriScrubGroups(),
+        validation_mode: getSelectedExportValidationMode(),
         convert_to_git_lfs: getById('ancConvertGitLfs')?.checked || false,
-        include_ci_examples: getById('ancIncludeCiExamples')?.checked || false,
-        metadata
+        include_ci_examples: getById('ancIncludeCiExamples')?.checked || false
     };
 
     try {
@@ -2674,7 +2662,7 @@ async function handleAndExport(e) {
         if (resultDiv) show(resultDiv);
 
         if (result.success) {
-            let infoHtml = '';
+            let infoHtml = exportNotesHtml(result);
             if (data.convert_to_git_lfs) {
                 infoHtml += `
                     <div class="alert alert-info py-2 mt-2 mb-2">
@@ -2702,14 +2690,14 @@ async function handleAndExport(e) {
 
             const filesList = result.generated_files ?
                 Object.entries(result.generated_files).map(([key, path]) =>
-                    `<li><code>${path.split('/').pop()}</code></li>`
+                    `<li><code>${escapeHtml(path.split(/[\\/]/).pop())}</code></li>`
                 ).join('') : '';
 
             if (resultDiv) {
                 resultDiv.innerHTML = `
                     <div class="alert alert-success">
                         <h5><i class="fas fa-check-circle me-2"></i>ANC Export Successful!</h5>
-                        <p class="mb-2">Dataset exported to: <strong><code>${result.output_path}</code></strong></p>
+                        <p class="mb-2">Dataset exported to: <strong><code>${escapeHtml(result.output_path)}</code></strong></p>
                         ${filesList ? `
                             <div class="mt-2">
                                 <strong>Generated files:</strong>
@@ -2750,175 +2738,7 @@ async function handleAndExport(e) {
             `;
         }
     } finally {
-        setButtonLoading(btn, false, null, originalText);
-    }
-}
-
-/**
- * Initialize openMINDS export
- */
-export function initOpenMindsExport() {
-    const enableCheckbox = getById('openmindsEnableExport');
-    if (enableCheckbox) {
-        enableCheckbox.addEventListener('change', function() {
-            const isEnabled = this.checked;
-            const optionsGroup = getById('openmindsOptionsGroup');
-            const metadataSection = getById('openmindsMetadataSection');
-            const exportButton = getById('openmindsExportButton');
-            if (optionsGroup) optionsGroup.style.display = isEnabled ? 'block' : 'none';
-            if (metadataSection) metadataSection.style.display = isEnabled ? 'block' : 'none';
-            if (exportButton) exportButton.style.display = isEnabled ? 'inline-block' : 'none';
-            if (isEnabled) _loadOpenMindsTaskDescriptions();
-        });
-    }
-
-    const exportButton = getById('openmindsExportButton');
-    if (exportButton) {
-        exportButton.addEventListener('click', handleOpenMindsExport);
-    }
-}
-
-/**
- * Fetch tasks from the project and render description inputs in the pre-flight form.
- */
-async function _loadOpenMindsTaskDescriptions() {
-    const container = getById('openmindsProtocolsContainer');
-    const placeholder = getById('openmindsProtocolsPlaceholder');
-    if (!container) return;
-
-    const currentProjectPath = resolveCurrentProjectPath();
-    const params = currentProjectPath ? `?project_path=${encodeURIComponent(currentProjectPath)}` : '';
-
-    try {
-        const response = await fetchWithApiFallback(`/api/projects/openminds-tasks${params}`);
-        const result = await response.json();
-
-        if (!result.success || !result.tasks || result.tasks.length === 0) {
-            if (placeholder) placeholder.textContent = 'No tasks found in project.';
-            return;
-        }
-
-        // Render one textarea per task
-        const rows = result.tasks.map(task => `
-            <div class="mb-2">
-                <label class="form-label small fw-semibold mb-1">${task}</label>
-                <textarea class="form-control form-control-sm openminds-protocol-desc"
-                          rows="2"
-                          data-task="${task}"
-                          placeholder="Describe what participants did in this task…"></textarea>
-            </div>
-        `).join('');
-
-        container.innerHTML = rows;
-    } catch (_err) {
-        if (placeholder) placeholder.textContent = 'Could not load tasks.';
-    }
-}
-
-/**
- * Handle openMINDS export
- */
-async function handleOpenMindsExport(e) {
-    e.preventDefault();
-
-    const currentProjectPath = resolveCurrentProjectPath();
-    if (!currentProjectPath) {
-        alert('No project is currently loaded');
-        return;
-    }
-
-    const btn = this;
-    const originalText = setButtonLoading(btn, true, 'Exporting to openMINDS...');
-
-    const progressDiv = getById('exportProgress');
-    const resultDiv = getById('exportResult');
-    const statusText = getById('exportStatusText');
-
-    if (progressDiv) show(progressDiv);
-    if (resultDiv) hide(resultDiv);
-    if (statusText) statusText.textContent = 'Running bids2openminds...';
-
-    const singleFileRadio = getById('openmindsModeSingle');
-    const singleFile = singleFileRadio ? singleFileRadio.checked : true;
-
-    // Collect pre-flight supplements
-    const protocolDescriptions = {};
-    document.querySelectorAll('.openminds-protocol-desc').forEach(el => {
-        const task = el.dataset.task;
-        const desc = el.value.trim();
-        if (task && desc) protocolDescriptions[task] = desc;
-    });
-    const ethicsCategory = getById('openmindsEthicsCategory')?.value.trim() || '';
-
-    const data = {
-        project_path: currentProjectPath,
-        single_file: singleFile,
-        include_empty: getById('openmindsIncludeEmpty')?.checked || false,
-        supplements: {
-            protocol_descriptions: protocolDescriptions,
-            ethics_category: ethicsCategory,
-        },
-    };
-
-    try {
-        const response = await fetchWithApiFallback('/api/projects/openminds-export', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data),
-        });
-
-        const result = await response.json();
-
-        if (progressDiv) hide(progressDiv);
-        if (resultDiv) show(resultDiv);
-
-        if (result.success) {
-            const outputLabel = result.single_file
-                ? `<code>${result.output_path}</code>`
-                : `folder <code>${result.output_path}</code>`;
-            const notesHtml = result.has_notes
-                ? `<div class="alert alert-info py-2 mt-2 mb-0">
-                       <i class="fas fa-info-circle me-2"></i>
-                       Ethics and other supplements saved to
-                       <code>${result.output_path.replace(/\.jsonld$/, '_supplements.json')}</code>.
-                   </div>`
-                : '';
-            resultDiv.innerHTML = `
-                <div class="alert alert-success">
-                    <h5><i class="fas fa-check-circle me-2"></i>openMINDS Export Successful!</h5>
-                    <p class="mb-2">Metadata written to: <strong>${outputLabel}</strong></p>
-                    ${notesHtml}
-                    <div class="mt-3">
-                        <strong>Next steps:</strong>
-                        <ol class="mb-0 mt-1">
-                            <li>Review the generated <code>.jsonld</code> file for completeness</li>
-                            <li>Submit or publish the openMINDS metadata alongside your dataset</li>
-                        </ol>
-                    </div>
-                </div>
-            `;
-        } else {
-            const isNotInstalled = (result.error || '').includes('not installed');
-            resultDiv.innerHTML = `
-                <div class="alert alert-danger">
-                    <h5><i class="fas fa-exclamation-circle me-2"></i>openMINDS Export Failed</h5>
-                    <p class="mb-0">${escapeHtml(result.error || 'Unknown error occurred')}</p>
-                    ${isNotInstalled ? `<p class="mb-0 mt-2"><small>Install with: <code>pip install bids2openminds</code></small></p>` : ''}
-                </div>
-            `;
-        }
-    } catch (error) {
-        if (progressDiv) hide(progressDiv);
-        if (resultDiv) {
-            show(resultDiv);
-            resultDiv.innerHTML = `
-                <div class="alert alert-danger">
-                    <h5><i class="fas fa-exclamation-circle me-2"></i>openMINDS Export Failed</h5>
-                    <p class="mb-0">${escapeHtml(error.message || 'openMINDS export failed.')}</p>
-                </div>
-            `;
-        }
-    } finally {
+        setProgressControlsVisible(true);
         setButtonLoading(btn, false, null, originalText);
     }
 }

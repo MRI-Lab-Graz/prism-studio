@@ -10,7 +10,7 @@ Features:
 - Creates export package ready for AND submission
 
 Usage:
-    python -m src.converters.anc_export /path/to/dataset --output /path/to/anc_export
+    python prism_tools.py export anc --project /path/to/dataset
 """
 
 from pathlib import Path
@@ -19,16 +19,10 @@ import shutil
 import logging
 from typing import Dict, Optional, Any, List
 from datetime import datetime
-import sys
 import yaml
 from urllib.parse import urlparse
 
-from src.project_export import leaves_project
-from src.code_maps import find_code_map_files, is_code_map
-
-# Add parent directory to path for imports
-if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+from src.project_export import VERSION_CONTROL_METADATA_DIRS, is_private_file, leaves_project
 
 try:
     from src.readme_generator import ReadmeGenerator
@@ -72,6 +66,7 @@ class ANCExporter:
         convert_to_git_lfs: bool = False,
         copy_data: bool = True,
         include_ci_examples: bool = False,
+        leave_out: tuple[str, ...] = (),
     ) -> Path:
         """
         Export dataset to ANC-compatible format.
@@ -81,6 +76,7 @@ class ANCExporter:
             convert_to_git_lfs: Convert from DataLad to Git LFS
             copy_data: Copy dataset files (vs creating symlinks)
             include_ci_examples: Include CI/CD example files
+            leave_out: Top-level folders that are not copied
 
         Returns:
             Path to exported dataset
@@ -92,7 +88,7 @@ class ANCExporter:
 
         # Step 1: Copy/link dataset structure
         if copy_data:
-            self._copy_dataset_structure()
+            self._copy_dataset_structure(leave_out)
         else:
             logger.info("Skipping data copy (metadata only)")
 
@@ -129,16 +125,17 @@ class ANCExporter:
         logger.info(f"✓ AND export completed: {self.output_path}")
         return self.output_path
 
-    def _ignore_code_maps(self, folder: str, names: list[str]) -> list[str]:
+    def _ignore_private_files(self, folder: str, names: list[str]) -> list[str]:
         rel = Path(folder).relative_to(self.dataset_path).parts
         return [
             n
             for n in names
             if leaves_project(Path(folder) / n, self.dataset_path)
-            or ((Path(folder) / n).is_file() and is_code_map((*rel, n)))
+            or is_private_file((*rel, n))
+            or n in VERSION_CONTROL_METADATA_DIRS  # a nested dataset's history still has the real IDs
         ]
 
-    def _copy_dataset_structure(self):
+    def _copy_dataset_structure(self, leave_out: tuple[str, ...] = ()):
         """Copy dataset structure to export directory."""
         logger.info("Copying dataset structure...")
 
@@ -149,14 +146,14 @@ class ANCExporter:
             ]:
                 continue
 
-            if leaves_project(item, self.dataset_path):
+            if item.name in leave_out or leaves_project(item, self.dataset_path) or is_private_file((item.name,)):
                 continue
 
             dest = self.output_path / item.name
 
             if item.is_dir():
                 if not dest.exists():
-                    shutil.copytree(item, dest, symlinks=False, ignore=self._ignore_code_maps)
+                    shutil.copytree(item, dest, symlinks=False, ignore=self._ignore_private_files)
             else:
                 if not dest.exists():
                     shutil.copy2(item, dest)
@@ -918,7 +915,7 @@ This dataset was exported from a PRISM/DataLad dataset.
 
 **For AND submission**: If AND requires Git LFS instead of DataLad, run the export again with:
 ```bash
-python -m src.converters.anc_export /path/to/dataset --convert-to-git-lfs
+python prism_tools.py export anc --project /path/to/dataset --convert-to-git-lfs
 ```
 
 **For DataLad users**: This dataset can be used with DataLad directly.
@@ -1031,62 +1028,3 @@ See the example files for customization options.
             json.dump(report, f, indent=2)
 
         return report
-
-
-def main():
-    """CLI entry point."""
-    import argparse
-
-    parser = argparse.ArgumentParser(
-        description="Export PRISM dataset to ANC-compatible format"
-    )
-    parser.add_argument("dataset", type=Path, help="Path to PRISM dataset")
-    parser.add_argument(
-        "-o",
-        "--output",
-        type=Path,
-        help="Output path for AND export (default: <dataset>_anc_export)",
-    )
-    parser.add_argument(
-        "--git-lfs",
-        action="store_true",
-        help="Convert to Git LFS format (from DataLad)",
-    )
-    parser.add_argument(
-        "--metadata", type=Path, help="JSON file with additional metadata"
-    )
-    parser.add_argument(
-        "--include-ci-examples",
-        action="store_true",
-        help="Include CI/CD example files (.gitlab-ci.yml, GitHub Actions)",
-    )
-
-    args = parser.parse_args()
-
-    # Load metadata if provided
-    metadata = {}
-    if args.metadata and args.metadata.exists():
-        with open(args.metadata, encoding="utf-8") as f:
-            metadata = json.load(f)
-
-    # Create exporter and run
-    exporter = ANCExporter(args.dataset, args.output)
-    output_path = exporter.export(
-        metadata=metadata,
-        convert_to_git_lfs=args.git_lfs,
-        include_ci_examples=args.include_ci_examples,
-    )
-
-    print(f"\n✓ AND export completed: {output_path}")
-    print("\nNext steps:")
-    print("1. Review the generated README.md and CITATION.cff")
-    print("2. Update metadata as needed")
-    print("3. Run BIDS validator to confirm compliance")
-    if args.git_lfs:
-        print("4. Follow instructions in GIT_LFS_SETUP.md")
-    print("5. Submit to AND")
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    main()

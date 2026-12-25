@@ -27,7 +27,7 @@
   "app/templates/converter_survey.html": 8,
   "app/templates/file_management.html": 16,
   "app/templates/includes/projects/create_form.html": 1,
-  "app/templates/includes/projects/export_section.html": 19,
+  "app/templates/includes/projects/export_section.html": 15,
   "app/templates/includes/projects/init_bids_form.html": 4,
   "app/templates/includes/projects/methods_section.html": 6,
   "app/templates/includes/projects/open_form.html": 3,

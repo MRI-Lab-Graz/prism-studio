@@ -10,6 +10,7 @@ from typing import Mapping, cast
 import pandas as pd
 
 from src.participants_backend import (
+    add_missing_descriptions,
     apply_participants_merge,
     canonicalize_participants_schema_keys,
     convert_dataset_participants,
@@ -554,15 +555,14 @@ def cmd_participants_convert(args) -> None:
     )
     participants_json_path = project_root / "participants.json"
     if success and df_out is not None:
-        participants_json_data = {
-            col: {"Description": f"Participant {col}"} for col in df_out.columns
-        }
+        participants_json_data: dict = {str(col): {} for col in df_out.columns}
         if neurobagel_schema:
             participants_json_data, _ = merge_neurobagel_schema_for_columns(
                 participants_json_data,
                 neurobagel_schema,
                 list(df_out.columns),
             )
+        add_missing_descriptions(participants_json_data, df_out.columns)
         complete_from_template(
             participants_json_data,
             input_path,

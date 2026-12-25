@@ -43,7 +43,7 @@ def convert(tmp_path, library, csv_text, proj=None, **kwargs):
         output_root=out,
         name="t",
         session_column=kwargs.pop("session_column", "session"),
-        session=kwargs.pop("session", "all"),  # the GUI's "All sessions"; None imports only the first session
+        session=kwargs.pop("session", "all"),  # the GUI's "All sessions"; None means the same
         project_path=proj,
         **kwargs,
     )
@@ -162,3 +162,10 @@ def test_no_session_choice_still_names_every_unmapped_label(tmp_path, library):
     with pytest.raises(SessionsNotMappedError) as info:
         convert(tmp_path, library, LONG, proj, session=None)
     assert info.value.labels == ["pre"]
+
+
+def test_a_one_timepoint_project_keeps_participants_of_every_session_label(tmp_path, library):
+    """Only the alphabetically first label used to be imported: P001 vanished."""
+    text = "participant_id,session,DEMO01,DEMO02,DEMO03\nP001,pre,3,4,2\nP002,post,4,4,3\n"
+    out = convert(tmp_path, library, text, project(tmp_path, timepoints="single"), session=None)
+    assert sessions(out, "sub-P001") == ["ses-1"] and sessions(out, "sub-P002") == ["ses-1"]

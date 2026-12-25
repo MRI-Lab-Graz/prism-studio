@@ -26,7 +26,7 @@ _EXEMPT_PATHS = {
 # status/cancel routes, diagnostics and saving stay open.
 _GATED_PROJECT_PATHS = {"/api/projects/export"}
 _GATED_PROJECT_PREFIXES = (
-    "/api/projects/anc-export", "/api/projects/openminds-export", "/api/projects/template-export",
+    "/api/projects/anc-export", "/api/projects/template-export",
     "/api/projects/export/start", "/api/projects/export/deface", "/api/projects/export/git-lfs",
     "/api/projects/datalad/remove-scans-tsv",
 )
