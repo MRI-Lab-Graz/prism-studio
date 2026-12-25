@@ -6,6 +6,7 @@ repository mode, the scope filters), the validation that blocks an export and th
 
 from __future__ import annotations
 
+import shutil
 import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Set
@@ -370,6 +371,15 @@ def run_anc_export(project_path, data: dict) -> dict:
             copy_data=True,
             leave_out=leave_out,
         )
+    except shutil.Error as exc:
+        remove_tree(target, ignore_errors=True)
+        absent = [Path(source).relative_to(project).as_posix() for source, *_ in exc.args[0] if not Path(source).exists()]
+        if not absent:
+            raise
+        raise ValueError(
+            f"{len(absent)} file(s) are not on this computer, for example {absent[0]}. "
+            "Run 'datalad get -r .' in the project folder, then export again."
+        ) from exc
     except Exception:
         remove_tree(target, ignore_errors=True)  # a half-finished copy still has the real IDs
         raise

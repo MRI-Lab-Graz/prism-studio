@@ -64,13 +64,16 @@ template for a new study.
 
 ## ANC (Austrian NeuroCloud) Export
 
-The section on the page links to the ANC upload portal (`upload.anc.plus.ac.at`). The package itself is made on the
-command line: `export anc --project /path/to/project` writes `<project>_anc_export/` next to the project, with a
-generated `README.md`, `.bids-validator-config.json` and `CITATION.cff` (`--convert-to-git-lfs` prepares it for Git LFS).
+**Export for ANC** (command line: `export anc --project /path/to/project`) writes `<project>_anc_export/` next to the
+project, with a generated `README.md`, `.bids-validator-config.json` and `CITATION.cff`. Upload the dataset at the ANC
+portal (`upload.anc.plus.ac.at`), which the section links to. Two options in the section: Git LFS
+(`--convert-to-git-lfs`) and CI example files (`--include-ci-examples`).
 
-Participant IDs are randomized and question texts masked, as in the other exports, and `sourcedata/` is left out.
-`--no-anonymize` keeps the real IDs and `sourcedata/`, `--no-mask-questions` the texts. The export lists files to check
-by hand. Each run writes to a new folder.
+Participant IDs are randomized and question texts masked, as in the other exports, and `sourcedata/` is left out. Clear
+the check boxes above (`--no-anonymize`, `--no-mask-questions`) to keep the real IDs with `sourcedata/`, or the texts.
+The result lists files to check by hand. Each run writes to a new folder. The output folder, the content filters and the
+validation setting do not apply to this export: validate the project first. In a DataLad project, get all files first
+(`datalad get -r .`).
 
 ## Back up to a server (rsync)
 

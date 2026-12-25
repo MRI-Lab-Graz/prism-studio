@@ -609,3 +609,15 @@ def test_an_anc_export_that_fails_half_way_leaves_no_copy_with_real_ids(tmp_path
     with pytest.raises(OSError, match="disk full"):
         run_anc_export(ds, {})
     assert [p.name for p in tmp_path.iterdir()] == ["study"]
+
+
+def test_the_anc_export_names_files_that_are_not_downloaded(tmp_path):
+    from src.export_options import run_anc_export
+
+    ds = _study(tmp_path)
+    try:
+        (ds / "sub-001" / "sub-001_T1w.nii.gz").symlink_to("../.git/annex/objects/missing")
+    except OSError:
+        pytest.skip("no symlinks here")
+    with pytest.raises(ValueError, match=r"sub-001/sub-001_T1w\.nii\.gz.*datalad get"):
+        run_anc_export(ds, {})

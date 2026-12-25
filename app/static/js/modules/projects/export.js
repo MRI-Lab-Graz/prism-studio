@@ -2600,22 +2600,6 @@ function _getUncheckedSubfiltersByKind(kind) {
  * Initialize ANC export
  */
 export function initAndExport() {
-    const ancEnableExport = getById('ancEnableExport');
-    if (ancEnableExport) {
-        ancEnableExport.addEventListener('change', function() {
-            const isEnabled = this.checked;
-            const optionsGroup = getById('ancOptionsGroup');
-            const optionsGroup2 = getById('ancOptionsGroup2');
-            const metadataSection = getById('ancMetadataSection');
-            const exportButton = getById('ancExportButton');
-
-            if (optionsGroup) optionsGroup.style.display = isEnabled ? 'block' : 'none';
-            if (optionsGroup2) optionsGroup2.style.display = isEnabled ? 'block' : 'none';
-            if (metadataSection) metadataSection.style.display = isEnabled ? 'block' : 'none';
-            if (exportButton) exportButton.style.display = isEnabled ? 'inline-block' : 'none';
-        });
-    }
-
     const ancExportButton = getById('ancExportButton');
     if (ancExportButton) {
         ancExportButton.addEventListener('click', handleAndExport);
@@ -2645,26 +2629,12 @@ async function handleAndExport(e) {
     if (resultDiv) hide(resultDiv);
     if (statusText) statusText.textContent = 'Preparing ANC export...';
 
-    const metadata = {};
-    const title = getById('ancDatasetTitle')?.value.trim() || '';
-    const email = getById('ancContactEmail')?.value.trim() || '';
-    const givenName = getById('ancAuthorGiven')?.value.trim() || '';
-    const familyName = getById('ancAuthorFamily')?.value.trim() || '';
-    const description = getById('ancDatasetDescription')?.value.trim() || '';
-
-    if (title) metadata.DATASET_NAME = title;
-    if (email) metadata.CONTACT_EMAIL = email;
-    if (givenName) metadata.AUTHOR_GIVEN_NAME = givenName;
-    if (familyName) metadata.AUTHOR_FAMILY_NAME = familyName;
-    if (description) metadata.DATASET_ABSTRACT = description;
-
     const data = {
         project_path: currentProjectPath,
         anonymize: getById('exportAnonymize')?.checked || false,
         mask_questions: getById('exportMaskQuestions')?.checked || false,
         convert_to_git_lfs: getById('ancConvertGitLfs')?.checked || false,
-        include_ci_examples: getById('ancIncludeCiExamples')?.checked || false,
-        metadata
+        include_ci_examples: getById('ancIncludeCiExamples')?.checked || false
     };
 
     try {
@@ -2708,14 +2678,14 @@ async function handleAndExport(e) {
 
             const filesList = result.generated_files ?
                 Object.entries(result.generated_files).map(([key, path]) =>
-                    `<li><code>${path.split('/').pop()}</code></li>`
+                    `<li><code>${escapeHtml(path.split(/[\\/]/).pop())}</code></li>`
                 ).join('') : '';
 
             if (resultDiv) {
                 resultDiv.innerHTML = `
                     <div class="alert alert-success">
                         <h5><i class="fas fa-check-circle me-2"></i>ANC Export Successful!</h5>
-                        <p class="mb-2">Dataset exported to: <strong><code>${result.output_path}</code></strong></p>
+                        <p class="mb-2">Dataset exported to: <strong><code>${escapeHtml(result.output_path)}</code></strong></p>
                         ${filesList ? `
                             <div class="mt-2">
                                 <strong>Generated files:</strong>
