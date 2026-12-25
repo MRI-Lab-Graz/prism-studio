@@ -375,9 +375,10 @@ def run_anc_export(project_path, data: dict) -> dict:
         )
     except (shutil.Error, FileNotFoundError) as exc:
         remove_tree(target, ignore_errors=True)
-        sources = [exc.filename] if isinstance(exc, FileNotFoundError) else [source for source, *_ in exc.args[0]]
-        absent = [path.relative_to(project).as_posix() for path in map(Path, filter(None, sources))
-                  if path.is_relative_to(project) and not path.exists()]
+        # looked up, not read from the error: Windows does not say which file is missing
+        links = (path for path in project.rglob("*") if path.is_symlink() and not path.exists())
+        absent = sorted(rel.as_posix() for path in links
+                        if (rel := path.relative_to(project)).parts[0] not in (".git", ".datalad", *leave_out))
         if not absent:
             raise
         raise ValueError(

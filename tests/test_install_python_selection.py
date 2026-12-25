@@ -57,7 +57,8 @@ VENV_DIR="{venv_dir}"
 VENV_PYTHON_UNIX="$VENV_DIR/bin/python"
 reset_unusable_venv
 """
-    return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+    # no VIRTUAL_ENV: with an activated venv the installer rightly refuses
+    return subprocess.run(["bash", "-c", script], env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
 
 
 def test_working_symlinked_venv_is_reused(tmp_path):
