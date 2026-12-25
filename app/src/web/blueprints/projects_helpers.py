@@ -51,8 +51,6 @@ def _resolve_requested_or_current_project_root(
 
 
 def _read_tabular_dataframe(table_path: Path, expected_delimiter: str = "\t"):
-    import pandas as pd
-
     attempts: list[dict] = []
     if expected_delimiter:
         attempts.append({"sep": expected_delimiter})

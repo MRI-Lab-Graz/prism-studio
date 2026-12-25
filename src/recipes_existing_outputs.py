@@ -26,6 +26,10 @@ def find_existing_recipe_outputs(
 
     if not derivatives_dir.exists():
         return []
+    if out_format == "flat":  # these two formats ignore merge_all
+        return sorted(derivatives_dir.glob(f"*{modality}_scores.tsv"))
+    if out_format == "prism":
+        return sorted(derivatives_dir.glob(f"*/sub-*/*/{modality}/*_desc-scores_{modality}.tsv"))
 
     if merge_all:
         out_stem = f"combined_{modality}"

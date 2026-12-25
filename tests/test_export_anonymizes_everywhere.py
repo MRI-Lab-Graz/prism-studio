@@ -163,3 +163,43 @@ def test_labels_that_may_still_identify_someone_are_reported(tmp_path):
     (project / "derivatives" / "survey" / "helper.R").write_text("d <- d[d$id != 'KARLX01', ]\n", encoding="utf-8")
     stats, _ = _export(project, tmp_path)
     assert stats["files_still_naming_participants"] == ["derivatives/survey/helper.R"]
+
+
+def test_an_odd_file_does_not_stop_the_folder_export(tmp_path):
+    """One BOM, extra tab or old encoding used to delete the whole exported folder."""
+    from src.export_options import run_folder_export
+
+    project = _project(tmp_path)
+    odd = project / "derivatives" / "survey"
+    (odd / "bom.json").write_bytes(b'\xef\xbb\xbf{"IntendedFor": "sub-001/x"}')
+    (odd / "extra.tsv").write_text('participant_id\tnote\nsub-001\t"open quote\t\n001\tx\n', encoding="utf-8")
+    (odd / "old.tsv").write_bytes("participant_id\tnote\nsub-001\tM\xfcller\n".encode("cp1252"))
+    result = run_folder_export(project, {"output_folder": str(tmp_path / "o"), "include_derivatives": True, "validation_mode": "ignore"})
+    assert result["success"], result
+    files = _tree(Path(result["output_path"]))
+    assert _leaks(files) == []
+    new = files["participants.tsv"].decode().splitlines()[1].split("\t")[0]
+    assert files["derivatives/survey/extra.tsv"].decode() == f'participant_id\tnote\n{new}\t"open quote\t\n{new[4:]}\tx\n'
+    assert files["derivatives/survey/old.tsv"].decode("cp1252") == f"participant_id\tnote\n{new}\tMüller\n"
+
+
+def test_an_id_without_sub_is_replaced_in_id_columns_only(tmp_path):
+    from src.project_export import anonymize_filename, shareable_bytes
+
+    data = tmp_path / "data.tsv"
+    data.write_text("participant_id\titem1\n1\t1\n", encoding="utf-8")
+    sidecar = tmp_path / "data.json"
+    sidecar.write_text('{"item1": {"Levels": {"1": "1 cup"}}}', encoding="utf-8")
+    mapping = {"1": "sub-AAAA"}
+    assert shareable_bytes(data, mapping, mask_questions=False) == b"participant_id\titem1\nAAAA\t1\n"
+    assert b'"1": "1 cup"' in shareable_bytes(sidecar, mapping, mask_questions=False)
+    assert anonymize_filename("run-1_x.tsv", mapping) == "run-1_x.tsv"
+
+
+def test_files_to_check_are_named_as_they_are_in_the_export(tmp_path):
+    from src.project_export import anonymize_folder
+
+    (tmp_path / "sub-KARL001").mkdir()
+    (tmp_path / "sub-KARL001" / "notes.txt").write_text("KARL001", encoding="utf-8")
+    found = anonymize_folder(tmp_path, {"sub-KARL001": "sub-XYZ"}, mask_questions=False)
+    assert found["files_still_naming_participants"] == ["sub-XYZ/notes.txt"]

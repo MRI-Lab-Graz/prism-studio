@@ -240,67 +240,6 @@ def create_question_mask_mapping(
     return mapping
 
 
-def anonymize_tsv_file(
-    input_file: Path,
-    output_file: Path,
-    participant_mapping: Dict[str, str],
-    question_mapping: Optional[Dict[str, str]] = None,
-) -> None:
-    """
-    Anonymize a TSV file by replacing participant IDs and optionally question descriptions.
-
-    Args:
-        input_file: Input TSV file path
-        output_file: Output TSV file path
-        participant_mapping: Dict mapping original_id → random_id
-        question_mapping: Optional dict for masking column headers
-    """
-    import csv
-
-    with open(input_file, "r", encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        header = list(reader.fieldnames or [])
-        rows = list(reader)
-
-    # Update header with masked question names if provided
-    if question_mapping:
-        new_header = []
-        for col in header:
-            if col in question_mapping:
-                new_header.append(question_mapping[col])
-            else:
-                new_header.append(col)
-        header = new_header
-
-    # Update rows to match new header and update participant IDs
-    for row in rows:
-        # 1. Update keys based on question_mapping if they were renamed in header
-        if question_mapping:
-            for old_col, new_col in question_mapping.items():
-                if old_col in row and old_col != new_col:
-                    row[new_col] = row.pop(old_col)
-
-        # 2. Update participant IDs
-        if "participant_id" in row:
-            original_id = row["participant_id"]
-            row["participant_id"] = participant_mapping.get(original_id, original_id)
-
-        # Also check for subject_id or sub
-        for id_col in ["subject_id", "sub", "subject"]:
-            if id_col in row:
-                original_id = row[id_col]
-                row[id_col] = participant_mapping.get(original_id, original_id)
-
-    # Write anonymized file
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_file, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(
-            f, fieldnames=header, delimiter="\t", lineterminator="\n"
-        )
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def replace_participant_ids_in_text(
     value: str, participant_mapping: Dict[str, str]
 ) -> str:

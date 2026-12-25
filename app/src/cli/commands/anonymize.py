@@ -82,9 +82,13 @@ def cmd_anonymize(args):
             or leaves_project(source, dataset_path)
         ):
             continue
-        content = shareable_bytes(
-            source, participant_mapping, mask_questions=bool(getattr(args, "mask_questions", False))
-        )
+        try:
+            content = shareable_bytes(
+                source, participant_mapping, mask_questions=bool(getattr(args, "mask_questions", False))
+            )
+        except ValueError as exc:
+            print(f"Error: {exc}. The output is incomplete.")
+            sys.exit(1)
         new_rel_path = Path(*(anonymize_filename(part, participant_mapping) for part in rel_path.parts))
         if names_a_participant(content, source, participant_mapping):
             naming.append(new_rel_path.as_posix())

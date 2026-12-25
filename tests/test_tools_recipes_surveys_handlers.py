@@ -398,3 +398,14 @@ def test_handle_api_recipes_surveys_logs_absolute_formatted_backend_command(
     assert "--format sav" in logged_message
     assert "--layout" not in logged_message
     assert "--lang" not in logged_message
+
+
+def test_the_overwrite_check_finds_what_the_flat_and_prism_formats_write(tmp_path):
+    scores = tmp_path / "recipe" / "sub-1" / "ses-1" / "survey" / "sub-1_task-x_desc-scores_survey.tsv"
+    scores.parent.mkdir(parents=True)
+    scores.write_text("a\n")
+    (tmp_path / "study_survey_scores.tsv").write_text("a\n")
+    options = {"derivatives_dir": tmp_path, "modality": "survey", "pyreadstat_available": True}
+    for merge_all in (False, True):
+        assert [f.name for f in find_existing_recipe_outputs(out_format="flat", merge_all=merge_all, **options)] == ["study_survey_scores.tsv"]
+        assert find_existing_recipe_outputs(out_format="prism", merge_all=merge_all, **options) == [scores]

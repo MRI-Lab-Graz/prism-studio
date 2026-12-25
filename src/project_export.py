@@ -21,6 +21,7 @@ from src.survey_dates import (
     IMPORT_LEDGER_PARTS,
     SURVEY_DATE_COLUMN,
     drop_survey_date_sidecar,
+    drop_survey_date_tsv,
     has_survey_date,
 )
 from src.code_maps import find_code_map_files, is_code_map, left_out_message
@@ -106,6 +107,11 @@ _UNANONYMIZABLE_EXTS = (".xlsx", ".xls", ".ods", ".sav", ".zsav", ".rds", ".rdat
 _TEXT_EXTS = (".csv", ".txt", ".log", ".r", ".md", ".jsonl", ".yaml", ".yml")
 
 
+def _full_ids(mapping: Dict[str, str]) -> Dict[str, str]:
+    """The IDs that can be replaced anywhere: a bare ID such as ``1`` is also an answer, a run or a level."""
+    return {original: new for original, new in mapping.items() if original.startswith("sub-")}
+
+
 def anonymize_filename(filename: str, mapping: Dict[str, str]) -> str:
     """
     Replace participant IDs in filenames using the mapping.
@@ -117,46 +123,9 @@ def anonymize_filename(filename: str, mapping: Dict[str, str]) -> str:
     Returns:
         Anonymized filename
     """
-    from src.anonymizer import replace_participant_ids_in_text
+    return replace_participant_ids_in_text(filename, _full_ids(mapping))
 
     return replace_participant_ids_in_text(filename, mapping)
-
-
-def anonymize_json_file(
-    json_path: Path,
-    output_path: Path,
-    mask_questions: bool = True,
-    participant_mapping: Optional[Dict[str, str]] = None,
-) -> None:
-    """
-    Anonymize a JSON sidecar file.
-
-    Applies participant ID replacement in all string values (covers IntendedFor
-    and any other field embedding subject paths), then optionally masks survey
-    question text.
-
-    Args:
-        json_path: Input JSON file
-        output_path: Output JSON file
-        mask_questions: Whether to mask survey question text
-        participant_mapping: Dict mapping original_id → anonymised_id
-    """
-    from src.anonymizer import update_intendedfor_paths
-
-    with open(json_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    # Replace participant IDs in all string values (IntendedFor etc.)
-    if participant_mapping:
-        data = update_intendedfor_paths(data, participant_mapping)
-
-    if mask_questions and isinstance(data, dict):
-        _mask_question_text(data)
-
-    # Write anonymized JSON
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
 
 
 def collect_participant_ids(project_path: Path) -> Set[str]:
@@ -219,11 +188,11 @@ def _json_bytes(
     from src.anonymizer import update_intendedfor_paths
 
     try:
-        data = json.loads(source_file.read_text(encoding="utf-8"))
+        data = json.loads(source_file.read_text(encoding="utf-8-sig"))
     except ValueError as exc:
         raise ValueError(f"{source_file} is not valid JSON: {exc}") from exc
     if participant_mapping:
-        data = update_intendedfor_paths(data, participant_mapping)
+        data = update_intendedfor_paths(data, _full_ids(participant_mapping))
     if scrub_mri_json:
         from src.mri_json_scrubber import detect_modality_from_path, is_mri_json_sidecar, scrub_sensitive_json_fields
 
@@ -239,29 +208,31 @@ def _json_bytes(
 
 
 def _tsv_bytes(source_file: Path, participant_mapping: Dict[str, str]) -> bytes:
-    import csv
-
-    with open(source_file, "r", encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        header = [h for h in (reader.fieldnames or []) if h != SURVEY_DATE_COLUMN]
-        rows = list(reader)
-    for row in rows:
-        row.pop(SURVEY_DATE_COLUMN, None)
-        # IDs also hide in other cells (e.g. scans.tsv `filename`).
-        for key, value in row.items():
-            if isinstance(value, str) and value:
-                row[key] = replace_participant_ids_in_text(value, participant_mapping)
-                if key in _ID_COLUMNS and f"sub-{value}" in participant_mapping:  # a label without its prefix
-                    row[key] = participant_mapping[f"sub-{value}"].removeprefix("sub-")
-    buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=header, delimiter="\t", lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    return buf.getvalue().encode("utf-8")
+    # Line by line, not with a CSV reader: an open quote or an extra cell must not change the rest of the file.
+    raw = source_file.read_bytes()
+    try:
+        text, encoding = drop_survey_date_tsv(raw.decode("utf-8")), "utf-8"
+    except UnicodeDecodeError:
+        text, encoding = raw.decode("latin-1"), "latin-1"
+    # IDs also hide in other cells (e.g. scans.tsv `filename`).
+    lines = replace_participant_ids_in_text(text, _full_ids(participant_mapping)).split("\n")
+    bare = {
+        original.removeprefix("sub-"): new.removeprefix("sub-")
+        for original, new in sorted(participant_mapping.items(), key=lambda pair: pair[0].startswith("sub-"))
+    }
+    header = lines[0].rstrip("\r").split("\t")
+    for column in (i for i, name in enumerate(header) if name in _ID_COLUMNS):
+        for number, line in enumerate(lines[1:], start=1):
+            cells = line.split("\t")
+            if column < len(cells) and (label := cells[column].rstrip("\r")) in bare:
+                cells[column] = cells[column].replace(label, bare[label], 1)
+                lines[number] = "\t".join(cells)
+    return "\n".join(lines).encode(encoding)
 
 
 def _text_bytes(source_file: Path, participant_mapping: Dict[str, str]) -> Optional[bytes]:
     """The file with participant IDs replaced; ``None`` when it is not text."""
+    ids = _full_ids(participant_mapping)
     known_text = source_file.name.lower().endswith(_TEXT_EXTS)
     if not known_text:
         with open(source_file, "rb") as f:
@@ -269,11 +240,11 @@ def _text_bytes(source_file: Path, participant_mapping: Dict[str, str]) -> Optio
                 return None
     raw = source_file.read_bytes()
     try:
-        return replace_participant_ids_in_text(raw.decode("utf-8"), participant_mapping).encode("utf-8")
+        return replace_participant_ids_in_text(raw.decode("utf-8"), ids).encode("utf-8")
     except UnicodeDecodeError:
         if not known_text:
             return None  # binary: a replacement of another length would damage it
-        return replace_participant_ids_in_text(raw.decode("latin-1"), participant_mapping).encode("latin-1")
+        return replace_participant_ids_in_text(raw.decode("latin-1"), ids).encode("latin-1")
 
 
 def shareable_bytes(
@@ -301,7 +272,10 @@ def names_a_participant(content: Optional[bytes], source_file: Path, participant
             content = f.read(8192)
     labels = [pid.removeprefix("sub-") for pid in participant_mapping]
     wanted = [label for label in labels if len(label) >= 4 and re.search("[A-Za-z]", label) and re.search("[0-9]", label)]
-    pattern = "|".join(map(re.escape, [*participant_mapping, *wanted]))
+    names = [*_full_ids(participant_mapping), *wanted]
+    if not names:
+        return False
+    pattern = "|".join(map(re.escape, names))
     return bool(re.search(rf"(?<![A-Za-z0-9])(?:{pattern})(?![A-Za-z0-9])".encode(), content))
 
 
@@ -318,7 +292,9 @@ def anonymize_folder(folder: Path, participant_mapping: Dict[str, str], *, mask_
                 continue
             content = shareable_bytes(path, participant_mapping, mask_questions=mask_questions)
             if names_a_participant(content, path, participant_mapping):
-                found["files_still_naming_participants"].append(path.relative_to(folder).as_posix())
+                found["files_still_naming_participants"].append(
+                    anonymize_filename(path.relative_to(folder).as_posix(), participant_mapping)  # its name from now on
+                )
             if content is not None:
                 path.chmod(0o644)  # git-annex content is copied read-only
                 path.write_bytes(content)
@@ -333,9 +309,10 @@ def anonymization_notes(stats: Dict[str, Any]) -> list[str]:
     """What the user must know about an anonymized export, in words."""
     notes = []
     if left_out := stats.get("unanonymizable_files_skipped"):
+        more = f" (and {len(left_out) - 5} more)" if len(left_out) > 5 else ""
         notes.append(
-            f"[WARN]  Left out {len(left_out)} file(s) that cannot be anonymized (.xlsx/.sav/...); export with "
-            "anonymization off, or convert them to .csv/.tsv first."
+            f"[WARN]  Left out {len(left_out)} file(s) that cannot be anonymized (.xlsx/.sav/...): "
+            f"{', '.join(left_out[:5])}{more}. Convert them to .csv/.tsv, or export with anonymization off."
         )
     if naming := stats.get("files_still_naming_participants"):
         more = f" (and {len(naming) - 5} more)" if len(naming) > 5 else ""
