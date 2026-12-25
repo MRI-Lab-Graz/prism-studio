@@ -83,7 +83,7 @@ def test_folder_export_command_says_what_it_left_out(capsys):
 def test_anc_export_leaves_code_maps_out(project):
     from src.export_options import run_anc_export
 
-    result = run_anc_export(project, {})
+    result = run_anc_export(project, {"anonymize": False})
     _check(_files(Path(result["output_path"])))
     assert result["code_maps_left_out"] == MAPS
 

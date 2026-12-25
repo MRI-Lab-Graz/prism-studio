@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Set
 
 from src.code_maps import find_code_map_files, left_out_message
-from src.project_export import export_project
+from src.cross_platform import remove_tree
+from src.project_export import anonymization_notes, export_project, make_copy_shareable
 
 EXPORT_VALIDATION_MODES = {"both", "bids", "prism", "ignore", "none"}
 EXPORT_PRESETS = {"standard", "upload_ready"}
@@ -347,25 +348,47 @@ def run_template_export(project_path, data: dict, output_zip=None) -> dict:
 
 
 def run_anc_export(project_path, data: dict) -> dict:
-    """Export to the ANC (Austrian NeuroCloud) layout, ``<project>_anc_export`` next to the project."""
+    """Export to the ANC (Austrian NeuroCloud) layout, ``<project>_anc_export`` next to the project.
+
+    Anonymized and masked unless switched off, like the other exports. A folder of an earlier run is never reused: its
+    files would stay, with the real IDs if that run kept them."""
     from src.converters.anc_export import ANCExporter
 
     project = Path(project_path)
-    result_path = ANCExporter(project, project.parent / f"{project.name}_anc_export").export(
-        metadata=data.get("metadata", {}),
-        convert_to_git_lfs=bool(data.get("convert_to_git_lfs", False)),
-        include_ci_examples=bool(data.get("include_ci_examples", False)),
-        copy_data=True,
+    anonymize = bool(data.get("anonymize", True))
+    target = project.parent / f"{project.name}_anc_export"
+    number = 2
+    while target.exists():
+        target = project.parent / f"{project.name}_anc_export_{number}"
+        number += 1
+    leave_out = ("sourcedata",) if anonymize else ()  # raw data: names and codes that no ID replacement finds
+    try:
+        result_path = ANCExporter(project, target).export(
+            metadata=data.get("metadata", {}),
+            convert_to_git_lfs=bool(data.get("convert_to_git_lfs", False)),
+            include_ci_examples=bool(data.get("include_ci_examples", False)),
+            copy_data=True,
+            leave_out=leave_out,
+        )
+    except Exception:
+        remove_tree(target, ignore_errors=True)  # a half-finished copy still has the real IDs
+        raise
+    shared = make_copy_shareable(
+        project, result_path, anonymize=anonymize, mask_questions=bool(data.get("mask_questions", True))
     )
+    notes = anonymization_notes(shared)
+    if leave_out and (project / "sourcedata").exists():
+        notes.insert(0, "sourcedata/ was left out: raw data cannot be anonymized.")
     left_out = find_code_map_files(project)
-    message = "ANC export completed successfully"
     if left_out:
-        message += ". " + left_out_message(left_out)
+        notes.insert(0, left_out_message(left_out))
     return {
         "success": True,
         "output_path": str(result_path),
         "code_maps_left_out": left_out,
-        "message": message,
+        "message": "ANC export completed successfully",
+        "notes": notes,
+        **shared,
         "generated_files": {
             "readme": str(result_path / "README.md"),
             "citation": str(result_path / "CITATION.cff"),

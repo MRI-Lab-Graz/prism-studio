@@ -64,12 +64,13 @@ template for a new study.
 
 ## ANC (Austrian NeuroCloud) Export
 
-Accordion section, badge "New". **Export for ANC** writes to a sibling folder
-`<project_path>_anc_export/`, including a generated `README.md`,
-`.bids-validator-config.json`, and `CITATION.cff`. An optional flag converts the
-export to Git LFS. The page links out to the ANC upload portal
-(`upload.anc.plus.ac.at`) for the actual upload step — Studio only prepares the
-package.
+The section on the page links to the ANC upload portal (`upload.anc.plus.ac.at`). The package itself is made on the
+command line: `export anc --project /path/to/project` writes `<project>_anc_export/` next to the project, with a
+generated `README.md`, `.bids-validator-config.json` and `CITATION.cff` (`--convert-to-git-lfs` prepares it for Git LFS).
+
+Participant IDs are randomized and question texts masked, as in the other exports, and `sourcedata/` is left out.
+`--no-anonymize` keeps the real IDs and `sourcedata/`, `--no-mask-questions` the texts. The export lists files to check
+by hand. Each run writes to a new folder.
 
 ## Back up to a server (rsync)
 

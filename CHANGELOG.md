@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Folder and Git LFS export now anonymize.** Studio showed "Randomize Participant IDs" and "Mask question text" as on,
   but these two exports copied the real IDs and texts and skipped the validation. **Check folders you have already
   shared.** Both now do what the ZIP does, and never contain the pseudonym key (`code/anonymization_map.json`).
+- **The ANC export anonymizes and masks by default**, like the other exports, and then leaves out `sourcedata/`; add
+  `--no-anonymize` / `--no-mask-questions` to keep them. Survey dates are always removed. A second run writes to a new
+  folder (`..._anc_export_2`) instead of mixing with the old one.
 - **The ANC export no longer contains the pseudonym key, the import ledger or session logs**, and the template export no
   longer contains the ledger or logs. **Check ANC packages you have already uploaded.**
 - **A separator at the end of each line no longer shifts the columns.** In such a CSV (Excel and some survey tools write

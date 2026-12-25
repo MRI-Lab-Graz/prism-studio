@@ -461,6 +461,13 @@ function renderDefacingTable(reportDiv, counts, report) {
     reportDiv.style.display = 'block';
 }
 
+function exportNotesHtml(result) {
+    const notes = Array.isArray(result.notes) ? result.notes : [];
+    return notes.length
+        ? `<div class="alert alert-warning mb-2">${notes.map((note) => `<p class="mb-1">${escapeHtml(note)}</p>`).join('')}</div>`
+        : '';
+}
+
 function buildFolderExportRequestData(currentProjectPath) {
     const scrubGroups = getSelectedMriScrubGroups();
     return {
@@ -2256,10 +2263,7 @@ async function handlePlainFolderExport(e) {
                     + missingPreviewHtml
                     + `</div>`
                 : '';
-            const notes = Array.isArray(result.notes) ? result.notes : [];
-            const notesHtml = notes.length
-                ? `<div class="alert alert-warning mb-2">${notes.map((note) => `<p class="mb-1">${escapeHtml(note)}</p>`).join('')}</div>`
-                : '';
+            const notesHtml = exportNotesHtml(result);
             const gitLfsResult = result.git_lfs && typeof result.git_lfs === 'object' ? result.git_lfs : null;
             const gitLfsHtml = gitLfsResult
                 ? `<div class="alert ${gitLfsResult.warning ? 'alert-warning' : 'alert-info'} mb-2">`
@@ -2656,6 +2660,8 @@ async function handleAndExport(e) {
 
     const data = {
         project_path: currentProjectPath,
+        anonymize: getById('exportAnonymize')?.checked || false,
+        mask_questions: getById('exportMaskQuestions')?.checked || false,
         convert_to_git_lfs: getById('ancConvertGitLfs')?.checked || false,
         include_ci_examples: getById('ancIncludeCiExamples')?.checked || false,
         metadata
@@ -2674,7 +2680,7 @@ async function handleAndExport(e) {
         if (resultDiv) show(resultDiv);
 
         if (result.success) {
-            let infoHtml = '';
+            let infoHtml = exportNotesHtml(result);
             if (data.convert_to_git_lfs) {
                 infoHtml += `
                     <div class="alert alert-info py-2 mt-2 mb-2">

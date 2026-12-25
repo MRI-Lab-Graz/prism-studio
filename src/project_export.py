@@ -23,6 +23,7 @@ from src.survey_dates import (
     drop_survey_date_sidecar,
     drop_survey_date_tsv,
     has_survey_date,
+    strip_survey_dates_in_tree,
 )
 from src.code_maps import find_code_map_files, is_code_map, left_out_message
 from src.git_exclude import SENSITIVE_PATHS, ensure_git_excluded
@@ -303,6 +304,26 @@ def anonymize_folder(folder: Path, participant_mapping: Dict[str, str], *, mask_
             if new_name != name and (Path(root) / name).exists():
                 (Path(root) / name).rename(Path(root) / new_name)
     return {key: sorted(paths) for key, paths in found.items()}
+
+
+def make_copy_shareable(project_path: Path, copy: Path, *, anonymize: bool, mask_questions: bool) -> Dict[str, Any]:
+    """Make an exported ``copy`` of a project fit for sharing, in place; a copy that fails half-way is removed."""
+    from src.anonymizer import create_participant_mapping, project_mapping_path
+
+    strip_survey_dates_in_tree(copy)  # survey dates identify people
+    if not (anonymize or mask_questions):
+        return {}
+    result: Dict[str, Any] = {}
+    try:
+        mapping: Dict[str, str] = {}
+        if anonymize and (participant_ids := collect_participant_ids(project_path)):
+            mapping_file = project_mapping_path(project_path)
+            mapping = create_participant_mapping(list(participant_ids), mapping_file, id_length=8)
+            result["mapping_file"] = str(mapping_file)
+        return {**result, **anonymize_folder(copy, mapping, mask_questions=mask_questions)}
+    except Exception as exc:
+        remove_tree(copy, ignore_errors=True)
+        raise ValueError(f"Could not anonymize the exported folder, so it was removed: {exc}") from exc
 
 
 def anonymization_notes(stats: Dict[str, Any]) -> list[str]:

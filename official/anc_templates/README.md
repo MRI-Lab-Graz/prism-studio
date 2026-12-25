@@ -17,7 +17,7 @@ This folder contains templates used by the PRISM AND exporter.
 These templates are automatically used by the AND export converter:
 
 ```bash
-python -m src.converters.anc_export /path/to/dataset
+python prism_tools.py export anc --project /path/to/dataset
 ```
 
 The CI/CD examples should be copied to your exported dataset if you want automated validation:

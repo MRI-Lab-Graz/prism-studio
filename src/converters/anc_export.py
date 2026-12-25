@@ -10,7 +10,7 @@ Features:
 - Creates export package ready for AND submission
 
 Usage:
-    python -m src.converters.anc_export /path/to/dataset --output /path/to/anc_export
+    python prism_tools.py export anc --project /path/to/dataset
 """
 
 from pathlib import Path
@@ -71,6 +71,7 @@ class ANCExporter:
         convert_to_git_lfs: bool = False,
         copy_data: bool = True,
         include_ci_examples: bool = False,
+        leave_out: tuple[str, ...] = (),
     ) -> Path:
         """
         Export dataset to ANC-compatible format.
@@ -80,6 +81,7 @@ class ANCExporter:
             convert_to_git_lfs: Convert from DataLad to Git LFS
             copy_data: Copy dataset files (vs creating symlinks)
             include_ci_examples: Include CI/CD example files
+            leave_out: Top-level folders that are not copied
 
         Returns:
             Path to exported dataset
@@ -91,7 +93,7 @@ class ANCExporter:
 
         # Step 1: Copy/link dataset structure
         if copy_data:
-            self._copy_dataset_structure()
+            self._copy_dataset_structure(leave_out)
         else:
             logger.info("Skipping data copy (metadata only)")
 
@@ -137,7 +139,7 @@ class ANCExporter:
             or is_private_file((*rel, n))
         ]
 
-    def _copy_dataset_structure(self):
+    def _copy_dataset_structure(self, leave_out: tuple[str, ...] = ()):
         """Copy dataset structure to export directory."""
         logger.info("Copying dataset structure...")
 
@@ -148,7 +150,7 @@ class ANCExporter:
             ]:
                 continue
 
-            if leaves_project(item, self.dataset_path) or is_private_file((item.name,)):
+            if item.name in leave_out or leaves_project(item, self.dataset_path) or is_private_file((item.name,)):
                 continue
 
             dest = self.output_path / item.name
@@ -917,7 +919,7 @@ This dataset was exported from a PRISM/DataLad dataset.
 
 **For AND submission**: If AND requires Git LFS instead of DataLad, run the export again with:
 ```bash
-python -m src.converters.anc_export /path/to/dataset --convert-to-git-lfs
+python prism_tools.py export anc --project /path/to/dataset --convert-to-git-lfs
 ```
 
 **For DataLad users**: This dataset can be used with DataLad directly.
@@ -1030,62 +1032,3 @@ See the example files for customization options.
             json.dump(report, f, indent=2)
 
         return report
-
-
-def main():
-    """CLI entry point."""
-    import argparse
-
-    parser = argparse.ArgumentParser(
-        description="Export PRISM dataset to ANC-compatible format"
-    )
-    parser.add_argument("dataset", type=Path, help="Path to PRISM dataset")
-    parser.add_argument(
-        "-o",
-        "--output",
-        type=Path,
-        help="Output path for AND export (default: <dataset>_anc_export)",
-    )
-    parser.add_argument(
-        "--git-lfs",
-        action="store_true",
-        help="Convert to Git LFS format (from DataLad)",
-    )
-    parser.add_argument(
-        "--metadata", type=Path, help="JSON file with additional metadata"
-    )
-    parser.add_argument(
-        "--include-ci-examples",
-        action="store_true",
-        help="Include CI/CD example files (.gitlab-ci.yml, GitHub Actions)",
-    )
-
-    args = parser.parse_args()
-
-    # Load metadata if provided
-    metadata = {}
-    if args.metadata and args.metadata.exists():
-        with open(args.metadata, encoding="utf-8") as f:
-            metadata = json.load(f)
-
-    # Create exporter and run
-    exporter = ANCExporter(args.dataset, args.output)
-    output_path = exporter.export(
-        metadata=metadata,
-        convert_to_git_lfs=args.git_lfs,
-        include_ci_examples=args.include_ci_examples,
-    )
-
-    print(f"\n✓ AND export completed: {output_path}")
-    print("\nNext steps:")
-    print("1. Review the generated README.md and CITATION.cff")
-    print("2. Update metadata as needed")
-    print("3. Run BIDS validator to confirm compliance")
-    if args.git_lfs:
-        print("4. Follow instructions in GIT_LFS_SETUP.md")
-    print("5. Submit to AND")
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    main()

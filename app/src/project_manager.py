@@ -43,16 +43,13 @@ from typing import Callable, Dict, List, Any, Optional, Set, Tuple, Union
 from urllib.parse import urlparse
 
 from src.fixer import DatasetFixer
-from src.anonymizer import create_participant_mapping, project_mapping_path
-from src.survey_dates import strip_survey_dates_in_tree
 from src.code_maps import find_code_map_files, left_out_message
 from src.folder_create import is_windows_reserved_name
 from src.project_export import (
     anonymization_notes,
-    anonymize_folder,
-    collect_participant_ids,
     is_private_file,
     leaves_project,
+    make_copy_shareable,
     outside_links,
     outside_links_message,
     refuse_destination_inside_project,
@@ -3144,21 +3141,13 @@ class ProjectManager:
             result["error"] = workspace_cleanup_error
             return result
 
-        strip_survey_dates_in_tree(export_path)  # survey dates identify people
-
-        if anonymize or mask_questions:
-            try:
-                mapping: Dict[str, str] = {}
-                if anonymize and (participant_ids := collect_participant_ids(project_path)):
-                    mapping = create_participant_mapping(
-                        list(participant_ids), project_mapping_path(project_path), id_length=8
-                    )
-                    result["mapping_file"] = str(project_mapping_path(project_path))
-                result.update(anonymize_folder(export_path, mapping, mask_questions=mask_questions))
-            except Exception as exc:
-                remove_tree(export_path, ignore_errors=True)  # a half-anonymized copy must not stay
-                result["error"] = f"Could not anonymize the exported folder, so it was removed: {exc}"
-                return result
+        try:
+            result.update(
+                make_copy_shareable(project_path, export_path, anonymize=anonymize, mask_questions=mask_questions)
+            )
+        except ValueError as exc:
+            result["error"] = str(exc)
+            return result
 
         result["success"] = True
         result["output_path"] = str(export_path)

@@ -178,7 +178,8 @@ def cmd_export_anc(args) -> None:
         if key.strip():
             metadata[key.strip()] = value.strip()
     data = {"convert_to_git_lfs": bool(getattr(args, "convert_to_git_lfs", False)),
-            "include_ci_examples": bool(getattr(args, "include_ci_examples", False)), "metadata": metadata}
+            "include_ci_examples": bool(getattr(args, "include_ci_examples", False)), "metadata": metadata,
+            "anonymize": not getattr(args, "no_anonymize", False), "mask_questions": not getattr(args, "no_mask_questions", False)}
     try:
         result = run_anc_export(_project_or_exit(args), data)
     except Exception as exc:  # noqa: BLE001
@@ -188,3 +189,4 @@ def cmd_export_anc(args) -> None:
         _emit(result)
     else:
         print(f"✅ {result['message']}: {result['output_path']}")
+        _print_notes(result)

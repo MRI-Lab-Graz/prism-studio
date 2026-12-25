@@ -559,3 +559,53 @@ def test_anc_export_leaves_out_links_that_leave_the_dataset(tmp_path):
 
     assert not (tmp_path / "out" / "code" / "notes.txt").exists()
     assert not (tmp_path / "out" / "notes.txt").exists()
+
+
+def _study(tmp_path):
+    ds = tmp_path / "study"
+    (ds / "sub-001").mkdir(parents=True)
+    (ds / "sourcedata").mkdir()
+    (ds / "sourcedata" / "raw.csv").write_text("name,code\nMueller,sub-001\n", encoding="utf-8")
+    (ds / "dataset_description.json").write_text('{"Name": "S", "BIDSVersion": "1.9.0"}', encoding="utf-8")
+    (ds / "participants.tsv").write_text("participant_id\tage\nsub-001\t30\n", encoding="utf-8")
+    (ds / "sub-001" / "sub-001_task-x_survey.tsv").write_text("v\tSurveyStartDate\n1\t2026-01-02\n", encoding="utf-8")
+    (ds / "task-x_survey.json").write_text('{"v": {"Description": "Secret question"}}', encoding="utf-8")
+    return ds
+
+
+def _contents(result):
+    root = Path(result["output_path"])
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def test_the_anc_export_anonymizes_by_default(tmp_path):
+    from src.export_options import run_anc_export
+
+    result = run_anc_export(_study(tmp_path), {})
+    everything = b"".join(name.encode() + data for name, data in _contents(result).items())
+    assert not [s for s in (b"sub-001", b"Mueller", b"Secret question", b"2026-01-02") if s in everything]
+    assert any("sourcedata" in note for note in result["notes"])
+
+
+def test_the_real_ids_stay_in_the_anc_export_only_when_asked_and_a_rerun_never_mixes_the_two(tmp_path):
+    from src.export_options import run_anc_export
+
+    ds = _study(tmp_path)
+    real = run_anc_export(ds, {"anonymize": False, "mask_questions": False})
+    assert "sub-001/sub-001_task-x_survey.tsv" in _contents(real) and "sourcedata/raw.csv" in _contents(real)
+    again = run_anc_export(ds, {})
+    assert again["output_path"] != real["output_path"]
+    assert not [name for name in _contents(again) if "sub-001" in name]
+
+
+def test_an_anc_export_that_fails_half_way_leaves_no_copy_with_real_ids(tmp_path, monkeypatch):
+    from src.export_options import run_anc_export
+
+    def broken(self, *args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ANCExporter, "_generate_bids_validator_config", broken)
+    ds = _study(tmp_path)
+    with pytest.raises(OSError, match="disk full"):
+        run_anc_export(ds, {})
+    assert [p.name for p in tmp_path.iterdir()] == ["study"]
