@@ -7,6 +7,7 @@ import shutil
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -59,11 +60,10 @@ def _cli_args(raw, project, **overrides):
 
 def _studio_batch(raw, project, **form):
     handlers = importlib.import_module("src.web.blueprints.conversion_physio_handlers")
-    handlers.batch_convert_folder = fake_batch_convert_folder
     app = Flask(__name__, root_path=str(Path(__file__).resolve().parents[1] / "app"))
     app.secret_key = os.urandom(32)
     app.add_url_rule("/api/batch-convert", view_func=handlers.api_batch_convert, methods=["POST"])
-    with app.test_client() as client:
+    with patch.object(handlers, "batch_convert_folder", fake_batch_convert_folder), app.test_client() as client:
         with client.session_transaction() as sess:
             sess["current_project_path"] = str(project)
         return client.post(
