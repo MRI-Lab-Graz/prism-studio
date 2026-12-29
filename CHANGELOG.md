@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **WCAG enhanced view (Settings) now meets the WCAG 2.2 AA points it missed:** no sideways scrolling at 320 px
+  (400% zoom), click targets of at least 24 x 24 px, field and checkbox borders with 3:1 contrast, and no invisible
+  keyboard stop on the participants file field.
+
 ## [1.27.2] - 2026-12-25
 
 ### Removed

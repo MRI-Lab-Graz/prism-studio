@@ -8,7 +8,7 @@
     <link href="{{ url_for('static', filename='vendor/bootstrap/bootswatch-litera.min.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='vendor/bootstrap-icons/font/bootstrap-icons.min.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/studio-theme.css', v='20261129-nested-card-lift') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/studio-theme.css', v='20261229-wcag22') }}" rel="stylesheet">
     {% set prism_api_origin = prism_api_origin|default('') %}
     <script>
         (() => {
@@ -333,7 +333,7 @@
         html[data-beginner-help-mode="on"] .studio-theme input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([disabled]),
         html[data-beginner-help-mode="on"] .studio-theme select:not([disabled]),
         html[data-beginner-help-mode="on"] .studio-theme textarea:not([disabled]) {
-            border-color: var(--studio-brand-accent);
+            border-color: var(--studio-help-outline, var(--studio-brand-accent));
             box-shadow: 0 0 0 0.12rem rgba(255, 213, 0, 0.26);
         }
         @media (max-width: 575.98px) {
