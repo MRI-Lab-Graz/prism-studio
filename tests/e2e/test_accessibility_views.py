@@ -5,7 +5,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.e2e.conftest import _new_page
-from tests.e2e.test_accessibility_states import serious_violations
+from tests.e2e.test_accessibility_states import wcag_violations
 from tests.e2e.test_converter_flows import open_survey_tab, select_survey_file
 from tests.e2e.test_file_management_flows import (
     WIDE,
@@ -27,7 +27,7 @@ def test_file_management_tab_has_no_accessibility_violations(app_page, studio_ur
     app_page.goto(f"{studio_url}/file-management", wait_until="networkidle")
     app_page.click(f"#fm-{tab}-tab")
     app_page.wait_for_selector(f"#fm-{tab}-panel.active")
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations in the {tab} tab: {found}"
 
 
@@ -36,7 +36,7 @@ def test_subject_rewrite_preview_has_no_accessibility_violations(app_page, studi
     open_ids_tab(app_page, studio_url)
     preview_subject_rewrite(app_page)
     expect(app_page.locator("#repoSubjectRewriteBtn")).to_be_enabled(timeout=30000)
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations in the subject-rewrite preview: {found}"
 
 
@@ -46,7 +46,7 @@ def test_delete_preview_has_no_accessibility_violations(app_page, studio_url, pr
     tick_subject(app_page, "sub-1291003")
     app_page.click("#fileDeletePreviewBtn")
     expect(app_page.locator("#fileDeleteApplyBtn")).to_be_enabled(timeout=30000)
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations in the delete preview: {found}"
 
 
@@ -54,7 +54,7 @@ def test_wide_to_long_preview_has_no_accessibility_violations(app_page, studio_u
     open_wide_to_long(app_page, studio_url, tmp_path, WIDE)
     app_page.click("#wideLongDataPreviewBtn")
     expect(app_page.locator("#wideLongTableBody")).to_contain_text("T2", timeout=30000)
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations in the wide-to-long preview: {found}"
 
 
@@ -71,7 +71,7 @@ def test_results_page_with_every_panel_open_has_no_accessibility_violations(brow
             "document.querySelectorAll('.collapse:not(.show)').forEach(e => bootstrap.Collapse.getOrCreateInstance(e, {toggle: false}).show())"
         )
         page.wait_for_timeout(600)  # the collapse animation
-        found = serious_violations(page)
+        found = wcag_violations(page)
     finally:
         context.close()
     assert found == [], f"axe violations on the results page with every panel open: {found}"
@@ -84,7 +84,7 @@ def test_survey_preview_and_result_have_no_accessibility_violations(app_page, st
     select_survey_file(app_page, tmp_path)
     app_page.click("#previewBtn")
     expect(app_page.locator("#convertBtn")).to_be_enabled(timeout=30000)
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations in the survey preview: {found}"
     app_page.click("#convertBtn")
     app_page.wait_for_function(
@@ -92,5 +92,5 @@ def test_survey_preview_and_result_have_no_accessibility_violations(app_page, st
         "|| getComputedStyle(document.getElementById('surveyRunProgressContainer')).display === 'none'",
         timeout=60000,
     )
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations after the survey conversion: {found}"

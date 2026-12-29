@@ -5,18 +5,32 @@ import pytest
 from tests.e2e.pages import PAGES
 
 
+# the focused control, or the label that stands in for a visually hidden input
+OUTLINE_OF_FOCUSED = """(() => {
+  const e = document.activeElement;
+  if (!e || e === document.body) return null;
+  const seen = x => { const r = x.getBoundingClientRect(); return r.width > 2 && r.height > 2 && +getComputedStyle(x).opacity > 0; };
+  const t = seen(e) ? e : [e.previousElementSibling, e.nextElementSibling].find(x => x && x.matches('label') && seen(x));
+  const name = e.outerHTML.slice(0, 90);
+  if (!t) return [name, 'invisible'];
+  const s = getComputedStyle(t);
+  return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 3 ? null : [name, s.outlineStyle + ' ' + s.outlineWidth];
+})()"""
+
+
 @pytest.mark.parametrize("path", PAGES)
-def test_tabbing_shows_a_visible_focus_outline(app_page, studio_url, path):
+def test_tabbing_shows_a_thick_outline_on_every_control(app_page, studio_url, path):
     app_page.goto(f"{studio_url}{path}", wait_until="networkidle")
     # the WCAG enhanced view is the Settings switch "wcag_enhanced_view" (off by default); this is the "on" look
     app_page.evaluate("document.documentElement.setAttribute('data-wcag', '')")
-    for _ in range(3):
+    app_page.emulate_media(reduced_motion="reduce")
+    bad = []
+    for _ in range(150):  # ponytail: the first 150 tab stops; raise it if a page grows longer
         app_page.keyboard.press("Tab")
-    style = app_page.evaluate(
-        "(() => { const s = getComputedStyle(document.activeElement);"
-        " return [s.outlineStyle, parseFloat(s.outlineWidth), s.boxShadow] })()"
-    )
-    assert (style[0] != "none" and style[1] >= 2) or style[2] != "none", style
+        found = app_page.evaluate(OUTLINE_OF_FOCUSED)
+        if found and found not in bad:
+            bad.append(found)
+    assert bad == []
 
 
 @pytest.mark.parametrize("path", PAGES)

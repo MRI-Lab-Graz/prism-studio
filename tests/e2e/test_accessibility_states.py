@@ -18,13 +18,14 @@ AXE = Path(__file__).resolve().parents[2] / "node_modules" / "axe-core" / "axe.m
 CONVERTER_TABS = ["participants", "survey", "biometrics", "biosample", "physio", "environment"]
 
 
-def serious_violations(page):
+def wcag_violations(page):
     page.evaluate("document.documentElement.setAttribute('data-wcag', '')")
     page.wait_for_timeout(600)  # let the colour transitions finish before axe measures
     if not page.evaluate("typeof axe !== 'undefined'"):
         page.add_script_tag(content=AXE.read_text(encoding="utf-8"))
     return page.evaluate(
-        "axe.run({preload: false}).then(r => r.violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ' ' + v.nodes.map(n => n.target.join(' ') + (n.any[0] && n.any[0].data && n.any[0].data.contrastRatio ? ' [' + n.any[0].data.contrastRatio + ' ' + n.any[0].data.fgColor + ' on ' + n.any[0].data.bgColor + ']' : '')).join(' | ')))"
+        "axe.run({preload: false, runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']},"
+        " rules: {'target-size': {enabled: true}}}).then(r => r.violations.map(v => v.id + ' ' + v.nodes.map(n => n.target.join(' ') + (n.any[0] && n.any[0].data && n.any[0].data.contrastRatio ? ' [' + n.any[0].data.contrastRatio + ' ' + n.any[0].data.fgColor + ' on ' + n.any[0].data.bgColor + ']' : '')).join(' | ')))"
     )
 
 
@@ -33,13 +34,13 @@ def test_converter_tab_has_no_accessibility_violations(app_page, studio_url, tab
     app_page.goto(f"{studio_url}/converter", wait_until="networkidle")
     app_page.click(f"#{tab}-tab")
     app_page.wait_for_selector(f"#{tab}-panel.active")
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations in the {tab} tab: {found}"
 
 
 def test_specification_document_page_has_no_accessibility_violations(app_page, studio_url):
     app_page.goto(f"{studio_url}/specifications/survey", wait_until="networkidle")
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations on /specifications/survey: {found}"
 
 
@@ -48,7 +49,7 @@ def test_validation_results_page_has_no_accessibility_violations(browser, studio
     try:
         validate_current(page, studio_url)
         page.wait_for_load_state("networkidle")
-        found = serious_violations(page)
+        found = wcag_violations(page)
     finally:
         context.close()
     assert found == [], f"axe violations on the results page: {found}"
@@ -65,7 +66,7 @@ def test_every_modal_has_no_accessibility_violations(app_page, studio_url, path)
         app_page.wait_for_selector(f"#{modal}.show")
         app_page.wait_for_timeout(400)  # the fade-in
         # the item-map dialog gets its title (and so its name) from JavaScript when it opens, never bare
-        violations = [v for v in serious_violations(app_page) if not (modal == "itemMapModal" and v.startswith("aria-dialog-name"))]
+        violations = [v for v in wcag_violations(app_page) if not (modal == "itemMapModal" and v.startswith("aria-dialog-name"))]
         if violations:
             found[modal] = violations
         app_page.evaluate(f"bootstrap.Modal.getInstance(document.getElementById('{modal}')).hide()")
@@ -79,7 +80,7 @@ def test_page_without_a_project_has_no_accessibility_violations(browser, studio_
     context, page, _ = _new_page(browser, studio_url)
     try:
         page.goto(f"{studio_url}{path}", wait_until="networkidle")
-        found = serious_violations(page)
+        found = wcag_violations(page)
     finally:
         context.close()
     assert found == [], f"axe violations on {path} without a project: {found}"
@@ -91,7 +92,7 @@ def test_blocked_tool_page_notice_has_no_accessibility_violations(app_page, stud
     app_page.allowed_http[409] = "/api/"
     app_page.goto(f"{studio_url}{path}", wait_until="networkidle")
     expect(app_page.locator("#prismNotReadyNotice")).to_be_visible()
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations in the not-ready notice on {path}: {found}"
 
 
@@ -101,7 +102,7 @@ def test_failed_survey_preview_has_no_accessibility_violations(app_page, studio_
     select_survey_file(app_page, tmp_path)
     app_page.click("#previewBtn")
     expect(app_page.locator("#convertError")).to_be_visible(timeout=30000)
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations after a failed preview: {found}"
 
 
@@ -114,6 +115,6 @@ def test_item_map_dialog_with_rows_has_no_accessibility_violations(app_page, stu
     app_page.click("#itemMapBtn")
     expect(app_page.locator("#itemMapModal [data-role=rows] select").first).to_be_visible(timeout=30000)
     app_page.wait_for_timeout(400)  # the fade-in
-    found = serious_violations(app_page)
+    found = wcag_violations(app_page)
     assert found == [], f"axe violations in the item-map dialog: {found}"
 
