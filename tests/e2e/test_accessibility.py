@@ -45,7 +45,7 @@ BORDER_CONTRAST = """(() => {
     return .2126 * r + .7152 * g + .0722 * b; };
   const found = [];
   for (const e of document.querySelectorAll('input:not([type=hidden]):not([type=file]):not([type=range]), select, textarea')) {
-    if (e.disabled || !e.offsetParent || e.closest('.visually-hidden, .btn-check') || e.matches('.btn-check')) continue;
+    if (e.disabled || !e.offsetParent || e.closest('.visually-hidden, .btn-check')) continue;
     let p = e.parentElement, bg = [255, 255, 255, 1];
     while (p) { const c = rgba(getComputedStyle(p).backgroundColor); if (c[3] > .5) { bg = c; break; } p = p.parentElement; }
     const s = getComputedStyle(e), border = rgba(s.borderTopColor);
