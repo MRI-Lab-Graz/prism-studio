@@ -1001,7 +1001,8 @@ html[data-wcag] .studio-theme label:has(+ input[type="file"]:focus-visible) {
 
 /* WCAG 1.4.10: no sideways scrolling at 320 px (400% zoom). Long paths and commands wrap, wide tables scroll alone. */
 @media (max-width: 575.98px) {
-    html[data-wcag] .studio-theme main {
+    html[data-wcag] .studio-theme main,
+    html[data-wcag] .studio-theme main .card { /* Bootstrap sets break-word on .card, which does not shrink flex items */
         overflow-wrap: anywhere;
     }
     html[data-wcag] .studio-theme main .d-flex > * {
