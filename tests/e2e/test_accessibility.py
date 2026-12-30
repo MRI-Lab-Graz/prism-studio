@@ -18,13 +18,17 @@ def test_page_reflows_at_320_px_without_sideways_scrolling(app_page, studio_url,
     app_page.set_viewport_size({"width": 320, "height": 800})  # WCAG 1.4.10: the same as 400% zoom on 1280
     app_page.goto(f"{studio_url}{path}", wait_until="networkidle")
     app_page.evaluate("document.documentElement.setAttribute('data-wcag', '')")
+    # a wide font: the system font differs per platform, and a page that only just fits on one overflows on another
+    app_page.evaluate("document.body.style.fontFamily = 'Courier New, Liberation Mono, monospace'")
     app_page.wait_for_timeout(600)
+    width = app_page.evaluate("document.documentElement.scrollWidth")
     too_wide = app_page.evaluate(
-        "document.documentElement.scrollWidth <= 320 ? [] : [...document.querySelectorAll('body *')]"
+        "[...document.querySelectorAll('body *')]"
         ".filter(e => e.getBoundingClientRect().right > 321 && [...e.children].every(c => c.getBoundingClientRect().right <= 321))"
         ".slice(0, 8).map(e => Math.round(e.getBoundingClientRect().right) + ' ' + e.outerHTML.slice(0, 100))"
     )
-    assert too_wide == []
+    # the width decides: an overflowing ::after (accordion arrow) belongs to no element in the list
+    assert width <= 320, f"{path} is {width}px wide: {too_wide}"
 
 
 @pytest.mark.parametrize("path", PAGES)
